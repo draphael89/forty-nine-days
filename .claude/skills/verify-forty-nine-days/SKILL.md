@@ -1,6 +1,6 @@
 ---
 name: verify-forty-nine-days
-description: Launch, drive and capture proof from Forty-Nine Days, the browser pixel-art action roguelike in this repo (canvas + WebGL2, no build step). Use when a change needs to be shown working in the real game (title menu, the Ford of Lamps hub, a run day's fight / reward / door, death and rebirth, pause and Options, the save), when asked to run, play, screenshot or verify the game, or when a headless capture of it looks wrong.
+description: Launch, drive and capture proof from Forty-Nine Days, the browser pixel-art action roguelike in this repo (canvas + WebGL2, no build step). Use when a change needs to be shown working in the real game (title menu, the Ford of Lamps hub, a run day's fight / reward / door, combat moves, death and rebirth, pause and Options, the save), when asked to run, play, screenshot or verify the game, or when a headless capture of it looks wrong.
 ---
 
 # Verify Forty-Nine Days
@@ -17,13 +17,23 @@ Below, `fnd` means that command, run from the repo root. It needs Node 22 or lat
 `chrome-headless-shell` (`npx playwright install chromium-headless-shell`). It never uses the system Google Chrome,
 and neither should you: headless system Chrome hijacks the user's real browser window on macOS.
 
-The repo has no dev server, test runner or `tools/` folder. `fnd` carries its own static server; it is verification
-scaffolding and nothing in the game imports it. Comments in `src/` point at `docs/HARNESS.md` and
-`tools/capture.mjs`, which are not in this repo: the debug handle's real contract is `src/engine/core/debug.js`.
+The repo's own tools answer a different question. `node tools/check.mjs` runs the gates in `tools/checks/`, and
+`node tools/capture.mjs` takes scripted captures (see the README and `docs/HARNESS.md`). About half the gates
+boot a headless browser, and each throws it away afterwards. They drive the game through the debug handle's
+scripted input (`__game.input.*`), `goto`, cheats and URL flags; one section of `tools/checks/shell.mjs` sends
+real key events, for the pause menu only. That shows the simulation behaves. For everything but that pause check
+it does not show that a key press or a click reaches the game, or that a save survives a reload. `fnd` is for
+that: real key and mouse events into one browser that stays up between commands, on a profile that keeps the save. It carries its own static server, and nothing in the game or
+in `tools/` imports it. Run the gates as well when a change touches what they cover; a green gate is not a proof
+that a player can do the thing.
+
+`docs/HARNESS.md` describes the debug handle and its URL flags. Where it and the source disagree
+(`src/engine/core/debug.js`, `src/game/game.js`), the source wins.
 
 Other surfaces, not covered here: the deployed site (https://draphael89.github.io/forty-nine-days/, see the
-`github-pages-game-deploy` skill), the art and boss preview pages (`src/game/**/*-test.html`) and the Node art
-tools (`src/game/**/dev/*.mjs`, `assets/audio/build-music.mjs`).
+`github-pages-game-deploy` skill), the art and boss preview pages (`src/game/**/*-test.html`,
+`tools/fixtures/*.html`), the Node art tools (`src/game/**/dev/*.mjs`, `assets/audio/build-music.mjs`) and the
+reference-image tools (`tools/fal.mjs`, `tools/review/`).
 
 ## Launch
 
@@ -51,9 +61,9 @@ Run `fnd stop` before trying again. `fnd stop` is also the teardown when you are
   only a run you launched in this task.
 - **Reload.** `fnd open` reloads the page on the same profile (the save survives); `fnd open 'paused=1&mute=1&seed=11'`
   changes the URL flags. Reload after every source edit: modules are read when the page loads.
-- **URL flags** (`parseFlags` in `src/engine/core/debug.js`, and `src/main.js`): `paused=1` boots with the loop
-  paused for stepping, `mute=1` silences audio, `seed=N` sets the root seed (7 when absent), `save=0` keeps the
-  save in memory only. `scene=`, `room=`, `day=`, `option=`, `x=`, `y=`, `god=1`, `nohud=1`, `view=`, `q=` and the
+- **URL flags** (the table in `docs/HARNESS.md`; `parseFlags` in `src/engine/core/debug.js`, and `src/main.js`):
+  `paused=1` boots with the loop paused for stepping, `mute=1` silences audio, `seed=N` sets the root seed (7
+  when absent), `save=0` keeps the save in memory only. `scene=`, `room=`, `day=`, `option=`, `x=`, `y=`, `god=1`, `nohud=1`, `view=`, `q=` and the
   look keys are capture shortcuts: a journey that uses one has not followed the player's path.
 
 ## Doctor
@@ -90,6 +100,10 @@ Keys are `KeyboardEvent.code` names. Defaults from `src/engine/core/input.js`:
 | interact | `KeyE`, `KeyF` (`ArrowUp` also works in a zone) | | confirm |
 | pause | `Escape`, `KeyP` | | resume / back |
 
+Some keys mean another move when held together or pressed in the air: up + attack is the launcher, down + attack in
+the air is the plunge, special in the air is the flip kick, jump during a ground dash is the dash-jump. The recipes
+are in `features/combat.md`.
+
 The commands you will use (each prints one JSON line with the state after it):
 
 ```bash
@@ -114,6 +128,9 @@ In `--until` and `fnd until`, `i` is `__game.info()`. The handles that matter:
 - `i.enemies`: `[{ type, x, y, hp, state }]`.
 - `i.shell.play`: `zone` (the interact zone the hero stands in), `dialogue`, `stations`, `wave`, `run` (today's
   phase, reward, orb and doors), `choice` (the boon cards), `dead`.
+- `i.shell.play.combat`: `atk` (the attack running now: `c1` `c2` `c3`, `launch`, `air` `air2` `air3`,
+  `air_vault`, or `""`), `phase` (`startup`, `active`, `recovery`), `ember`, and `stats` (`hits`, `damage`,
+  `kills`, `blocks`).
 - `i.run`: the run (day, hp, joss, boons, plan). `i.shell.save`: the save's counters and where it is stored.
 - `i.shell.toast`: the line on screen, if any. `i.shell.audio`: what the audio engine did (`music`,
   `musicLoaded`, `musicMissing`, `last`, `requests` per sound name).
@@ -125,6 +142,9 @@ Rules that keep a run honest and unstuck:
 - `Escape` and `KeyP` toggle the loop's pause from outside the simulation. On a stepped page they would start real
   time, so `fnd press` refuses them there. To open the pause menu: `fnd rt on`, then `fnd press Escape`.
 - While the pause menu is open, `fnd step`, `fnd hold` and `fnd fight` refuse to run.
+- A held attack key swings again after 9 ticks. `fnd press KeyX` (2 ticks) is one swing; `--hold 9` or more is
+  several. A hit can freeze the room for up to 20 ticks (hitstop): the tick counter runs on, so after a press wait
+  on `i.shell.play.combat.atk` or on the enemy's `hp`, not on a few ticks.
 - `__game.goto`, `__game.cheat`, `__game.input.*` and the capture URL flags are test-only. Use them (through
   `fnd eval`) only to set up a precondition, and say so in the report. The action under test must be a real key or
   click. `fnd eval` is written to the action log, so a shortcut is visible in the evidence.
@@ -137,8 +157,9 @@ A proof that drives one entry point is incomplete when the file lists others.
 
 Evidence goes to the directory `fnd launch` prints as `evidence`, outside the repo:
 `<base>/<checkout>/evidence/<run>-<UTC timestamp>/`, where `<base>` is `$FND_VERIFY_DIR` or
-`<os tmp>/forty-nine-days-verify`. `fnd launch --evidence DIR` puts it somewhere else. The repo has no
-`.gitignore` and GitHub Pages publishes the whole tree, so never write evidence inside the checkout.
+`<os tmp>/forty-nine-days-verify`. `fnd launch --evidence DIR` puts it somewhere else. Keep it out of the
+checkout: pushing `main` publishes every committed file on GitHub Pages, and only `out/` (where the repo's own
+tools write) is ignored.
 
 - `actions.jsonl`: every driving command, with scene, tick and transition before and after it. Written for you.
 - `fnd shot NAME`: `NN-NAME.png` (the 640 x 360 game frame, straight from the renderer) and `NN-NAME.json` (the
@@ -159,8 +180,9 @@ What a proof needs:
 
 This is a stand-in for a player's machine. It does not cover: rendering on a real GPU (the browser uses
 SwiftShader, software GL), audible sound (the browser is muted; with `fnd open 'paused=1'` the music loads and
-`i.shell.audio` reports it, but nobody hears it), gamepads, real-time pacing and frame rate (real time ran at
-about 16 fps in the hub here), or window scaling. Say so when a claim depends on one of them.
+`i.shell.audio` reports it, but nobody hears it), gamepads, real-time pacing and frame rate (real time here is
+software-rendered, so its speed says nothing about a player's machine; the repo measures frame rate on the real
+GPU with `node tools/perf.mjs --gpu metal`), or window scaling. Say so when a claim depends on one of them.
 
 ## Cleanup
 
@@ -180,11 +202,13 @@ One script, executable: `.claude/skills/verify-forty-nine-days/scripts/fnd.mjs`.
 
 - `fnd storage [key]` prints the page's localStorage, parsed: `fortynine.save` and `fortynine.settings`.
 - `fnd errors` prints page exceptions, failed loads and console errors and warnings since the last `open`.
-- `fnd fight [--max-ticks N]` plays one room's waves with real key events: walk to the nearest enemy, face it,
-  jump when it is overhead, strike. It returns `why` it stopped (`room cleared`, `the hero died`, `a choice
+- `fnd fight [--max-ticks N]` plays one room's waves with real key events: walk to the nearest enemy, face it and
+  strike; jump first when it is overhead; for one higher still (up to a double jump above), get under it, double
+  jump and swing three times in the air. It returns `why` it stopped (`room cleared`, `the hero died`, `a choice
   opened`, `left the room`, an enemy out of reach, or `max-ticks`) with kills and hp. It is a crude player, not a
-  cheat: it does not dodge, cannot climb, and loses to flyers that will not dive and to shielded enemies. When it
-  fails, the fight has not been verified; see `features/run-day.md`.
+  cheat: it does not dodge, cannot climb, and gives up on a target that four leaps in a row did not hurt (one on
+  a ledge, or behind a shield). When it stops short, finish the room by hand with real keys or report the fight as
+  not verified; see `features/run-day.md`.
 - `fnd eval 'JS'` runs an expression in the page. Reading is fine; calling `__game.cheat` or `__game.goto` is a
   precondition shortcut and must be reported as one.
 - `FND_VERIFY_DIR` moves the base directory for runs and evidence; `CHROME_HEADLESS` names another headless

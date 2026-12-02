@@ -59,18 +59,23 @@ observable proof.
 - [The Ford of Lamps](./hub.md) covers the hub: walking, talking, opening a station, and the Descent Gate.
 - [A run day](./run-day.md) covers landing in a room, fighting, the reward, the boon cards, the door to tomorrow,
   and resuming a saved run.
+- [Combat moves](./combat.md) covers holding attack, the launcher, the air string and its spike, the plunge, the
+  flip kick and the dash-jump.
 - [Death and rebirth](./death-rebirth.md) covers dying to an enemy, the death screens, waking at the Ford, and the
   bead the save keeps.
 
-## What was driven when this map was written
+## What was driven, and when
 
-Written 2026-12-02 against rev `de39dab` with seed 7. "Driven" means the sub-feature's recipe was run with real
-input and its result observed. Anything else is read from the code and waits for its first run.
+Last full pass: 2026-12-02 against rev `1188fa6` with seed 7 (the map was first written the same day against
+`de39dab`). "Driven" means the sub-feature's recipe was run with real input and its result observed at that rev.
+Anything else is read from the code and waits for its first run. When you re-drive a row at a newer rev, change
+the rev on that row only.
 
-| Feature | Driven | Not driven yet |
+| Feature | Driven at `1188fa6` | Not driven yet |
 | --- | --- | --- |
 | Title menu | `title-boot` `title-move` `title-new` `title-continue` `title-again` `title-click` | gamepad |
-| Pause and Options | `pause-open` `pause-resume` `options-pause` `options-title` `options-saved` `pause-give-up` | every Options row except Master volume and Screen shake; mouse in the pause menu; gamepad |
+| Pause and Options | `pause-open` `pause-resume` `options-pause` `options-title` `options-saved` `pause-give-up` (from the hub, with no run saved) | every Options row except Master volume and Screen shake; giving up during a run; mouse in the pause menu; gamepad |
 | The Ford of Lamps | `hub-walk` `hub-talk` `hub-station` `hub-gate`, `hub-buy` (Merit set by the `meta` cheat) | `hub-rim`; the stations of Bo, Yid, Tsel and Kaal; the Gift tabs |
-| A run day | `run-land` `run-hit` `run-resume`; `run-reward` `run-boon` `run-door` (waves put down by the `kill-all` cheat) | `run-clear`: failed on real input (see its Gotchas); shops, rest rooms, realm crossings, bosses, the ending |
+| A run day | `run-land` `run-hit` `run-reward` `run-boon` `run-door` `run-resume`; `run-clear` (six of seven enemies by the bot, the walkway enemy by hand, no cheat) | shops, rest rooms, realm crossings, bosses, the ending |
+| Combat moves | `combat-hold` `combat-launch` `combat-air` `combat-plunge` `combat-kick` `combat-dashjump` | the vault (special on the ground); the other two weapons; launching a flyer or a heavy enemy |
 | Death and rebirth | `death-real` `death-screens` `death-reborn` `death-bead` | the Echo on the next run |
