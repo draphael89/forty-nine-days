@@ -190,6 +190,19 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   (blotchy pools: out/fix/f5/crop-huea-end-final.png, crop-hueb-end-final.png, same with hueK 0). Prepending
   steps in code would shift every `rampAt(..., i)` index (fx.js lamp[3], IRON[3], painters), so it must be a
   DESIGN_LOCK change with an index audit, not a code patch.
+- Measured proposal (R3 fixer re-verification, 2026-12-02): a new hub ramp, not prepended steps, so no existing
+  `rampAt` index moves: `lamplit_stone: ["#2a2220", "#3d2f28", "#524036", "#6e5540", "#8f6f4c"]` (hub snap palette
+  89 -> 94 colours, limit 96; no LUT-cell merges; OKLab hue 34-68 deg, chroma <= 0.064, against wrath at -22 deg and soul cyan at
+  -157 deg, so outside both reserved 35 deg bands). Snapping the
+  game's own `lit` frames offline with it (CPU twin, lut.js) turns the grey/orange brick checkerboard round each
+  torch into one graded warm pool: out/fix/reverify/palsim/cmp-test-left-r.png (top GPU final, middle twin with
+  today's palette, bottom with the ramp). It does not raise p95 luma (43 -> 42; hub 42 -> 36: the
+  hub's pools get more coherent but quieter). Raising torch intensity x1.5 instead only adds orange bricks
+  (p95 43 -> 47). Caveats: the twin is indicative (8-bit input, screen-anchored dither; it matches the GPU final
+  on 81-86% of pixels). The steps take 61-70% of their pixels from wet_stone and 30-40% from HERO ramps
+  (implement_iron, ferry_wood) that lit stone borrows today; 93-94% of them are back wall, 5-7% play layer (floor
+  stone and wood decks not told apart). Only the hub set was measured. Scripts: out/fix/reverify/scripts/
+  (palsim.mjs, palwho.mjs). Blind sets with no verdict: out/fix/ab/pal, out/fix/ab/torch.
 - Answer:
 
 ## R3 · FIXER -> INTEGRATOR / ART · light language of the test rooms (review F5, part not fixable in the engine)
