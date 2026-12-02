@@ -86,6 +86,11 @@ export const TUNING = Object.freeze({
   hitstun_f: 20, hitstun_heavy_f: 24,
   // finisher launch: px/s (x the weight factor), decaying linearly over launch_f ticks, with a lift for L / M walkers
   launch: Object.freeze({ vx: 180, f: 12, vy: -80, factor: Object.freeze({ L: 1, M: 0.75, H: 0 }) }),
+  // R8 (lead) JUGGLE. A LAUNCH hit throws an L / M walker up (vy x the weight factor) into a held hurt state with
+  // lighter gravity; every further hit while it is airborne pops it again (pop, weaker each time: decay per hit);
+  // a SPIKE drives it down, and the landing deals slam damage in a small burst and bounces it once. Flyers only pop.
+  juggle: Object.freeze({ vy: -330, gravity: 0.55, pop: -150, popDecay: 0.85, minPop: -70, spikeVy: 520, slamDamage: 12, slamBounce: -150, landStunF: 16, maxHits: 9,
+    factor: Object.freeze({ L: 1, M: 0.8, H: 0 }) }),
   flinch: Object.freeze([60, 2]),    // a hit that does not interrupt (a stuck neck): px/s, ticks
   flash_white_f: 2,                  // DESIGN_LOCK player.tuning hit flash: 2 f white, then a pale tint
   flash_tint_f: 6,
@@ -124,3 +129,5 @@ export const STATES = Object.freeze(['idle', 'patrol', 'notice', 'approach', 'wi
 
 /** Local hit flag for a plunge strike until phys/hitbox.js HITF grows one (contract request filed). */
 export const HITF_PLUNGE = 16;
+/** R8: src/game/combat/weapons.js HITX.LAUNCH / SPIKE */
+export const HITF_LAUNCH = 32768, HITF_SPIKE = 65536;

@@ -291,6 +291,8 @@ export function createPlayScene(kind, sh) {
     events.on('room:clear', () => { if (lastWave >= 0) { events.emit('hitstop', 12); events.emit('shake', 0.5); } });
     events.on('player:land', (x, y, vy) => { if ((vy ?? 0) > 380) events.emit('kick', 0, 3); });
     events.on('x:dash-jump', (x, y) => events.emit('sfx', 'jump', x, y));
+    // R8 (lead): a spiked body hitting the floor: the plunge landing's dust and ring, and a thud
+    events.on('x:juggle-slam', (x, y) => { events.emit('x:plunge-land', x - 6, y - 28, 2); events.emit('sfx', 'land', x, y); });
   }
   // INTEGRATOR R5 (DEVA environment request): the Gilded Wilt's room hazards reach the body through the kit, like tile hazards.
   // Each play scene subscribes once; only the scene on screen with a live body takes them.

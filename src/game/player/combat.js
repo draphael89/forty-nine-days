@@ -76,7 +76,7 @@
 //   0.9 trauma instead of the hurt tier's 8 f / 0.7, and the body keeps only a third of the knockback.
 
 import { TEAM, HITF } from '../../engine/phys/hitbox.js';
-import { FERRY_POLE, ATK, HITX, defsOf } from '../combat/weapons.js';
+import { FERRY_POLE, ATK, HITX, defsOf, extrasOf } from '../combat/weapons.js';
 import { takeDamage, tickFading, restoreOnDealt } from '../combat/health.js';
 
 /** States this module puts in body.state (the movement states are controller.js STATES). */
@@ -86,6 +86,8 @@ export const COMBAT_STATES = Object.freeze(['atk1', 'atk2', 'atk3', 'air_attack'
 export const PLAYER_ID = 1;
 /** Why an attack ended. */
 export const END = Object.freeze({ DONE: 0, DASH: 1, JUMP: 2, LAND: 3, HURT: 4, RESET: 5 });
+/** R8: any swing of the air string (air, air2, the spike) */
+const isAir = (def) => def.kind === ATK.AIR || def.kind === ATK.AIR2 || def.kind === ATK.AIR3;
 /** hit-id offset of the Monkey clone's copy of an attack */
 export const CLONE_ID = 8192;
 
@@ -125,6 +127,8 @@ export function createPlayerCombat(o) {
   const shockR = T.plunge.shockwaveRadiusTiles * 16;
   const recoilV = Math.sqrt(2 * T.groundDecel * (C.blockRecoilPx ?? 0));
   let serial = 0, tickNow = 0;
+  /** the input of the current tick (onDealt reads held keys) */
+  let input_ = /** @type {any} */ ({ down: () => false });
   const nextSerial = () => 64 + (serial++ % 4096);
   /** last submitted player boxes: hit id -> poise mult / hitstun (the kit's standard target reaction). A small ring. */
   const META_N = 8;
@@ -138,9 +142,10 @@ export function createPlayerCombat(o) {
 
   /** the current weapon and its tables */
   let W = o.weapon ?? FERRY_POLE, DEFS = defsOf(W), chain = W === FERRY_POLE ? C.chainFromRecoveryF : W.chainFrom;
+  let X = extrasOf(W);
   let lungeV = (W.lungePx ?? C.lungePx).map(stepV), lungeVF = (W.lungePx ?? C.lungePx).map((px) => stepV(px * F.lungeForward));
   function setWeapon(w) {
-    W = w; DEFS = defsOf(w); chain = w === FERRY_POLE ? C.chainFromRecoveryF : w.chainFrom; lungeV = (w.lungePx ?? C.lungePx).map(stepV);
+    W = w; DEFS = defsOf(w); X = extrasOf(w); chain = w === FERRY_POLE ? C.chainFromRecoveryF : w.chainFrom; lungeV = (w.lungePx ?? C.lungePx).map(stepV);
     lungeVF = (w.lungePx ?? C.lungePx).map((px) => stepV(px * F.lungeForward));
     pc.weapon = W; pc.defs = DEFS;
   }
@@ -190,7 +195,7 @@ export function createPlayerCombat(o) {
       // frame (the finisher from F.finisherJumpF); a whiff keeps the R4 rules
       p.noDash = !(p.atkPhase === 3 || t <= cancelF || (p.atkHit && p.atkPhase === 2 && F.bufferStartup));
       p.noJump = def.last ? !(p.atkHit && p.atkPhase === 3 && rf >= F.finisherJumpF)
-        : def.kind === ATK.AIR ? p.atkPhase !== 3
+        : isAir(def) ? p.atkPhase !== 3
         : !(p.atkPhase === 3 && ((p.atkHit && F.bufferStartup) || rf > def.recovery * C.jumpCancelFrom));
     }
     p.atkState = def.state;
@@ -262,7 +267,7 @@ export function createPlayerCombat(o) {
      */
     update(p, input, map, dt, tick) {
       if (p.cmb !== true) pc.init(p);
-      tickNow = tick;
+      tickNow = tick; input_ = input;
       const gap = p.lastSimTick >= 0 ? Math.max(0, tick - p.lastSimTick - 1) : 0;
       p.lastSimTick = tick; p.inputGap = gap;
       const regenF = o.M ? o.M.emberRegenF : T.ember.regenF;
@@ -291,9 +296,9 @@ export function createPlayerCombat(o) {
         const rf = p.atkT - def.startup - def.active;
         if ((atkPress || atkHeld) && def.kind !== ATK.SWAP && def.kind !== ATK.SKILL && (F.bufferStartup ? (p.atkT > 1 || atkHeld) : p.atkT > def.startup && rf <= T.combo.allowUntilRecoveryF)) p.atkQueued = true;
         if (p.atkT > def.total) { end(p, END.DONE); def = null; }
-        else if (p.atkQueued && def.index >= 0 && !p.atkBlocked || (p.atkQueued && def.kind === ATK.AIR)) {
+        else if (p.atkQueued && def.index >= 0 && !p.atkBlocked || (p.atkQueued && isAir(def))) {
           // chain: a landed hit from chainFrom, a whiff from F.whiffChainF; the finisher loops into hit 1; the air swing chains too
-          const from = def.kind === ATK.AIR ? (p.airSwings < F.airSwings ? (p.atkHit ? F.airChainHitF : F.airChainWhiffF) : 999)
+          const from = isAir(def) ? (p.airSwings < F.airSwings && !def.spike ? (p.atkHit ? F.airChainHitF : F.airChainWhiffF) : 999)
             : def.last ? (p.atkHit ? F.finisherLoopHitF : F.finisherLoopWhiffF)
             : p.atkHit ? chain[def.index] : (F.whiffChainF[def.index] ?? 999);
           if (rf >= from) { end(p, END.DONE); def = null; p.atkQueued = true; }
@@ -314,8 +319,10 @@ export function createPlayerCombat(o) {
         } else if ((p.atkQueued || atkPress || atkHeld) && !p.throwLive) {
           if (wasGrounded) {
             if (p.comboIdle > T.combo.resetIdleF || p.comboNext >= W.combo.length) p.comboNext = 0;
-            start(p, W.combo[p.comboNext], input);
-          } else if (!(atkPress && downHeld) && p.airSwings < F.airSwings) { start(p, W.air, input); p.airSwings++; }   // down + attack is the controller's plunge
+            // R8: up + attack = the launcher (F.launcher; it never counts as a string hit)
+            if (F.launcher && input.down('up') && !input.down('down')) start(p, X.launch, input);
+            else start(p, W.combo[p.comboNext], input);
+          } else if (!(atkPress && downHeld) && p.airSwings < F.airSwings) { start(p, F.airString ? X.airString[Math.min(p.airSwings, 2)] : W.air, input); p.airSwings++; }   // down + attack is the controller's plunge
         }
       }
       if (p.atk === 0) p.atkQueued = false;
@@ -341,13 +348,14 @@ export function createPlayerCombat(o) {
 
       controller.update(p, input, map, dt, events);
       if (p.didJump) p.airSwings = 0;
+      if (p.launchRise) { p.launchRise = false; if (p.atk) { end(p, END.JUMP); def = null; } }
       throwStep(p);
 
       // cancels the controller just performed
       if (def) {
         if (p.didDash) end(p, END.DASH);
         else if (p.didJump) end(p, END.JUMP);
-        else if (def.kind === ATK.AIR && p.grounded && p.atkPhase === 3) end(p, END.LAND);
+        else if (isAir(def) && p.grounded && p.atkPhase === 3) end(p, END.LAND);
         else if (p.plungePhase !== 0) end(p, END.RESET);
         if (p.atk === 0) { p.atkPhase = 0; p.atkFrame = 0; p.swing = 0; if (p.atkState !== 'vault') p.atkState = ''; }
       }
@@ -422,6 +430,11 @@ export function createPlayerCombat(o) {
       if (hit.attackId === p.atkSerial || hit.attackId === p.atkSerial + CLONE_ID) p.atkHit = true;
       controller.hitLanded(p);
       // R7: an air hit lifts the body (air strings float); the air vault's kick gives the vault back (bounce between targets)
+      // R8: a launcher that lands carries the body up after its target while up or attack stays held
+      if ((hit.flags & HITX.LAUNCH) && p.grounded && F.launchFollowV > 0 && (input_.down('up') || input_.down('jump'))) {
+        p.vy = -F.launchFollowV; p.grounded = false; p.coyote = 0; p.jumping = false; p.airSwings = 0; p.launchRise = true;
+        events.emit('player:jump', p.x, p.y);
+      }
       if (!p.grounded && (hit.flags & HITX.AIR) && F.airHitHop > 0 && p.plungePhase === 0) {
         if (hit.flags & HITX.SPECIAL) p.airVaults = 0;
         else if (p.vy > -F.airHitHop) p.vy = -F.airHitHop;

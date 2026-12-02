@@ -126,6 +126,9 @@ export const TUNING = Object.freeze({
       airSwings: 3, airChainHitF: 2, airChainWhiffF: 5,
       /** each air hit that lands lifts the body: vy = -airHitHop (px/s) */
       airHitHop: 150,
+      /** R8: up + attack launches; holding up / jump when it lands follows the target at this speed (px/s);
+       *  the air string is air -> air2 -> the spike (weapons.js extrasOf) */
+      launcher: true, launchFollowV: 300, airString: true,
     }),
     /** R7: the pole special in the AIR (right click while airborne): 1 Ember, once per airtime (a hit with its kick
      *  gives it back), a short hang, then a flip up and forward; the kick below the feet hits. */

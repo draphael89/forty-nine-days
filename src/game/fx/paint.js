@@ -22,7 +22,7 @@ import { PixelBuf } from '../../engine/art/pixelbuf.js';
 import { MAT } from '../../engine/art/materials.js';
 import { rampAt } from '../../engine/art/palette.js';
 import { hash3 } from '../../engine/core/rng.js';
-import { HAND, FERRY_POLE } from '../combat/weapons.js';
+import { extrasOf, HAND, FERRY_POLE } from '../combat/weapons.js';
 
 /** soul-cyan steps dark -> light, and their emissive (0..255) */
 export const CY = Object.freeze([0, 1, 2, 3, 4].map((i) => rampAt('hero.soul_cyan', i)));
@@ -123,7 +123,7 @@ export function paintSlash(def, frame) {
 /** every frame of every Ferry Pole smear: { c1: Frame[], c2, c3, air } */
 export function paintSlashes(weapon = FERRY_POLE) {
   const out = {};
-  for (const def of [...weapon.combo, weapon.air]) {
+  for (const def of [...weapon.combo, weapon.air, ...extrasOf(weapon).all]) {
     out[def.id] = [];
     for (let f = 0; f < def.active + SLASH_LINGER; f++) out[def.id].push(paintSlash(def, f));
   }

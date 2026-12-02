@@ -14,3 +14,4 @@ Shift/L or a mouse side button dash, E interact, Esc pause. Gamepads work too.
 
 Hold attack to keep swinging. Attack up to three times in the air. Right click in the air for a flip kick
 (1 Ember). Jump out of a ground dash to carry its speed.
+Up + attack launches an enemy; hold up to follow it, hit it in the air, and the third air swing spikes it down.

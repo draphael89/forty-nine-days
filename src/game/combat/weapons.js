@@ -42,7 +42,10 @@ export const HITX = Object.freeze({ PLUNGE: 16, SHOCK: 32, SPECIAL: 64, AIR: 128
   // R5 (SYSTEMS): where a player hit came from, so the modifier pipeline (src/game/systems) can tell the slots apart.
   // STATUS: damage from a status tick or a proc (Burn, a chime, an explosion): a target should apply the damage and
   // flash, but NOT stagger, knock back or interrupt (contract request SYSTEMS -> ENEMIES).
-  STATUS: 256, SWAP: 512, SKILL: 1024, DASH: 2048, PROC: 4096, THROW: 8192, CLONE: 16384 });
+  STATUS: 256, SWAP: 512, SKILL: 1024, DASH: 2048, PROC: 4096, THROW: 8192, CLONE: 16384,
+  // R8 (lead): LAUNCH lifts a launchable target into a juggle; SPIKE drives an airborne one into the floor
+  // (src/game/enemies/enemy.js; mirrored in src/game/enemies/data.js HITF_LAUNCH / HITF_SPIKE)
+  LAUNCH: 32768, SPIKE: 65536 });
 
 /** Hands (pole pivot) relative to the feet centre, facing right. */
 export const HAND = Object.freeze([2, -17]);
@@ -52,11 +55,11 @@ export const ARC_INNER = 10;
 const FLOOR_CLIP = 2;
 
 /** Attack kinds (body.atk). */
-export const ATK = Object.freeze({ NONE: 0, C1: 1, C2: 2, C3: 3, FIN: 3, AIR: 4, VAULT: 5, SPECIAL: 5, M3: 6, M4: 7, SWAP: 8, SKILL: 9 });
+export const ATK = Object.freeze({ NONE: 0, C1: 1, C2: 2, C3: 3, FIN: 3, AIR: 4, VAULT: 5, SPECIAL: 5, M3: 6, M4: 7, SWAP: 8, SKILL: 9, LAUNCH: 10, AIR2: 11, AIR3: 12 });
 export const ATK_NAME = Object.freeze(['', 'c1', 'c2', 'c3', 'air', 'vault', 'm3', 'm4', 'swap', 'skill']);
 /** how many ATK kinds a def table holds (player/combat.js DEFS, fx slash tables). SWAP and SKILL are not weapon
  *  attacks: their defs come from src/game/systems/masks.js and are started with playerCombat.startExternal(). */
-export const ATK_KINDS = 10;
+export const ATK_KINDS = 13;
 
 /**
  * @typedef {Object} AttackDef
@@ -247,7 +250,35 @@ export function defsOf(w) {
   const out = /** @type {any[]} */ (new Array(ATK_KINDS).fill(null));
   for (const d of w.combo) out[d.kind] = d;
   out[ATK.AIR] = w.air; out[ATK.SPECIAL] = w.special;
+  const x = extrasOf(w); out[ATK.LAUNCH] = x.launch; out[ATK.AIR2] = x.air2; out[ATK.AIR3] = x.air3;
   return out;
+}
+
+// ---- R8 (lead): the launcher and the air string, for every weapon. NOT LOCKED (docs/reviews/round-8/JUGGLE.md) ----
+//   launch  up + attack on the ground: a rising swing that LAUNCHES (HITX.LAUNCH). The pole has its own low-to-high
+//           arc; the other weapons reuse one of their string hits.
+//   air string  air (the weapon's own) -> air2 (the same swing reversed) -> air3, the SPIKE: slower, harder, drives an
+//           airborne target into the floor (HITX.SPIKE | FINISHER).
+const LAUNCH_SRC = { ferry_pole: 1, sickle_moons: 1, millstone: 0 };
+const EXTRAS = new Map();
+/** @param {any} w weapon @returns {{ launch: any, air2: any, air3: any, airString: any[], all: any[] }} */
+export function extrasOf(w) {
+  let x = EXTRAS.get(w.id);
+  if (x) return x;
+  const src = w.combo[LAUNCH_SRC[w.id] ?? 0], A = w.air;
+  const plain = (d) => { const o = { ...d }; delete o.total; delete o.boxes; return o; };
+  const launch = attack({ ...plain(src), kind: ATK.LAUNCH, id: `${w.id === 'ferry_pole' ? '' : src.id + '_'}launch`, index: -1, last: false,
+    startup: Math.max(4, src.startup - 1), active: Math.max(4, src.active), recovery: src.recovery + 2, damage: Math.round(src.damage * 1.2),
+    flags: (src.flags | HITX.LAUNCH | HITF.HEAVY) & ~HITF.FINISHER, hitstop: 'finisher', shake: 'finisher', knock: [30, 0], hitstun: 30, poiseMult: 3, launcher: true,
+    ...(w.id === 'ferry_pole' ? { arc: { a0: 70, a1: -112, tip: src.arc.tip, inner: src.arc.inner, thick: 9 } } : {}) });
+  const rev = A.arc ? { arc: { ...A.arc, a0: A.arc.a1, a1: A.arc.a0 } } : {};
+  const air2 = attack({ ...plain(A), ...rev, kind: ATK.AIR2, id: `${A.id}2`, airAtk: true });
+  const air3 = attack({ ...plain(A), kind: ATK.AIR3, id: `${A.id}3`, airAtk: true, startup: A.startup + 3, active: A.active + 1, recovery: A.recovery + 6,
+    damage: Math.round(A.damage * 1.6), flags: A.flags | HITX.SPIKE | HITF.FINISHER, hitstop: 'heavyOrPlunge', shake: 'heavy', knock: [40, 0], hitstun: 26, poiseMult: 3, spike: true,
+    ...(A.arc ? { arc: { ...A.arc, a0: Math.min(A.arc.a0, -110), a1: Math.max(A.arc.a1, 95), thick: (A.arc.thick ?? 8) + 2 } } : {}) });
+  x = Object.freeze({ launch, air2, air3, airString: Object.freeze([A, air2, air3]), all: Object.freeze([launch, air2, air3]) });
+  EXTRAS.set(w.id, x);
+  return x;
 }
 
 /**
