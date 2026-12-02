@@ -1,0 +1,34 @@
+# Music beds (R5, AUDIO)
+
+Eight looping music beds, one per place (WORLD_BIBLE §11, DESIGN_LOCK `audio.realms`). D9 and the R5 audio brief allow generated music
+shipped as compressed audio played by our own engine; every sound effect and every ambience bed stays synthesised in code
+(src/engine/audio/synth.js, sfx_families.js).
+
+- **Generated** with `google/lyria-3.5` through `tools/fal.mjs` (ledger `refs/fal-ledger.jsonl`), $0.10 per track, eight kept
+  ($0.80, plus one rejected prompt that cost nothing). Raw generations (about 3 min each) stay in `out/r5-audio-render/music-raw/`
+  as references; they are not shipped. Prompts name no artist and no game title.
+- **Cut** by `node assets/audio/build-music.mjs`: the tempo is measured (onset-envelope autocorrelation near the prompted BPM),
+  the loop body is a whole number of bars (or about 75 s in free time) chosen so the head and the tail carry the same onsets and
+  loudness, then nudged by up to 12 ms to the best waveform match. Each file holds the loop plus an 8 s tail; the player
+  crossfades the first `xfade` s of that tail over the head when it builds the loop (src/engine/audio/loop.js).
+- **Loudness**: two-pass LINEAR loudnorm to -20 LUFS integrated, -2 dBTP ceiling. **Encoded** as Ogg Opus 96 kb/s (first choice)
+  and AAC 128 kb/s .m4a (browsers without Opus). Numbers per track in `music/manifest.json`; the player reads `src/engine/audio/tracks.js`.
+- **Verified** without listening (nobody can): `node tools/checks/audio.mjs` (ffmpeg loudness, silence, spectral centroid, beat grid
+  across the wrap; headless offline renders of the wrap, the crossfade, the duck and the combat filter, each with a control that must fail).
+
+| id | raw | loop s | xfade s | bpm (measured) | adaptive | prompt (request id) |
+|---|---|---|---|---|---|---|
+| title | title-a-0.mp3 | 72.000 | 4 | free | no | Instrumental video game title screen music, slow and solemn, free tempo around 60 BPM. A deep metal singing-bowl drone, a distant struck bowl every few bars decaying for many seconds, a soft bowed cello melody of a few notes that rises and rests, faint water drops, long dark reverb like a flooded stone hall at night. Liminal and patient: a soul waiting between lives. Instrumental only: no vocals, no singing, no chanting, no choir, no speech. Steady dynamics from the first second to the last: no intro, no build-up, no fade out, no ending, so it can loop. (01a23720-f9ab-7490-872a-de6e014ef98d) |
+| hub | hub-b-0.mp3 | 67.990 | 4 | free | no | Ambient instrumental game music loop, free tempo, no percussion. A deep metal singing-bowl drone on D with slowly beating overtones, sparse water drips, a soft warm bowed tone that swells and recedes, long reverb like a flooded stone cloister at night under lamplight. Calm, liminal, patient: a resting place between lives. Instrumental only: no vocals, no singing, no chanting, no choir, no speech. Steady dynamics from the first second to the last: no intro, no build, no fade out, no ending. (01a2362c-0f07-70d0-a812-0473b4b32297) |
+| preta | preta-b-0.mp3 | 72.340 | 3.282 | 73.13 | yes | Instrumental video game music loop at 72 BPM in 4/4. A dry plucked lute plays a sparse pentatonic melody whose phrases stop one note before resolving; wooden clappers on the off-beats; a soft low frame drum pulse. Dusty, lantern-lit night market, melancholy and restless, restrained mid-tempo groove. Instrumental only, no vocals. Steady dynamics throughout, no intro, no fade out, so it can loop. (01a23726-a508-77f2-ae8a-41123d49afd8) |
+| naraka_hot | naraka-hot-a-0.mp3 | 76.000 | 2.004 | 119.79 | yes | Instrumental video game music loop at 120 BPM in 4/4. Heavy synthesised anvil strikes on every downbeat, a growling low brass drone, metallic forge percussion and deep drums, a roaring furnace texture, chains. Relentless, hot and tense: a hell of fire and iron. Dark, driving, no melody hooks. Instrumental only: no vocals, no singing, no chanting, no choir, no speech. Steady dynamics from the first second to the last: no intro, no build-up, no fade out, no ending, so it can loop. (01a23721-e1f3-7803-8c8b-0fb918a4eee2) |
+| naraka_cold | naraka-cold-a-0.mp3 | 80.009 | 4 | free | yes | Instrumental video game music loop at 60 BPM, extremely sparse, close to silence. Cold wind, creaking ice, a single struck metal bell every eight beats that decays for ten seconds, a very low quiet sustained drone underneath. A frozen, desolate cavern of ice. Minimal, lonely, still. Instrumental only: no vocals, no singing, no chanting, no choir, no speech. Steady dynamics from the first second to the last: no intro, no build-up, no fade out, no ending, so it can loop. (01a23722-afd4-75e2-902d-1ccb99f9d696) |
+| deva | deva-a-0.mp3 | 79.412 | 2.826 | 84.93 | yes | Instrumental video game music loop at 84 BPM in 4/4. Bright bells and celesta plucks in a gentle major pentatonic pattern, soft harp arpeggios, distant birdsong, a warm pad; beautiful but slightly detuned and drowsy, a gilded palace garden slowly wilting in endless golden afternoon. Dreamy, lulling, a little too sweet. Instrumental only: no vocals, no singing, no chanting, no choir, no speech. Steady dynamics from the first second to the last: no intro, no build-up, no fade out, no ending, so it can loop. (01a23723-6f7b-75b1-8012-6c43f7a02cba) |
+| boss | boss-a-0.mp3 | 72.000 | 2.002 | 119.91 | no | Instrumental video game boss battle music loop at 120 BPM in 4/4. Driving frame drums and deep low drums, a nasal double-reed lead playing an urgent modal riff, a growling brass drone, metal gongs on the phrase ends. Dark, powerful, tense and cinematic, a fight against a giant embodiment of hunger. Instrumental only: no vocals, no singing, no chanting, no choir, no speech. Steady dynamics from the first second to the last: no intro, no build-up, no fade out, no ending, so it can loop. (01a23724-155d-7120-9ea8-d3cf50928cf4) |
+| final | final-a-0.mp3 | 76.800 | 2.387 | 100.56 | no | Instrumental video game final battle music loop at 96 BPM in 4/4. Three melodic lines in counterpoint: a dry plucked string, a low brass line and bright bells, over a steady low drum pulse and a deep singing-bowl drone. Vast, grave and luminous, at the still centre of a great turning wheel. Tension held steady. Instrumental only: no vocals, no singing, no chanting, no choir, no speech. Steady dynamics from the first second to the last: no intro, no build-up, no fade out, no ending, so it can loop. (01a23724-c56d-7ed2-9906-deb7349c13ef) |
+
+**Not verified**: nobody has listened. Lyria may have put a voice-like pad or a hum in a bed although every prompt asks for
+instrumental only; the checks cannot tell a choir pad from a synth pad. naraka_cold was prompted at 60 BPM and came back nearly
+without pulse, so it is cut in free time. The Safari (.m4a) path is decoded by ffmpeg and by headless Chromium, not by Safari.
+
+Owner: AUDIO (R5).

@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Preta rooms test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070c; color: #efeaf5; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// PRETA fixture (owner: PRETA environment, R4). Boots the renderer and core loop only, then runs a preta
+// room exactly the way the R4 room-hooks contract asks the play scene to (docs/contract-requests.md):
+//   parseRoom -> bakeRoom -> def.hooks.bake(room, baked, seed) -> setPalette / setEnv / setSun / setRoom
+//   -> rt = def.hooks.runtime({ renderer, events, room, baked, seed }) -> rt.update(dt, tick, player) / rt.draw(renderer, tick, cam, player)
+// and installs a HARNESS-compatible window.__game, so
+//   node tools/capture.mjs --entry src/game/art/preta/dev/preta-test.html --query "room=lantern_street&camx=0" --views final,albedo,light
+// works. URL flags: room camx camy seed view nohud hero=x,y (stand-in figure + heart light; hero=0 hides it)
+// nolights nosun amb=r,g,b sun=intensity, plus every look key (src/engine/render/look.js) and deadzone / ditherdist.
+// Handle extras: setCam(x, y), setRoom(id), rtInfo().
+import { createRenderer } from '../../../../engine/render/renderer.js';
+import { LAYER } from '../../../../engine/render/layers.js';
+import { PixelBuf, bulge } from '../../../../engine/art/pixelbuf.js';
+import { MAT } from '../../../../engine/art/materials.js';
+import { PALETTE_SETS, paletteFor } from '../../../../engine/art/palette.js';
+import { createStreams } from '../../../../engine/core/rng.js';
+import { createLoop } from '../../../../engine/core/loop.js';
+import { createInput } from '../../../../engine/core/input.js';
+import { createEvents } from '../../../../engine/core/events.js';
+import { createDebugHandle, parseFlags } from '../../../../engine/core/debug.js';
+import { parseRoom } from '../../../../engine/world/room.js';
+import { bakeRoom } from '../../../../engine/world/bake.js';
+import { PRETA_ROOMS } from '../../../rooms/preta/index.js';
+
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'preta-test failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+
+function paintHero() {
+  // stand-in for scale and the heart light only (the real hero is the rig in src/game/hero_view.js)
+  const H = PALETTE_SETS.hero, b = new PixelBuf(14, 32, MAT.ACTOR);
+  b.poly([[7, 2], [11, 12], [13, 30], [1, 30], [3, 12]], (x, y, u) => ({ c: H.hero_ink[u < 0.3 ? 2 : 1], m: MAT.ACTOR_CLOTH, h: 3 + bulge(u, 3) }));
+  b.ellipse(8, 9, 3, 3.5, (x, y, u) => ({ c: H.hero_bone[u < 0.4 ? 2 : 1], m: MAT.ACTOR_SKIN, h: 5 }));
+  b.deriveNormals({ strength: 0.6 });
+  b.set(9, 9, H.soul_cyan[3], MAT.ACTOR_EMISSIVE, 6, 255, 0, 0); b.set(7, 9, H.soul_cyan[3], MAT.ACTOR_EMISSIVE, 6, 255, 0, 0);
+  b.set(7, 17, H.soul_cyan[2], MAT.ACTOR_EMISSIVE, 6, 255, 0, 0); b.set(8, 17, H.soul_cyan[3], MAT.ACTOR_EMISSIVE, 6, 255, 0, 0);
+  for (let i = 0; i < 11; i++) b.set(3 - Math.min(3, i >> 1), 12 + (i >> 2), H.soul_cyan[i < 5 ? 3 : 2], MAT.ACTOR_EMISSIVE, 4, 220, 0, 0);
+  b.outline(H.hero_ink[0], { m: MAT.ACTOR });
+  return b;
+}
+
+try {
+  const flags = parseFlags(location.search);
+  const q = new URLSearchParams(location.search);
+  const num = (k, d) => (q.get(k) !== null && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
+  const lut = {};
+  if (q.get('deadzone') !== null) lut.deadZone = num('deadzone');
+  if (q.get('ditherdist') !== null) lut.maxDist = num('ditherdist');
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
+  const renderer = createRenderer(canvas, { quality: flags.q, lut, scale: num('scale', 0) || undefined });
+  if (renderer.views().includes(flags.view)) renderer.setView(flags.view);
+  renderer.setHud(!flags.nohud);
+  const events = createEvents();
+  const heroReg = renderer.atlas.add('preta-test.hero', paintHero(), 'static');
+  const nolights = q.get('nolights') === '1', nosun = q.get('nosun') === '1';
+  const seed = flags.seed ?? 7;
+
+  /** @type {any} */ let room = null, baked = null, rt = null;
+  const cam = { x: num('camx', 0), y: num('camy', 8) };   // y 8: where the game's camera rests in a 23-tile room
+  const hero = { x: 0, y: 0, on: q.get('hero') !== '0' };
+  const body = { id: 1, x: 0, y: 0, w: 12, h: 28, hp: 1e6, maxHp: 1e6, joss: 0, iframes: 0, state: 'idle', dead: false };
+  let simTick = 0, roomId = '';
+
+  function enter(id) {
+    const def = PRETA_ROOMS[id];
+    if (!def) throw new Error(`unknown preta room '${id}' (have ${Object.keys(PRETA_ROOMS).join(', ')})`);
+    if (rt) { rt.exit(); rt = null; }
+    const parsed = parseRoom(def);
+    if (parsed.errors.length) throw new Error(`room '${id}' is invalid:\n  ${parsed.errors.join('\n  ')}`);
+    room = parsed; roomId = id;
+    const roomSeed = createStreams(seed).seedFor(`room:${room.id}`, 0);
+    baked = bakeRoom(room, roomSeed);
+    def.hooks?.bake?.(room, baked, roomSeed);
+    renderer.setPalette(paletteFor(room.env.palette));
+    const env = { ...room.env };
+    if (q.get('amb')) env.ambient = q.get('amb').split(',').map(Number);
+    if (q.get('fog')) env.fogAmt = q.get('fog').split(',').map(Number);
+    renderer.setEnv(env);
+    const sun = nosun || nolights ? null : room.env.sun;
+    renderer.setSun(sun && q.get('sun') !== null ? { ...sun, intensity: num('sun', 1) } : sun && q.get('sunangle') !== null ? { ...sun, angle: num('sunangle', 250) } : sun);
+    renderer.setRoom(baked.layers);
+    rt = def.hooks?.runtime ? def.hooks.runtime({ renderer, events, room, baked, seed: roomSeed }) : null;
+    const s = room.spawns.start;
+    const hp = q.get('hero') && q.get('hero') !== '0' && q.get('hero') !== '1' ? q.get('hero').split(',').map(Number) : null;
+    hero.x = hp ? hp[0] : s.x; hero.y = hp ? hp[1] : s.y;
+  }
+
+  function draw() {
+    renderer.beginFrame(cam, simTick);
+    renderer.drawChunks();
+    if (!nolights) for (const l of baked.lights) renderer.addLight(l);
+    if (hero.on) {
+      renderer.sprite(heroReg, hero.x - 7, hero.y - 32, LAYER.ACTORS, 128);
+      if (!nolights) renderer.light(hero.x, hero.y - 16, 18, 72, 0x2fd3e0, 0.6, 0, false);
+    }
+    if (rt) rt.draw(nolights ? { ...renderer, light() {}, rect: renderer.rect, sprite: renderer.sprite, particle: renderer.particle } : renderer, simTick, cam, null);
+    renderer.endFrame();
+  }
+
+  await renderer.whenLutsReady();
+  enter(q.get('room') || 'lantern_street');
+
+  const input = createInput({ target: null });
+  const loop = createLoop({
+    update(dt, tick) {
+      input.update(); simTick = tick;
+      // R5 (boss fixture): a plain stand-in body for the runtimes that need one (the Mother of Hunger's fallback, vents, pools);
+      // it has no onHit, so a boss hit is plain hp arithmetic and never kills it
+      body.x = hero.x - 6; body.y = hero.y - 28; body.hp = 1e6;
+      if (rt) rt.update(dt, tick, hero.on ? body : null);
+      cam.x += num('pan', 0);
+    },
+    frozen(dt, tick) { input.update(); simTick = tick; },
+    render() { draw(); },
+  });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({
+    scene: 'preta-test', realm: 'preta', room: roomId, cam: { x: cam.x, y: cam.y },
+    render: { ...renderer.stats, view: renderer.view, palette: renderer.paletteInfo() },
+    preta: { rt: rt?.info?.() ?? null, bakedLights: baked.lights.length, layers: baked.layers.map((L) => [L.layer, L.buf.w, L.buf.h]) },
+  }));
+  handle.provide.perf(() => ({ chunks: renderer.stats.chunks, instances: renderer.stats.instances, scale: renderer.stats.scale }));
+  handle.provide.goto(async (scene, opts = {}) => { if (opts.room) enter(String(opts.room)); if (opts.camx !== undefined) cam.x = Number(opts.camx); if (opts.camy !== undefined) cam.y = Number(opts.camy); if (opts.hero) { const p = String(opts.hero).split(';').map(Number); hero.x = p[0]; hero.y = p[1]; } loop.render(); });
+  Object.assign(handle, {
+    setCam(x, y = cam.y) { cam.x = x; cam.y = y; loop.render(); },
+    setHero(x, y) { hero.x = x; hero.y = y; hero.on = true; loop.render(); },
+    setRoom(id) { enter(id); loop.render(); },
+    rtInfo: () => rt?.info?.() ?? null,
+    // R5 boss fixture: hurt the Mother of Hunger through her real damage path (phases, stagger, defeat), and read her
+    bossHurt(n) { const b = rt?.boss; if (!b) return null; for (let k = 0; k < Math.ceil(n / 50); k++) { const h = { damage: Math.min(50, n - k * 50), flags: 0 }; b.partHit(b.head, h); b.poise = 0; } return b.info(); },
+    bossInfo: () => rt?.boss?.info?.() ?? null,
+  });
+  /** @type {any} */ (window).__game = handle;
+  loop.pause(flags.paused);
+  loop.render();
+  handle.ready = true;
+  loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
