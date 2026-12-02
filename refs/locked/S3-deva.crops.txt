@@ -1,0 +1,20 @@
+refs/locked/S3-deva.png: 2752x1536, background #cccccc, 13 item(s), 97 shadow pixels ignored
+kept 1 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [1846, 1002, 349, 2]; if one is really a shadow, try --shadows all
+#1   x=17 y=878 w=441 h=400   refRect: [17, 878, 441, 400]
+#2   x=482 y=957 w=350 h=321   refRect: [482, 957, 350, 321]
+#3   x=849 y=842 w=377 h=436   refRect: [849, 842, 377, 436]
+#4   x=1251 y=1181 w=263 h=97   refRect: [1251, 1181, 263, 97]
+#5   x=1551 y=849 w=250 h=429   refRect: [1551, 849, 250, 429]
+#6   x=1571 y=1038 w=23 h=23   refRect: [1571, 1038, 23, 23]
+#7   x=1617 y=1008 w=23 h=24   refRect: [1617, 1008, 23, 24]
+#8   x=1744 y=1060 w=28 h=24   refRect: [1744, 1060, 28, 24]
+#9   x=1840 y=1002 w=362 h=248   refRect: [1840, 1002, 362, 248]
+#10  x=1875 y=1266 w=292 h=12   refRect: [1875, 1266, 292, 12]
+#11  x=2235 y=786 w=99 h=459   refRect: [2235, 786, 99, 459]
+#12  x=2245 y=1266 w=76 h=12   refRect: [2245, 1266, 76, 12]
+#13  x=2350 y=1112 w=373 h=166   refRect: [2350, 1112, 373, 166]
+annotated: refs/locked/S3-deva.crops.png
+
+# critic map (from critic regen S3-deva-r1; game grid S3-deva_game.png 413x230 anchored on the canopy = 64 game px).
+# 1 fallen crowned statue head, sleeping worldly king (not a Buddha, §13) | 2 same head cracked, gold flaking | 3 silk canopy on gold poles | 4 lotus on sky-pool edge-on (pad is a thin green line, flower ~8 px at 1x) | 5 lotus-rim marble planter with wilting tree | 6,7,8 falling petals (part of 5) | 9 floating marble island | 10 = island shadow line (ignore) | 11 gold chain with garland | 12 = chain shadow (ignore) | 13 banquet table, gold nectar bowls
+# island top still shows a 2-4 px top face: keep to a 1-2 px lip (rule 5.1)

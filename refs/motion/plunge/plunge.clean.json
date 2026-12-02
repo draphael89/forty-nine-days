@@ -1,0 +1,369 @@
+{
+ "id": "hero.plunge",
+ "rig": "hero.v2",
+ "subclips": {
+  "plunge_hang": {
+   "id": "hero.plunge_hang",
+   "rig": "hero.v2",
+   "loop": false,
+   "poses": {
+    "plunge_hang_0": {
+     "root": [
+      0,
+      -15.5
+     ],
+     "rot": {
+      "spine": -6,
+      "neck": 4,
+      "shoulder_n": -106.34,
+      "elbow_n": -54.48,
+      "shoulder_f": -54.27,
+      "elbow_f": -88.94,
+      "hip_n": -76.56,
+      "knee_n": 109.52,
+      "ankle_n": -22.96,
+      "hip_f": -61.95,
+      "knee_f": 103.87,
+      "ankle_f": -21.93,
+      "weapon": 166.82
+     },
+     "tr": {
+      "pole": [
+       -2,
+       0
+      ],
+      "grip_f": [
+       12,
+       0
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    }
+   },
+   "frames": [
+    {
+     "pose": "plunge_hang_0",
+     "ticks": 6,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "ik": {
+    "hand_f": [
+     [
+      0,
+      5
+     ]
+    ]
+   },
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "S4b #10, plunge video f10",
+    "critique": "refs/motion/plunge/CRITIQUE.md",
+    "fixes": [
+     "pole raised overhead, point down: a wind-up, not a cling"
+    ],
+    "speed": 0,
+    "vy": 0,
+    "cleaned": true
+   }
+  },
+  "plunge_fall": {
+   "id": "hero.plunge_fall",
+   "rig": "hero.v2",
+   "loop": true,
+   "poses": {
+    "plunge_fall_0": {
+     "root": [
+      0,
+      -15.5
+     ],
+     "rot": {
+      "spine": 4,
+      "shoulder_n": -44.93,
+      "elbow_n": -115.59,
+      "shoulder_f": -22.26,
+      "elbow_f": -72.11,
+      "hip_n": -67.13,
+      "knee_n": 101.48,
+      "ankle_n": -19.35,
+      "hip_f": -52.98,
+      "knee_f": 93.95,
+      "ankle_f": -15.97,
+      "weapon": 156.52
+     },
+     "tr": {
+      "pole": [
+       -4,
+       0
+      ],
+      "grip_f": [
+       12,
+       0
+      ],
+      "c_hb": [
+       2,
+       1
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    },
+    "plunge_fall_1": {
+     "root": [
+      0,
+      -15
+     ],
+     "rot": {
+      "spine": 4,
+      "shoulder_n": -44.93,
+      "elbow_n": -115.59,
+      "shoulder_f": -22.26,
+      "elbow_f": -72.11,
+      "hip_n": -76.31,
+      "knee_n": 111.18,
+      "ankle_n": -19.86,
+      "hip_f": -61.41,
+      "knee_f": 105.23,
+      "ankle_f": -18.82,
+      "weapon": 156.52
+     },
+     "tr": {
+      "pole": [
+       -4,
+       0
+      ],
+      "grip_f": [
+       12,
+       0
+      ],
+      "c_hb": [
+       3,
+       1
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    }
+   },
+   "frames": [
+    {
+     "pose": "plunge_fall_0",
+     "ticks": 2,
+     "ease": "step"
+    },
+    {
+     "pose": "plunge_fall_1",
+     "ticks": 2,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "ik": {
+    "hand_f": [
+     [
+      0,
+      3
+     ]
+    ]
+   },
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "S4b #10",
+    "critique": "refs/motion/plunge/CRITIQUE.md",
+    "fixes": [
+     "knees drawn up, pole point leading below the boots",
+     "two poses (the draft loop was static)"
+    ],
+    "speed": 0,
+    "vy": 600,
+    "cleaned": true
+   }
+  },
+  "plunge_land": {
+   "id": "hero.plunge_land",
+   "rig": "hero.v2",
+   "loop": false,
+   "poses": {
+    "plunge_land_0": {
+     "root": [
+      0,
+      -9.8
+     ],
+     "rot": {
+      "spine": 20,
+      "neck": -10,
+      "shoulder_n": -16.47,
+      "elbow_n": -127.83,
+      "shoulder_f": -30.24,
+      "elbow_f": -40.02,
+      "hip_n": -68.51,
+      "knee_n": 103.49,
+      "ankle_n": -34.98,
+      "hip_f": -34.98,
+      "knee_f": 103.49,
+      "ankle_f": -68.51,
+      "weapon": 124.29
+     },
+     "tr": {
+      "pole": [
+       -13,
+       0
+      ],
+      "grip_f": [
+       12,
+       0
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    },
+    "plunge_land_1": {
+     "root": [
+      0,
+      -12.5
+     ],
+     "rot": {
+      "spine": 10,
+      "neck": -4,
+      "shoulder_n": -14.4,
+      "elbow_n": -111.51,
+      "shoulder_f": -89,
+      "elbow_f": -0.53,
+      "hip_n": -49.12,
+      "knee_n": 72.63,
+      "ankle_n": -23.51,
+      "hip_f": -23.51,
+      "knee_f": 72.63,
+      "ankle_f": -49.12,
+      "weapon": -164.09
+     },
+     "tr": {
+      "pole": [
+       -3,
+       0
+      ],
+      "grip_f": [
+       1,
+       0
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    },
+    "plunge_land_2": {
+     "root": [
+      0,
+      -14.2
+     ],
+     "rot": {
+      "spine": 4,
+      "shoulder_n": -37.58,
+      "elbow_n": -73.42,
+      "shoulder_f": 10,
+      "elbow_f": -30,
+      "hip_n": -30.75,
+      "knee_n": 48.03,
+      "ankle_n": -17.28,
+      "hip_f": -14.37,
+      "knee_f": 46.64,
+      "ankle_f": -32.27,
+      "weapon": -71
+     },
+     "tr": {
+      "pole": [
+       -3,
+       0
+      ]
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "plunge_land_0",
+     "ticks": 6,
+     "ease": "step"
+    },
+    {
+     "pose": "plunge_land_1",
+     "ticks": 4,
+     "ease": "step"
+    },
+    {
+     "pose": "plunge_land_2",
+     "ticks": 4,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "land_heavy"
+    }
+   ],
+   "ik": {
+    "foot_n": [
+     [
+      0,
+      13
+     ]
+    ],
+    "foot_f": [
+     [
+      0,
+      13
+     ]
+    ],
+    "hand_f": [
+     [
+      0,
+      9
+     ]
+    ]
+   },
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "plunge video f26 (squat), f113-116 (stand with the pole)",
+    "critique": "refs/motion/plunge/CRITIQUE.md",
+    "fixes": [
+     "both knees forward on the impact (f23 had a reversed far knee)",
+     "no hitstop event in the clip: combat owns it",
+     "the hero keeps the pole",
+     "soles pinned"
+    ],
+    "speed": 0,
+    "vy": 0,
+    "cleaned": true
+   }
+  }
+ },
+ "source": {
+  "cleaned": true
+ }
+}

@@ -1,0 +1,382 @@
+{
+ "id": "enemy.needle_neck.death",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "draft": true,
+ "poses": {
+  "k0": {
+   "root": [
+    0.62,
+    -10.88
+   ],
+   "rot": {
+    "spine": 8.73,
+    "shoulder_n": -44.22,
+    "elbow_n": -45.56,
+    "shoulder_f": -74.38,
+    "elbow_f": -52.82,
+    "hip_n": -2.88,
+    "knee_n": 49.98,
+    "hip_f": 16.7,
+    "knee_f": -38.33,
+    "neck": -3.5
+   },
+   "chain": {
+    "neck": {
+     "len": 5.39,
+     "rot": [
+      -3.5,
+      60.9,
+      21.3,
+      8.3
+     ],
+     "head_world": -62.3
+    }
+   },
+   "note": "hit recoil"
+  },
+  "k1": {
+   "root": [
+    1.72,
+    -9.9
+   ],
+   "rot": {
+    "spine": 11.69,
+    "shoulder_n": -53.31,
+    "elbow_n": -64.27,
+    "shoulder_f": -59.0,
+    "elbow_f": -61.29,
+    "hip_n": -11.63,
+    "knee_n": 72.88,
+    "hip_f": 14.38,
+    "knee_f": 36.99,
+    "neck": 29.1
+   },
+   "chain": {
+    "neck": {
+     "len": 4.73,
+     "rot": [
+      29.1,
+      5.2,
+      7.0,
+      41.5
+     ],
+     "head_world": -79.0
+    }
+   },
+   "note": "legs buckle"
+  },
+  "k2": {
+   "root": [
+    1.36,
+    -7.96
+   ],
+   "rot": {
+    "spine": 19.67,
+    "shoulder_n": -41.38,
+    "elbow_n": -58.18,
+    "shoulder_f": -54.7,
+    "elbow_f": -55.42,
+    "hip_n": -9.5,
+    "knee_n": 90.75,
+    "hip_f": -4.06,
+    "knee_f": -56.05,
+    "neck": 25.3
+   },
+   "chain": {
+    "neck": {
+     "len": 6.08,
+     "rot": [
+      25.3,
+      30.5,
+      3.8,
+      -20.3
+     ],
+     "head_world": -102.5
+    }
+   },
+   "note": "knees hit floor"
+  },
+  "k3": {
+   "root": [
+    1.59,
+    -6.04
+   ],
+   "rot": {
+    "spine": 31.22,
+    "shoulder_n": 14.73,
+    "elbow_n": -59.26,
+    "shoulder_f": -49.19,
+    "elbow_f": -2.96,
+    "hip_n": -6.87,
+    "knee_n": 100.96,
+    "hip_f": -10.18,
+    "knee_f": -55.57,
+    "neck": 38.9
+   },
+   "chain": {
+    "neck": {
+     "len": 6.97,
+     "rot": [
+      38.9,
+      61.7,
+      -3.1,
+      -12.1
+     ],
+     "head_world": -79.5
+    }
+   },
+   "note": "kneel"
+  },
+  "k4": {
+   "root": [
+    1.71,
+    -5.97
+   ],
+   "rot": {
+    "spine": 33.87,
+    "shoulder_n": -41.8,
+    "elbow_n": 10.05,
+    "shoulder_f": -26.44,
+    "elbow_f": -25.57,
+    "hip_n": -5.31,
+    "knee_n": 99.4,
+    "hip_f": -3.63,
+    "knee_f": -95.78,
+    "neck": 15.9
+   },
+   "chain": {
+    "neck": {
+     "len": 4.75,
+     "rot": [
+      15.9,
+      49.5,
+      22.4,
+      16.8
+     ],
+     "head_world": -5.2
+    }
+   },
+   "note": "slump, ember dims"
+  },
+  "k5": {
+   "root": [
+    2.41,
+    -5.4
+   ],
+   "rot": {
+    "spine": 47.12,
+    "shoulder_n": -29.67,
+    "elbow_n": -52.14,
+    "shoulder_f": -26.47,
+    "elbow_f": -54.43,
+    "hip_n": 15.04,
+    "knee_n": 93.82,
+    "hip_f": -47.27,
+    "knee_f": 156.15,
+    "neck": -17.9
+   },
+   "chain": {
+    "neck": {
+     "len": 4.51,
+     "rot": [
+      -17.9,
+      43.6,
+      50.9,
+      -26.6
+     ],
+     "head_world": 12.9
+    }
+   },
+   "note": "tips forward"
+  },
+  "k6": {
+   "root": [
+    -0.1,
+    -6.96
+   ],
+   "rot": {
+    "spine": 80.16,
+    "shoulder_n": -38.5,
+    "elbow_n": -103.87,
+    "shoulder_f": -21.41,
+    "elbow_f": 33.76,
+    "hip_n": 37.31,
+    "knee_n": 68.06,
+    "hip_f": 105.04,
+    "knee_f": -28.39,
+    "neck": -20.8
+   },
+   "chain": {
+    "neck": {
+     "len": 5.19,
+     "rot": [
+      -20.8,
+      38.1,
+      -7.4,
+      21.8
+     ],
+     "head_world": -18.6
+    }
+   },
+   "note": "falling"
+  },
+  "k7": {
+   "root": [
+    -0.39,
+    -7.15
+   ],
+   "rot": {
+    "spine": 89.71,
+    "shoulder_n": -47.83,
+    "elbow_n": -124.36,
+    "shoulder_f": -14.96,
+    "elbow_f": -6.0,
+    "hip_n": 43.58,
+    "knee_n": 55.81,
+    "hip_f": 103.07,
+    "knee_f": -31.97,
+    "neck": 30.9
+   },
+   "chain": {
+    "neck": {
+     "len": 9.83,
+     "rot": [
+      30.9,
+      -8.5,
+      1.8,
+      -27.1
+     ],
+     "head_world": 3.2
+    }
+   },
+   "note": "on the floor"
+  },
+  "k8": {
+   "root": [
+    3.04,
+    -6.76
+   ],
+   "rot": {
+    "spine": 89.95,
+    "shoulder_n": -50.24,
+    "elbow_n": -126.05,
+    "shoulder_f": -11.72,
+    "elbow_f": -12.68,
+    "hip_n": 43.38,
+    "knee_n": 53.67,
+    "hip_f": 59.11,
+    "knee_f": -3.17,
+    "neck": 32.4
+   },
+   "chain": {
+    "neck": {
+     "len": 12.04,
+     "rot": [
+      32.4,
+      -3.0,
+      -20.8,
+      -30.8
+     ],
+     "head_world": 25.5
+    }
+   },
+   "note": "dead, still"
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "k5",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "k6",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "k7",
+   "ticks": 12,
+   "ease": "step"
+  },
+  {
+   "pose": "k8",
+   "ticks": 30,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "flash",
+   "white_f": 2
+  },
+  {
+   "tick": 28,
+   "type": "ember_dim"
+  },
+  {
+   "tick": 58,
+   "type": "land",
+   "note": "dust + small shake"
+  },
+  {
+   "tick": 87,
+   "type": "dissolve",
+   "note": "last tick; soul-release VFX takes over"
+  }
+ ],
+ "source": {
+  "video": "refs/video/preta-death/flux3max-kf-mq-s101-0.mp4",
+  "keypoints": "refs/motion/preta-death/flux3max-kf-mq-s101/keypoints.json",
+  "frames": [
+   5,
+   9,
+   13,
+   19,
+   33,
+   45,
+   49,
+   53,
+   61
+  ],
+  "fps": 24,
+  "cleaned": false,
+  "interpolated_joints": {},
+  "scale_rig_px_per_video_px": 0.06479,
+  "ground_video_px": 648.6
+ },
+ "meta": {
+  "enemy": "needle_neck",
+  "design_lock": "enemies.needle_neck (size 24x38, telegraph 400 ms, neck shoots 64 px, miss-stick 40 f); player.tuning hit_flash enemy_white_f 2 / tint 6; enemy hitstun 14 f (gameplay-feel.md)",
+  "route": "FLUX 3 Max keyframes-to-video, colour-coded mannequin (green neck class), seed 101",
+  "status": "DRAFT: angles retargeted onto humanoid.v1; chain.neck is a proposed rig extension",
+  "timing": "9 frames [4,4,6,6,8,8,10,12,30] = 88 ticks (player death row of the clip table)"
+ }
+}

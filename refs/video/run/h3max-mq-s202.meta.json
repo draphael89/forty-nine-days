@@ -1,0 +1,55 @@
+{
+  "model": "minimax/h3-max/image-to-video",
+  "kind": "video",
+  "request_id": "01a234ba-fe4d-7df1-b763-21d9bfc88ce6",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 70% of the frame height and stays centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the plain colour-coded mannequin (white head, grey torso, orange near arm, red near leg, light blue far arm, dark blue far leg, flat colours that never change) runs in place on the spot like on a treadmill, a fast energetic run, arms pumping, two full strides, knees high, body leaning slightly forward.\nThe motion is a seamless loop: it ends in exactly the starting pose.\nThe limbs keep their colours and lengths. Nothing else moves.",
+    "image_url": "https://v3b.fal.media/files/b/0ab4c133/2QgPnXV9EL9lW-vo0tJ7j_ref-f360a3207da4.png",
+    "end_image_url": "https://v3b.fal.media/files/b/0ab4c133/TNobVUO6Ly1jMa2MDGAEl_ref-f360a3207da4.png",
+    "duration": 5,
+    "resolution": "768P",
+    "seed": 202,
+    "prompt_expansion_mode": "disabled"
+  },
+  "schema_source": "local",
+  "est_usd": 0.4,
+  "est_source": "prices",
+  "est_detail": "0.08/s x 5s x 1 (SOURCED; second of output video)",
+  "submitted_at": "2026-12-02T03:09:59.599Z",
+  "timings": {
+    "total_s": 8.199,
+    "queue_s": 0.376,
+    "inference_s": 5.275000095367432
+  },
+  "billable_units": "8.0",
+  "completed_at": "2026-12-02T03:10:08.006Z",
+  "actual_usd": 0.4,
+  "live_unit_price": {
+    "unit_price": 0.05,
+    "unit": "seconds"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c134/_NaWsw5-oQdLt1k-7KeqW_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "_NaWsw5-oQdLt1k-7KeqW_minimax-h3.mp4"
+    }
+  ],
+  "out_files": [
+    "refs/video/run/h3max-mq-s202-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c134/_NaWsw5-oQdLt1k-7KeqW_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "_NaWsw5-oQdLt1k-7KeqW_minimax-h3.mp4",
+      "file_size": 1911848
+    },
+    "expanded_prompt": null,
+    "timings": {
+      "inference": 2.813638046998676
+    }
+  }
+}

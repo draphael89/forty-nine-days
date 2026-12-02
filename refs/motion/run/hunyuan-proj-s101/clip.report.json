@@ -1,0 +1,13 @@
+{
+ "keys": 10,
+ "ticks": 20,
+ "ground": 612.0,
+ "scale": 0.0773,
+ "bone_flags": [],
+ "n_bone_flags": 0,
+ "stride": {
+  "v*T/2": 23.33,
+  "leg*1.6": 24.0,
+  "ok": true
+ }
+}

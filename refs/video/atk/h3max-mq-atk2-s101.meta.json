@@ -1,0 +1,55 @@
+{
+  "model": "minimax/h3-max/image-to-video",
+  "kind": "video",
+  "request_id": "01a234d8-ed47-7343-bb4f-d50cf111ceba",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 60% of the frame height and stays in place. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the plain colour-coded mannequin (white head, grey torso, orange near arm, red near leg, light blue far arm, dark blue far leg, green pole, flat colours that never change) stands in a guard stance, then raises the long green pole high over its head with both hands, pauses for an instant, then chops it down in one fast powerful overhead arc so the pole tip ends low in front at knee height, holds the follow-through for a moment, then returns to the same guard stance.\nThe motion ends in exactly the starting pose. The pole stays one single straight rigid pole of constant length, always gripped in both hands.\nThe limbs keep their colours and lengths. Nothing else moves.",
+    "image_url": "https://v3b.fal.media/files/b/0ab4c1f7/rwsoH_ag0NG_CgVChi00c_ref-f1ea9d8debe0.png",
+    "end_image_url": "https://v3b.fal.media/files/b/0ab4c1f8/oWkEm2ac7knP7C7a6SPYf_ref-f1ea9d8debe0.png",
+    "duration": 5,
+    "resolution": "768P",
+    "seed": 101,
+    "prompt_expansion_mode": "disabled"
+  },
+  "schema_source": "local",
+  "est_usd": 0.4,
+  "est_source": "prices",
+  "est_detail": "0.08/s x 5s x 1 (SOURCED; second of output video)",
+  "submitted_at": "2026-12-02T03:42:41.290Z",
+  "timings": {
+    "total_s": 7.619,
+    "queue_s": 0.378,
+    "inference_s": 5.443000078201294
+  },
+  "billable_units": "8.0",
+  "completed_at": "2026-12-02T03:42:49.056Z",
+  "actual_usd": 0.4,
+  "live_unit_price": {
+    "unit_price": 0.05,
+    "unit": "seconds"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1f8/41EJT7mYyphASkMeqdcuz_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "41EJT7mYyphASkMeqdcuz_minimax-h3.mp4"
+    }
+  ],
+  "out_files": [
+    "refs/video/atk/h3max-mq-atk2-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1f8/41EJT7mYyphASkMeqdcuz_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "41EJT7mYyphASkMeqdcuz_minimax-h3.mp4",
+      "file_size": 2029160
+    },
+    "expanded_prompt": null,
+    "timings": {
+      "inference": 3.1517030209997756
+    }
+  }
+}

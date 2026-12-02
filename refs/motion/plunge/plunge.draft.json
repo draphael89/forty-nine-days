@@ -1,0 +1,364 @@
+{
+ "id": "player.plunge",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "poses": {
+  "plunge_hang_0": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 22.91,
+    "shoulder_n": -86.18,
+    "elbow_n": -64.21,
+    "shoulder_f": -146.33,
+    "elbow_f": 39.13,
+    "hip_n": -60.02,
+    "knee_n": 93.37,
+    "hip_f": -85.51,
+    "knee_f": 113.91,
+    "weapon": 129.72
+   }
+  },
+  "plunge_fall_0": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 16.76,
+    "shoulder_n": -97.99,
+    "elbow_n": -41.68,
+    "shoulder_f": -142.12,
+    "elbow_f": 44.82,
+    "hip_n": -1.14,
+    "knee_n": 4.01,
+    "hip_f": -25.14,
+    "knee_f": 30.43,
+    "weapon": 124.75
+   }
+  },
+  "plunge_impact_0": {
+   "root": [
+    0,
+    -9.84
+   ],
+   "rot": {
+    "spine": 32.4,
+    "shoulder_n": -59.71,
+    "elbow_n": -77.16,
+    "shoulder_f": -66.12,
+    "elbow_f": -71.21,
+    "hip_n": -68.28,
+    "knee_n": 102.99,
+    "hip_f": -57.15,
+    "knee_f": -93.56,
+    "weapon": 108.54
+   }
+  },
+  "plunge_recover_0": {
+   "root": [
+    0,
+    -13.85
+   ],
+   "rot": {
+    "spine": -1.02,
+    "shoulder_n": -3.15,
+    "elbow_n": -29.17,
+    "shoulder_f": -28.88,
+    "elbow_f": -22.23,
+    "hip_n": -30.71,
+    "knee_n": 55.99,
+    "hip_f": -47.79,
+    "knee_f": 52.83,
+    "weapon": 12.08
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "plunge_hang_0",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "plunge_fall_0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "plunge_impact_0",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "plunge_recover_0",
+   "ticks": 14,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "phase",
+   "phase": "plunge_hang"
+  },
+  {
+   "tick": 6,
+   "type": "phase",
+   "phase": "plunge_fall"
+  },
+  {
+   "tick": 10,
+   "type": "land_heavy"
+  },
+  {
+   "tick": 10,
+   "type": "hitstop",
+   "ticks": 8
+  },
+  {
+   "tick": 10,
+   "type": "phase",
+   "phase": "plunge_impact"
+  },
+  {
+   "tick": 18,
+   "type": "phase",
+   "phase": "plunge_recover"
+  }
+ ],
+ "source": {
+  "video": "refs/video/plunge/flux3max-kf-mq-s101-0.mp4",
+  "keypoints": "refs/motion/plunge/flux3max-kf-mq-s101/keypoints3.json",
+  "frames": [
+   10,
+   20,
+   23,
+   46
+  ],
+  "cleaned": false,
+  "draft": true,
+  "speed": 0,
+  "route": "blackforestlabs/flux-3-max/keyframes-to-video, mannequin, pose3.py, tools/motion retarget per key",
+  "timing": "DESIGN_LOCK player.animations",
+  "root": "grounded keys: root set by rig FK so the lowest ankle sits at -1.5 (video limb ratios differ from the rig, so the video hip height is only recorded); airborne keys: rig rest -14.5 (physics owns the arc)",
+  "scale_px_per_rig_px": 14.75,
+  "ground_px": 644,
+  "keys": {
+   "plunge_hang_0": {
+    "src_frame": 10,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest",
+     "weapon world 92.2 deg"
+    ]
+   },
+   "plunge_fall_0": {
+    "src_frame": 20,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest",
+     "weapon world 91.8 deg"
+    ]
+   },
+   "plunge_impact_0": {
+    "src_frame": 23,
+    "flags": [],
+    "notes": [
+     "planted: root set so the lowest rig ankle is at -1.5 (video hip height -5.83)",
+     "weapon world 94.1 deg"
+    ]
+   },
+   "plunge_recover_0": {
+    "src_frame": 46,
+    "flags": [],
+    "notes": [
+     "planted: root set so the lowest rig ankle is at -1.5 (video hip height -11.69)",
+     "weapon world 68.7 deg"
+    ]
+   }
+  }
+ },
+ "subclips": {
+  "plunge_hang": {
+   "id": "player.plunge_hang",
+   "rig": "humanoid.v1",
+   "loop": false,
+   "poses": {
+    "plunge_hang_0": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 22.91,
+      "shoulder_n": -86.18,
+      "elbow_n": -64.21,
+      "shoulder_f": -146.33,
+      "elbow_f": 39.13,
+      "hip_n": -60.02,
+      "knee_n": 93.37,
+      "hip_f": -85.51,
+      "knee_f": 113.91,
+      "weapon": 129.72
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "plunge_hang_0",
+     "ticks": 6,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "source": {
+    "video": "refs/video/plunge/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/plunge/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     10
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  },
+  "plunge_fall": {
+   "id": "player.plunge_fall",
+   "rig": "humanoid.v1",
+   "loop": true,
+   "poses": {
+    "plunge_fall_0": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 16.76,
+      "shoulder_n": -97.99,
+      "elbow_n": -41.68,
+      "shoulder_f": -142.12,
+      "elbow_f": 44.82,
+      "hip_n": -1.14,
+      "knee_n": 4.01,
+      "hip_f": -25.14,
+      "knee_f": 30.43,
+      "weapon": 124.75
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "plunge_fall_0",
+     "ticks": 4,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "source": {
+    "video": "refs/video/plunge/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/plunge/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     20
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  },
+  "plunge_impact": {
+   "id": "player.plunge_impact",
+   "rig": "humanoid.v1",
+   "loop": false,
+   "poses": {
+    "plunge_impact_0": {
+     "root": [
+      0,
+      -9.84
+     ],
+     "rot": {
+      "spine": 32.4,
+      "shoulder_n": -59.71,
+      "elbow_n": -77.16,
+      "shoulder_f": -66.12,
+      "elbow_f": -71.21,
+      "hip_n": -68.28,
+      "knee_n": 102.99,
+      "hip_f": -57.15,
+      "knee_f": -93.56,
+      "weapon": 108.54
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "plunge_impact_0",
+     "ticks": 8,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "land_heavy"
+    },
+    {
+     "tick": 0,
+     "type": "hitstop",
+     "ticks": 8
+    }
+   ],
+   "source": {
+    "video": "refs/video/plunge/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/plunge/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     23
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  },
+  "plunge_recover": {
+   "id": "player.plunge_recover",
+   "rig": "humanoid.v1",
+   "loop": false,
+   "poses": {
+    "plunge_recover_0": {
+     "root": [
+      0,
+      -13.85
+     ],
+     "rot": {
+      "spine": -1.02,
+      "shoulder_n": -3.15,
+      "elbow_n": -29.17,
+      "shoulder_f": -28.88,
+      "elbow_f": -22.23,
+      "hip_n": -30.71,
+      "knee_n": 55.99,
+      "hip_f": -47.79,
+      "knee_f": 52.83,
+      "weapon": 12.08
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "plunge_recover_0",
+     "ticks": 14,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "source": {
+    "video": "refs/video/plunge/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/plunge/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     46
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  }
+ }
+}

@@ -1,0 +1,57 @@
+{
+  "model": "google/nano-banana-2.1",
+  "kind": "image",
+  "request_id": "01a23470-837b-7d12-b960-838bc4d7d0db",
+  "input": {
+    "prompt": "Strict side-on 2D platformer gameplay screenshot, 16:9, true pixel art drawn on a 640x360 pixel grid and upscaled with nearest neighbour so every pixel is a hard visible square, no anti-aliasing, no blur, ordered dithering instead of smooth gradients, limited palette of about 60 colours. A flooded moonlit courtyard of an old stone cloister at night. Foreground: near-black silhouettes of faded cloth flags on sagging lines along the top edge, and dark stone posts at the bottom corners. The floor is ankle-deep perfectly still water forming a mirror that reflects everything in it with a slight one-pixel ripple. Midground play layer: a two-storey stone cloister on the left with dozens of small niches each holding a tiny butter-lamp flame, a few niches dark; stone steps; at the far right edge a waterfall pours downward into the floor. Background: a huge cracked stone wheel with a broken rim standing behind the courtyard, a low silver moon behind the wheel, its spokes casting long shadows across the water; two layers of ruined walls fading into indigo haze. The hero: a small hooded wanderer about one tenth of the frame height, a narrow ink-black cloak flaring to a triangular hem, a pale bone-white mask with two glowing cyan eye slits, a long glowing cyan scarf streaming behind, a small glowing cyan heart-light showing through a gap in the cloak, mid-slash with a long dark wooden ferry pole, ripple rings spreading from its feet, its cyan reflection clear in the water. The enemy: a horned shadow spirit made of dark smoke rising out of the water ahead, about 1.5 times the hero's height, its outline pulsing hot magenta as it winds up. Lighting: cold silver-indigo moonlight raking through the wheel's spokes, casting long spoke shadows across the water; warm golden butter-lamp light pooling on the left; a red-orange forge glow spilling from a low doorway at the right; strong warm-versus-cool contrast with readable cast shadows. Palette: night indigo #141832 #22284a #363f6b #556394, mist silver #66708a #939cb2 #c4cad8, wet stone #1f1e24 #302e36 #47434d, butter lamp #c46f17 #f0a93a #ffe08a, mirror water #0a1220 #121e33 #2a4266, forge ember #b83c10 #f07020. Still, sacred, melancholy. No HUD, no UI, no text, no logo, no watermark.",
+    "aspect_ratio": "16:9",
+    "resolution": "2K",
+    "seed": 4901,
+    "thinking_level": "high",
+    "output_format": "png"
+  },
+  "schema_source": "local",
+  "est_usd": 0.0732,
+  "est_source": "prices",
+  "est_detail": "0.0732/output x 1 (SOURCED; image)",
+  "submitted_at": "2026-12-02T01:48:38.319Z",
+  "timings": {
+    "total_s": 49.385,
+    "queue_s": 0.512,
+    "inference_s": 44.698999881744385
+  },
+  "billable_units": "0.089316471",
+  "completed_at": "2026-12-02T01:49:27.850Z",
+  "actual_usd": 0.0893,
+  "live_unit_price": {
+    "unit_price": 1,
+    "unit": "units"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".images[0]",
+      "url": "https://v3b.fal.media/files/b/0ab4bf4b/8Vd1x79d2BUOdZvJzeU9r_93Nopv8V.png",
+      "content_type": "image/png",
+      "file_name": "8Vd1x79d2BUOdZvJzeU9r_93Nopv8V.png",
+      "width": 2752,
+      "height": 1536
+    }
+  ],
+  "out_files": [
+    "main-ref/candidates/ka4-nb21-0.png"
+  ],
+  "output": {
+    "images": [
+      {
+        "url": "https://v3b.fal.media/files/b/0ab4bf4b/8Vd1x79d2BUOdZvJzeU9r_93Nopv8V.png",
+        "content_type": "image/png",
+        "file_name": "8Vd1x79d2BUOdZvJzeU9r_93Nopv8V.png",
+        "file_size": null,
+        "width": 2752,
+        "height": 1536
+      }
+    ],
+    "description": ""
+  }
+}

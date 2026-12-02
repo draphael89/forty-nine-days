@@ -1,0 +1,109 @@
+{
+ "id": "enemy.needle_neck.idle",
+ "rig": "humanoid.v1",
+ "loop": true,
+ "poses": {
+  "k0": {
+   "root": [
+    0,
+    -10.98
+   ],
+   "rot": {
+    "spine": 14.97,
+    "shoulder_n": 11.0,
+    "elbow_n": -42.13,
+    "shoulder_f": -25.06,
+    "elbow_f": 13.1,
+    "hip_n": -1.52,
+    "knee_n": 42.12,
+    "hip_f": 17.71,
+    "knee_f": -43.31
+   }
+  },
+  "k1": {
+   "root": [
+    0,
+    -8.95
+   ],
+   "rot": {
+    "spine": 20.65,
+    "shoulder_n": -5.14,
+    "elbow_n": -37.67,
+    "shoulder_f": 8.7,
+    "elbow_f": -36.95,
+    "hip_n": -0.62,
+    "knee_n": 42.76,
+    "hip_f": 4.87,
+    "knee_f": -79.78
+   }
+  },
+  "k2": {
+   "root": [
+    0,
+    -11.06
+   ],
+   "rot": {
+    "spine": 29.55,
+    "shoulder_n": 8.32,
+    "elbow_n": -51.31,
+    "shoulder_f": 11.87,
+    "elbow_f": -43.91,
+    "hip_n": -2.79,
+    "knee_n": 52.15,
+    "hip_f": 18.35,
+    "knee_f": -33.18
+   }
+  },
+  "k3": {
+   "root": [
+    0,
+    -11.16
+   ],
+   "rot": {
+    "spine": 24.99,
+    "shoulder_n": 22.5,
+    "elbow_n": -44.48,
+    "shoulder_f": -11.6,
+    "elbow_f": -31.83,
+    "hip_n": -0.89,
+    "knee_n": 44.42,
+    "hip_f": 17.92,
+    "knee_f": -43.53
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 10,
+   "ease": "step"
+  }
+ ],
+ "events": [],
+ "source": {
+  "keypoints": "refs/motion/preta-idle/flux3max-kf-mq-s101/keypoints.json",
+  "keypoints_sha256": "bd3d18b95ac2352e4531ff431ab8284e06010c27c81e4f41d13bae4a075b5f52",
+  "frames": [
+   2,
+   12,
+   22,
+   32
+  ],
+  "cleaned": false
+ }
+}

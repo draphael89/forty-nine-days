@@ -1,0 +1,8 @@
+refs/locked/S4c.png: 2752x1536, background #c4c4c4, 4 item(s), 26514 shadow pixels ignored
+kept 12 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [1312, 366, 30, 36] [2660, 366, 40, 81] [2000, 368, 18, 10] [1990, 374, 18, 29] [643, 375, 39, 72] [1307, 405, 16, 41] [1983, 405, 12, 36] [2507, 562, 12, 103] [492, 571, 8, 118] [1829, 577, 8, 93] [1164, 578, 7, 92] [2242, 1221, 304, 40]; if one is really a shadow, try --shadows all
+#1   x=46 y=368 w=653 h=885   refRect: [46, 368, 653, 885]
+#2   x=715 y=360 w=639 h=891   refRect: [715, 360, 639, 891]
+#3   x=1404 y=360 w=626 h=893   refRect: [1404, 360, 626, 893]
+#4   x=2092 y=360 w=620 h=901   refRect: [2092, 360, 620, 901]
+annotated: refs/locked/S4c.crops.png
+crop map: 1 contact, 2 passing, 3 contact, 4 passing (1 and 3 are near-identical)

@@ -1,0 +1,29 @@
+refs/locked/S6-naraka.png: 2400x1792, background #cccccc, 21 item(s), 43015 shadow pixels ignored
+#1   x=47 y=85 w=697 h=451   refRect: [47, 85, 697, 451]
+#2   x=828 y=79 w=709 h=456   refRect: [828, 79, 709, 456]
+#3   x=1591 y=73 w=756 h=462   refRect: [1591, 73, 756, 462]
+#4   x=210 y=622 w=379 h=550   refRect: [210, 622, 379, 550]
+#5   x=840 y=631 w=859 h=541   refRect: [840, 631, 859, 541]
+#6   x=1688 y=656 w=629 h=516   refRect: [1688, 656, 629, 516]
+#7   x=192 y=1274 w=348 h=483   refRect: [192, 1274, 348, 483]
+#8   x=948 y=1219 w=409 h=538   refRect: [948, 1219, 409, 538]
+#9   x=1621 y=1429 w=151 h=55   refRect: [1621, 1429, 151, 55]
+#10  x=1680 y=1555 w=109 h=97   refRect: [1680, 1555, 109, 97]
+#11  x=1692 y=1238 w=121 h=108   refRect: [1692, 1238, 121, 108]
+#12  x=1728 y=1351 w=60 h=37   refRect: [1728, 1351, 60, 37]
+#13  x=1742 y=1495 w=59 h=31   refRect: [1742, 1495, 59, 31]
+#14  x=1758 y=1232 w=372 h=525   refRect: [1758, 1232, 372, 525]
+#15  x=1931 y=1627 w=38 h=73   refRect: [1931, 1627, 38, 73]
+#16  x=2058 y=1208 w=43 h=96   refRect: [2058, 1208, 43, 96]
+#17  x=2123 y=1567 w=115 h=109   refRect: [2123, 1567, 115, 109]
+#18  x=2142 y=1220 w=114 h=114   refRect: [2142, 1220, 114, 114]
+#19  x=2148 y=1495 w=66 h=49   refRect: [2148, 1495, 66, 49]
+#20  x=2160 y=1357 w=91 h=49   refRect: [2160, 1357, 91, 49]
+#21  x=2191 y=1429 w=150 h=61   refRect: [2191, 1429, 150, 61]
+annotated: refs/locked/S6-naraka.crops.png
+
+# crop-to-pose map (critic, R2b; find-crops --shadows all --min 400)
+# scale anchor: linewright idle (#4, ~534 src px tall) = 42 px -> ~12.7 src px per game px; S6-naraka_game.png 189x141
+# #1 ox-skull warden idle | #2 ox-skull warden wind-up (hoof pawing; NOTE the skull mask is missing in this frame, paint the skull from #1/#3) | #3 ox-skull warden attack (charge)
+# #4 linewright idle (ink-line cord) | #5 linewright wind-up (line snapped forward, arm + line + blade rimmed) | #6 linewright attack (downward cut along the line)
+# #7 lotus penitent idle | #8 lotus penitent wind-up (ice petals open, rimmed) | #14 lotus penitent attack (bloom); #9-#13 #15-#21 the flung ice petals of the bloom

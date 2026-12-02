@@ -1,0 +1,130 @@
+{
+ "id": "hero.vault_swing",
+ "rig": "hero.v2",
+ "loop": false,
+ "poses": {
+  "vault_swing_0": {
+   "root": [
+    0,
+    -16
+   ],
+   "rot": {
+    "spine": 30,
+    "neck": -14,
+    "shoulder_n": -44.13,
+    "elbow_n": -0.53,
+    "shoulder_f": -20.41,
+    "elbow_f": -102.26,
+    "hip_n": -93.96,
+    "knee_n": 97.92,
+    "ankle_n": -13.96,
+    "hip_f": -79.64,
+    "knee_f": 95.27,
+    "ankle_f": -5.63,
+    "weapon": 19.66
+   },
+   "tr": {
+    "grip_f": [
+     2,
+     0
+    ],
+    "c_hf": [
+     0,
+     -2.5
+    ],
+    "c_hb": [
+     -2,
+     -3.5
+    ],
+    "c_bk": [
+     -0.5,
+     -1.5
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "vault_swing_1": {
+   "root": [
+    0,
+    -15.5
+   ],
+   "rot": {
+    "spine": 34,
+    "neck": -16,
+    "shoulder_n": -34.41,
+    "elbow_n": -0.53,
+    "shoulder_f": -17.85,
+    "elbow_f": -96.89,
+    "hip_n": -76.78,
+    "knee_n": 67.03,
+    "ankle_n": -10.25,
+    "hip_f": -69.07,
+    "knee_f": 69.39,
+    "ankle_f": -0.31,
+    "weapon": 25.93
+   },
+   "tr": {
+    "grip_f": [
+     2,
+     0
+    ],
+    "c_hf": [
+     1,
+     -2
+    ],
+    "c_hb": [
+     1,
+     -3
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  }
+ },
+ "frames": [
+  {
+   "pose": "vault_swing_0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "vault_swing_1",
+   "ticks": 4,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 7,
+   "type": "release"
+  }
+ ],
+ "ik": {
+  "hand_f": [
+   [
+    0,
+    7
+   ]
+  ]
+ },
+ "source": {
+  "authored": "hand-keyed (targets + rig IK)",
+  "ref": "S4b #11 (the leap over the pole)",
+  "critique": null,
+  "fixes": [],
+  "speed": 0,
+  "vy": 0,
+  "cleaned": true
+ }
+}

@@ -1,0 +1,353 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Combat test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070c; color: #efeaf5; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// COMBAT fixture (owner: COMBAT, R4). The Ferry Pole kit on a training dummy, through the real
+// stack: core loop (update / frozen), core input, the PHYS controller wrapped by the combat kit
+// (src/game/combat), the feel bridge (hitstop -> loop.hitstop, shake -> camera), the painted FX
+// (src/game/fx) and the renderer. The hero is the game's own hero view (src/game/hero_view.js);
+// if that module fails to load, a painted stand-in body is used so the fixture still runs.
+// The room is a small hand-painted yard (not game art): one calm floor, dark masses in front of a
+// pale haze, one warm lantern and one cool lamp.
+//
+// Scene update order (the same calls play.js needs; see src/game/combat/index.js):
+//   kit.update(p, input, map, dt, tick) -> [enemy boxes] -> kit.submit(p) -> kit.resolve(p)
+//   -> p.iframes-- -> hero.update -> fx.tick(p, tick) -> camera.follow
+// frozen(): nothing moves; interpolation is pinned; impact FX keep playing off the loop tick.
+//
+// URL flags: paused seed view nohud q, plus
+//   boxes=1      draw hurtboxes (red) and this tick's player hitboxes (yellow) as outlines
+//   crit=<0..1>  crit chance (default 0, so strips show exact frame data; the game uses 0.05)
+//   poise=<n>    the dummy's poise (default 0 = fodder)   dummyhp=<n> (default 60)
+//   feel=0       feel bridge off (no hitstop, no shake): the negative control for the strips
+//   R5 (SYSTEMS): weapon=ferry_pole|sickle_moons|millstone · boons=kindling_strike:1,temple_chime (id[:rarity 0..2])
+//   masks=ox,lamp (skill1 casts, skill2 swaps) · realm=preta|naraka|deva (+ half=cold): the realm's affliction
+//   cheats 'boons' "a:1,b", 'weapon' id, 'masks' "ox,lamp", 'status' kind n (burn 3, chill 2, mark, weight 2, res 4, freeze 120)
+// Cheats (__game.cheat): 'hurt' n | 'strike' n (an enemy box on the hero for 1 tick) | 'kill' |
+//   'reset' | 'dummy' {x, hp, poise} | 'ember' n | 'hp' n | 'teleport' x y
+// HUD row (top-left, debug only): hp + fading, Ember pips, combo pips, then the current attack's
+//   frames as cells (startup dim, active bright, recovery mid; the current frame is tall) and one
+//   pearl cell per frozen hitstop tick left.
+//
+// Strips (LOOK at them; out/r4-combat/final/). Presses must land inside the combo window, and hitstop
+// ticks count in "wait": hit 2's press 6 ticks after hit 1's, hit 3's 20 ticks after that.
+//   node tools/capture.mjs --entry tools/fixtures/combat-test.html --out out/r4-combat/final --name f --scale 1 --strict --script \
+//     "wait:20,tap:attack,strip:16:1:hit1,wait:40,tap:attack,wait:6,tap:attack,wait:12,strip:20:1:hit2,wait:40,tap:attack,wait:6,tap:attack,wait:20,tap:attack,wait:19,strip:24:1:finisher"
+//   (air: "+jump,wait:9,-jump,tap:attack,strip:16:1:air" · vault: "tap:special,strip:20:2:vault" · dash: "tap:dash,strip:12:1:dash"
+//    plunge: "eval:__game.cheat(...'teleport 334 170'.split(' ')),+down,tap:attack,strip:28:1:plunge" · hurt: "eval:__game.cheat('strike'),strip:12:2:hurt"
+//    death: "eval:__game.cheat('kill'),strip:24:4:death" · control with no hitstop: --query feel=0)
+import { createRenderer } from '../../src/engine/render/renderer.js';
+import { LAYER, layerExtent, DEFAULT_PARALLAX } from '../../src/engine/render/layers.js';
+import { PixelBuf, bulge } from '../../src/engine/art/pixelbuf.js';
+import { MAT } from '../../src/engine/art/materials.js';
+import { PALETTE_SETS, LIGHT_RECIPES, FOG_RECIPES, paletteFor, hex, rampAt, HERO_OUTLINE } from '../../src/engine/art/palette.js';
+import { rand01, fbm } from '../../src/engine/core/rng.js';
+import { createLoop } from '../../src/engine/core/loop.js';
+import { createInput } from '../../src/engine/core/input.js';
+import { createEvents } from '../../src/engine/core/events.js';
+import { createDebugHandle, parseFlags, DEV_SEED } from '../../src/engine/core/debug.js';
+import { Tilemap, TK } from '../../src/engine/phys/tilemap.js';
+import { TEAM } from '../../src/engine/phys/hitbox.js';
+import { createCamera } from '../../src/engine/world/camera.js';
+import { createPlayerController, createPlayerBody } from '../../src/game/player/controller.js';
+import { TUNING } from '../../src/game/player/tuning.js';
+import { createCombatKit, attachFeel, PLAYER_ID, HEART_LIGHT } from '../../src/game/combat/index.js';
+import { createDummy } from '../../src/game/combat/dummy.js';
+import { createCombatFx } from '../../src/game/fx/index.js';
+
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'combat-test failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+
+const P = PALETTE_SETS.preta;
+const TW = 46, TH = 25, ROOM_W = TW * 16, ROOM_H = TH * 16, FLOOR_ROW = 20, FLOOR_Y = FLOOR_ROW * 16;
+const LEDGE = { x0: 34, x1: 40, row: 14 };                 // a block to plunge from, tiles
+const SEED = 11;
+const pick = (ramp, t) => ramp[Math.max(0, Math.min(ramp.length - 1, Math.round(t)))];
+
+// ---------------------------------------------------------------- the yard (load time only)
+function buildMap() {
+  const m = new Tilemap(TW, TH);
+  for (let x = 0; x < TW; x++) for (let y = FLOOR_ROW; y < TH; y++) m.set(x, y, TK.SOLID, MAT.STONE);
+  for (let x = LEDGE.x0; x < LEDGE.x1; x++) for (let y = LEDGE.row; y < LEDGE.row + 2; y++) m.set(x, y, TK.SOLID, MAT.STONE);
+  return m;
+}
+function paintPlay() {
+  const b = new PixelBuf(ROOM_W, ROOM_H, MAT.STONE);
+  // slab: one calm mass per course, long stones, value steps in clusters on ONE ramp (bone_ochre low end over soot)
+  const slab = (x0, y0, w, h, salt) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      const row = Math.floor((y - y0) / 12), off = (row * 23) % 48, sx = Math.floor((x - x0 + off) / 48);
+      const joint = (y - y0) % 12 === 0 || (x - x0 + off) % 48 === 0;
+      const patch = fbm(SEED + salt + 1, sx * 48, row * 12, 90, 2) > 0.6 ? -1 : 0;
+      const depth = Math.min(2, Math.floor((y - y0) / 26));
+      if (y === y0) b.set(x, y, P.incense_smoke[3], MAT.STONE, 5, 0);                     // the lit lip
+      else if (joint) b.set(x, y, P.incense_smoke[Math.max(0, 1 - depth)], MAT.STONE, 1, 0);
+      else b.set(x, y, pick(P.incense_smoke, 2 + patch - depth), MAT.STONE, 3, 0);     // one ramp, clustered steps only
+    }
+  };
+  slab(0, FLOOR_Y, ROOM_W, ROOM_H - FLOOR_Y, 1);
+  slab(LEDGE.x0 * 16, LEDGE.row * 16, (LEDGE.x1 - LEDGE.x0) * 16, 32, 5);
+  // ragged underside of the block, a few hanging roots
+  for (let x = LEDGE.x0 * 16; x < LEDGE.x1 * 16; x++) { const d = Math.floor(fbm(SEED + 7, x, 0, 9, 2) * 5); for (let y = 0; y < d; y++) b.set(x, LEDGE.row * 16 + 32 + y, P.soot[1], MAT.STONE, 1, 0); }
+  b.deriveNormals({ strength: 0.5 });
+  // the lantern post on the left: iron hook, paper lantern (emitter pixels)
+  for (let y = FLOOR_Y - 74; y < FLOOR_Y; y++) { b.set(92, y, P.soot[2], MAT.FIXTURE, 3, 0, -0.5, 0); b.set(93, y, P.soot[1], MAT.FIXTURE, 3, 0, 0.5, 0); }
+  for (let x = 93; x < 104; x++) b.set(x, FLOOR_Y - 74, P.soot[2], MAT.FIXTURE, 3, 0, 0, -0.6);
+  b.set(103, FLOOR_Y - 73, P.soot[1], MAT.FIXTURE, 2, 0); b.set(103, FLOOR_Y - 72, P.soot[1], MAT.FIXTURE, 2, 0);
+  for (let y = 0; y < 11; y++) for (let x = -4; x <= 4; x++) {
+    if (Math.abs(x) > 4 - (y < 2 ? 2 - y : y > 8 ? y - 8 : 0)) continue;
+    const rib = (x + 4) % 3 === 0, cap = y === 0 || y === 10;
+    b.set(103 + x, FLOOR_Y - 71 + y, cap ? P.soot[1] : rib ? P.lantern_vermilion[2] : pick(P.lantern_vermilion, 3 + (Math.abs(x) < 2 && y > 2 && y < 8 ? 1 : 0)), cap ? MAT.FIXTURE : MAT.LAMP, 2, cap ? 0 : rib ? 160 : 255, 0, 0);
+  }
+  return b;
+}
+function paintBack() {
+  const b = new PixelBuf(ROOM_W, ROOM_H, MAT.BACKWALL);
+  // two piers and a broken arch as dark masses; the rest is open to the haze
+  const pier = (x0, w, top) => { for (let y = top; y < FLOOR_Y; y++) for (let x = x0; x < x0 + w; x++) { const j = (y - top) % 22 === 0; b.set(x, y, j ? P.soot[0] : pick(P.soot, 1 + (fbm(SEED + 20, x, y, 30, 2) > 0.6 ? 1 : 0)), MAT.BACKWALL, j ? 0 : 2, 0); } };
+  pier(150, 44, 70); pier(402, 52, 40);
+  for (let x = 194; x < 402; x++) {
+    const u = (x - 194) / 208, arch = 70 + Math.sin(u * Math.PI) * -38, thick = 20 + Math.sin(u * Math.PI) * 6;
+    if (u > 0.52 && u < 0.71) continue;                                                // the break
+    const rag = Math.floor(fbm(SEED + 21, x, 0, 7, 2) * 6);
+    for (let y = Math.floor(arch) - rag; y < arch + thick; y++) b.set(x, y, pick(P.soot, 1 + ((x >> 4) & 1 && y < arch + 4 ? 1 : 0)), MAT.BACKWALL, 2, 0);
+  }
+  for (let y = 0; y < FLOOR_Y; y++) for (let x = 600; x < ROOM_W; x++) if (x - 600 > fbm(SEED + 22, 0, y, 18, 2) * 40) b.set(x, y, pick(P.soot, 1 + (fbm(SEED + 23, x, y, 26, 2) > 0.62 ? 1 : 0)), MAT.BACKWALL, 2, 0);
+  b.deriveNormals({ strength: 0.4 });
+  return b;
+}
+function paintFar(k, kind) {
+  const w = layerExtent(ROOM_W, 640, k), h = layerExtent(ROOM_H, 360, k);
+  // painted at final palette values (the only UNLIT world material today is FG_SILHOUETTE; HUB asked RENDER for MAT.SKY)
+  const b = new PixelBuf(w, h, MAT.FG_SILHOUETTE);
+  const M = MAT.FG_SILHOUETTE;
+  if (kind === 0) {
+    // sky haze: four flat bands, palest low down (the bright far plane behind the dark piers)
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const t = y / h + (fbm(SEED + 30, x, y, 70, 2) - 0.5) * 0.12;
+      b.set(x, y, t < 0.2 ? P.mirage_silver[2] : t < 0.4 ? P.haze_teal[2] : t < 0.62 ? P.incense_smoke[3] : P.incense_smoke[4], M, 0, 0);
+    }
+  } else {
+    const col = kind === 1 ? P.haze_teal[3] : P.haze_teal[2], base = kind === 1 ? h - 96 : h - 60;
+    for (let x = 0; x < w; x++) {
+      const top = base - fbm(SEED + 31 + kind, x, 0, kind === 1 ? 90 : 60, 3) * (kind === 1 ? 90 : 70) - (Math.floor(x / (kind === 1 ? 70 : 46)) % 3 === 0 ? 34 : 0);
+      for (let y = Math.max(0, Math.floor(top)); y < h; y++) b.set(x, y, col, M, 0, 0);
+    }
+  }
+  return b;
+}
+function paintFg() {
+  const k = DEFAULT_PARALLAX[LAYER.FG][0], w = Math.ceil((ROOM_W - 640) * k) + 900, h = 440;
+  const b = new PixelBuf(w, h, MAT.FG_SILHOUETTE);
+  for (let x = 0; x < w; x++) {
+    const top = fbm(SEED + 40, x, 0, 40, 3) * 26 + (x < 120 ? (120 - x) * 0.5 : 0);
+    for (let y = 0; y < top; y++) b.set(x, y, P.soot[0], MAT.FG_SILHOUETTE, 0, 0);
+    const bot = h - 46 - fbm(SEED + 41, x, 0, 30, 2) * 14 - (x > 640 ? (x - 640) * 0.35 : 0);
+    for (let y = Math.floor(bot + 60); y < h; y++) b.set(x, y, P.soot[0], MAT.FG_SILHOUETTE, 0, 0);
+  }
+  return b;
+}
+/** stand-in body if the hero module cannot be loaded (never the game's hero) */
+function paintStandIn() {
+  const H = PALETTE_SETS.hero, b = new PixelBuf(14, 30, MAT.ACTOR_CLOTH);
+  b.capsule(7, 11, 7, 26, 3.5, 5.5, (x, y, u, v) => ({ c: H.hero_ink[v > 0.3 ? 1 : 2], h: 4 + 4 * Math.sqrt(Math.max(0, 1 - v * v)), m: MAT.ACTOR_CLOTH }));
+  b.ellipse(8, 6.5, 3.5, 4, (x, y, u) => ({ c: H.hero_bone[u < 0.4 ? 1 : 2], h: 6 + bulge(u, 3), m: MAT.ACTOR_SKIN }));
+  b.deriveNormals({ strength: 0.9 });
+  b.set(10, 6, H.soul_cyan[3], MAT.ACTOR_EMISSIVE, 9, 230, 0, 0); b.set(9, 15, H.soul_cyan[2], MAT.ACTOR_EMISSIVE, 8, 200, 0, 0);
+  b.outline(HERO_OUTLINE);
+  return b;
+}
+
+// ---------------------------------------------------------------- boot
+try {
+  const flags = parseFlags(location.search);
+  if (flags.seed === null) flags.seed = DEV_SEED;
+  const num = (k, d) => (flags[k] !== undefined && flags[k] !== '' && Number.isFinite(Number(flags[k])) ? Number(flags[k]) : d);
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
+  const renderer = createRenderer(canvas, { quality: flags.q, scale: num('scale', 0) || undefined });
+  if (renderer.views().includes(flags.view)) renderer.setView(flags.view);
+  renderer.setHud(!flags.nohud);
+  const pal = paletteFor('preta');
+  renderer.prefetchPalette(pal);
+  await renderer.whenLutsReady();
+  renderer.setPalette(pal);
+  
+  const fog = FOG_RECIPES.preta;
+  renderer.setEnv({
+    palette: 'preta', ambient: [0.5, 0.5, 0.52], voidColor: P.soot[0], fogColor: hex(fog.color), fgColor: P.soot[0],
+    fogAmt: [0, 0, 0, 0.1, 0, 0, 0, 0.7], parallax: DEFAULT_PARALLAX.map((p) => [...p]), key: null,
+  });
+  if (renderer.setSun) renderer.setSun(null);
+  renderer.setRoom([
+    { layer: LAYER.FAR0, buf: paintFar(0.25, 0), x: 0, y: 0 }, { layer: LAYER.FAR1, buf: paintFar(0.5, 1), x: 0, y: 0 }, { layer: LAYER.FAR2, buf: paintFar(0.75, 2), x: 0, y: 0 },
+    { layer: LAYER.BACK, buf: paintBack(), x: 0, y: 0 }, { layer: LAYER.PLAY, buf: paintPlay(), x: 0, y: 0 }, { layer: LAYER.FG, buf: paintFg(), x: 0, y: 0 },
+  ]);
+
+  const map = buildMap();
+  const input = createInput();
+  const events = createEvents();
+  const controller = createPlayerController(TUNING);
+  let god = !!flags.god;
+  const kit = createCombatKit({ events, controller, seed: flags.seed, god: () => god, critChance: num('crit', 0) });
+  const camera = createCamera();
+  camera.setBounds(0, 0, ROOM_W, ROOM_H);
+  const fx = createCombatFx({ events, seed: flags.seed, kneelF: TUNING.combat.deathKneelF, deathF: TUNING.combat.deathF });
+
+  // the hero: the game's own view when it loads, else the stand-in
+  /** @type {any} */ let hero = null, HERO_BUF = null, standIn = null, snap = null;
+  try {
+    const hv = await import('../../src/game/hero_view.js');
+    const hm = await import('../../src/game/player/hero/index.js');
+    hero = hv.createHeroView({ renderer, events, key: 'hero.rig.combat-test' });
+    HERO_BUF = hm.HERO.buf; snap = hero.puppet.buffer();
+    fx.setHero(() => { hero.puppet.raster(snap, 0); return snap; }, HERO_BUF.ax, HERO_BUF.ay);
+  } catch (e) {
+    hero = null; const sb = paintStandIn(); standIn = renderer.atlas.add('combat-test.standin', sb);
+    fx.setHero(() => sb, 7, 29);
+    console.info('combat-test: hero view unavailable, using the stand-in body: ' + (e && e.message));
+  }
+
+  /** @type {any} */ let player = null, dummy = null;
+  let loop, deadFor = 0, strike = 0, strikeDmg = 10, strikeId = 0;
+  const feel = attachFeel({ events, loop: { hitstop: (n) => loop.hitstop(n) }, camera, enabled: flags.feel !== '0' });
+  const followTg = { cx: 0, feetY: 0, vx: 0, vy: 0, facing: 1, grounded: false, landed: false, lookY: 0, idle: false };
+  const heart = { x: 0, y: 0, z: HEART_LIGHT.z, radius: 72, color: HEART_LIGHT.color, intensity: 0.6, flicker: 0 };
+  const hitLog = [];
+  events.on('hit', (a, b, dmg, f) => { hitLog.push({ tick: loop.tick, target: b, damage: dmg, flags: f }); if (hitLog.length > 16) hitLog.shift(); });
+
+  // R5: the run the systems bind (boons, masks, the weapon)
+  const qs = new URLSearchParams(location.search);
+  const parseBoons = (t) => (t ? t.split(',').filter(Boolean).map((x) => { const [id, r] = x.split(':'); return { id, rarity: ['common', 'rare', 'radiant'][Number(r) || 0] }; }) : []);
+  const run = { seed: flags.seed, boons: parseBoons(qs.get('boons')), masks: (qs.get('masks') ?? '').split(',').filter(Boolean).concat([null, null]).slice(0, 2), activeMask: 0, joss: 0, merit: 0 };
+  let weaponId = qs.get('weapon') || 'ferry_pole';
+  function reset(o = {}) {
+    kit.reset(flags.seed);
+    player = createPlayerBody(o.x ?? 300, FLOOR_Y, controller.T);
+    kit.initPlayer(player);
+    kit.systems.enterRoom({ run, room: { realm: qs.get('realm') ?? '', half: qs.get('half') ?? '' }, seed: flags.seed });
+    kit.setWeapon(player, weaponId);
+    player.contacts(map);
+    dummy = createDummy({ kit, x: o.dummyX ?? 342, y: FLOOR_Y, hp: o.hp ?? num('dummyhp', 60), poise: o.poise ?? num('poise', 0), respawnF: 70, joss: [1, 3] });
+    camera.snapTo(player.x + 6, player.y + 28 - 40);
+    fx.enter({ seed: flags.seed });
+    if (hero) hero.reset(player, map);
+    deadFor = 0; strike = 0;
+  }
+  reset();
+
+  function update(dt, tick) {
+    player.prevX = player.x; player.prevY = player.y;
+    kit.update(player, input, map, dt, tick);
+    kit.submit(player);
+    if (strike > 0) { strike--; kit.hits.hitbox(900000 + strikeId, 5000, TEAM.ENEMY, player.x + 6 + (player.facing > 0 ? 0 : -24), player.y, 24, 28, strikeDmg, 140, 120, 8, 0, TEAM.PLAYER); }
+    boxes = flags.boxes ? kit.hits.debugBoxes() : null;
+    kit.resolve(player);
+    if (player.iframes > 0) player.iframes--;
+    if (player.y > ROOM_H + 64) { player.x = 300 - 6; player.y = FLOOR_Y - 28; player.vx = player.vy = 0; }
+    if (hero) hero.update(player, tick);
+    fx.tick(player, tick);
+    // the fixture's death: the full sequence, then stand up again
+    if (player.dead) { if (++deadFor === 1) events.emit('player:die', 0); if (deadFor > TUNING.combat.deathF + 40) { kit.player.revive(player); if (hero) hero.reset(player, map); deadFor = 0; } }
+    followTg.cx = player.x + 6; followTg.feetY = player.y + 28; followTg.vx = player.vx; followTg.vy = player.vy;
+    followTg.facing = player.facing; followTg.grounded = player.grounded; followTg.landed = player.landed; followTg.idle = player.state === 'idle';
+    camera.follow(followTg);
+  }
+  // R4-fix: feel.frozen() steps the camera's shake clock and kick decay, so the shake runs THROUGH the stop (combat-feel F6)
+  function frozen() { player.prevX = player.x; player.prevY = player.y; camera.px = camera.x; camera.py = camera.y; feel.frozen(); }
+
+  /** @type {any} */ let boxes = null;
+  const U = { ink: rampAt('ui.panel_ink', 0), dim: rampAt('ui.panel_ink', 3), mid: rampAt('ui.panel_text', 0), hi: rampAt('ui.panel_text', 2), pearl: rampAt('ui.pickup_pearl', 1), red: rampAt('ui.hp_red', 1), red2: rampAt('ui.hp_red', 2), grey: rampAt('ui.fading_grey', 1), cyan: rampAt('hero.soul_cyan', 2), cyan0: rampAt('hero.soul_cyan', 0), yellow: rampAt('ui.light_earth_yellow', 2) };
+  function outline(x, y, w, h, c) { renderer.rect(x, y, w, 1, LAYER.FRONT, 250, c, MAT.UI); renderer.rect(x, y + h - 1, w, 1, LAYER.FRONT, 250, c, MAT.UI); renderer.rect(x, y, 1, h, LAYER.FRONT, 250, c, MAT.UI); renderer.rect(x + w - 1, y, 1, h, LAYER.FRONT, 250, c, MAT.UI); }
+
+  function draw(alpha) {
+    const cam = camera.view(alpha);
+    renderer.beginFrame(cam, loop.tick);
+    renderer.drawChunks();
+    renderer.light(103, FLOOR_Y - 66, 22, 230, P.lantern_vermilion[4], 1.7, 0.1, false);          // the warm lantern
+    renderer.light(103, FLOOR_Y - 4, 8, 70, P.lantern_vermilion[3], 0.4, 0, false);                // its bounce on the floor
+    renderer.light(350, FLOOR_Y - 150, 40, 300, rampAt('ui.light_wind_white', 1), 0.8, 0, false);                          // neutral sky fill through the break (keeps lit albedo on its own ramp)
+    dummy.draw(renderer, loop.tick, alpha, kit.flash);
+    const px = Math.round(player.prevX + (player.x - player.prevX) * alpha), py = Math.round(player.prevY + (player.y - player.prevY) * alpha);
+    const blink = kit.heroBlink(player);          // R4-fix: 2 on / 2 off (the FX draw the dimmed copy behind the sprite)
+    if (!fx.heroHidden() && !blink) {
+      if (hero) hero.draw(px + 6, py + 28, loop.tick);
+      else renderer.sprite(standIn, px + 6 - 7, py + 28 - 29, LAYER.ACTORS, 128, player.facing < 0, U.red2, kit.playerFlash(player, loop.tick) * 0.7);
+    }
+    fx.draw(renderer, loop.tick, player);
+    kit.joss.draw(renderer, loop.tick);
+    renderer.addLight(kit.heartLight(player, heart, px + 6 + player.facing * 2, py + 12));
+    if (boxes) {
+      for (const h of boxes.hurt) outline(h.x, h.y, h.w, h.h, U.red2);
+      for (const h of boxes.hit) outline(h.x, h.y, h.w, h.h, h.owner === PLAYER_ID ? U.yellow : U.red);
+    }
+    // ---- debug HUD
+    const H = renderer.hud;
+    H.rect(6, 6, 104, 7, U.ink); H.rect(7, 7, Math.round(102 * Math.min(1, (player.hp + player.fading) / player.maxHp)), 5, U.grey); H.rect(7, 7, Math.round(102 * player.hp / player.maxHp), 5, U.red);
+    for (let i = 0; i < TUNING.ember.max; i++) H.rect(114 + i * 6, 7, 4, 5, i < player.ember ? U.cyan : U.cyan0);
+    for (let i = 0; i < 3; i++) H.rect(136 + i * 6, 7, 4, 5, i === player.comboNext && player.comboIdle <= TUNING.combo.resetIdleF ? U.pearl : U.dim);
+    const t = dummy.target; H.rect(530, 6, 104, 7, U.ink); H.rect(531, 7, Math.round(102 * t.hp / t.maxHp), 5, U.red2);
+    if (t.poise > 0) H.rect(531, 14, Math.round(102 * Math.min(1, t.poiseTaken / t.poise)), 2, U.yellow);
+    const d = kit.player.def(player);
+    if (d) for (let i = 1; i <= d.total; i++) {
+      const c = i <= d.startup ? U.dim : i <= d.startup + d.active ? U.pearl : U.mid, cur = i === player.atkT;
+      H.rect(6 + (i - 1) * 4, cur ? 16 : 18, 3, cur ? 8 : 4, cur ? U.hi : c);
+    }
+    for (let i = 0; i < loop.hitstopLeft(); i++) H.rect(6 + i * 5, 28, 4, 4, U.pearl);
+    renderer.endFrame();
+  }
+
+  loop = createLoop({
+    update(dt, tick) { input.update(); update(dt, tick); },
+    frozen(dt, tick) { input.update(); frozen(); },
+    render(alpha) { draw(alpha); },
+  });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  const P_ = () => player;
+  handle.provide.info(() => ({
+    scene: 'combat-test', realm: 'preta', room: 'fixture', seed: flags.seed, cam: { x: Math.round(camera.x * 100) / 100, y: Math.round(camera.y * 100) / 100 },
+    player: { x: player.x, y: player.y, vx: Math.round(player.vx * 100) / 100, vy: Math.round(player.vy * 100) / 100, state: player.state, hp: Math.round(player.hp * 100) / 100, maxHp: player.maxHp, facing: player.facing, grounded: player.grounded, ...(hero ? hero.info() : { anim: 'stand-in', frame: 0 }) },
+    enemies: [{ id: dummy.target.id, type: 'dummy', x: dummy.target.x, y: dummy.target.y, hp: dummy.target.hp, state: dummy.target.dead ? 'dead' : dummy.target.hitstun > 0 ? 'hurt' : 'idle' }],
+    combat: kit.info(player), fx: fx.info(), weapon: weaponId, feel: { enabled: feel.enabled, stops: feel.stops, frames: feel.frames, last: feel.lastStop, trauma: Math.round(camera.trauma * 100) / 100 },
+    hitstopLeft: loop.hitstopLeft(), hits: hitLog.slice(), hero: hero ? 'hero_view' : 'stand-in',
+    render: { ...renderer.stats, view: renderer.view, palette: renderer.paletteInfo() },
+  }));
+  handle.provide.perf(() => ({ instances: renderer.stats.instances, scale: renderer.stats.scale, fx: fx.info().instances }));
+  handle.provide.goto(async () => { input.releaseAll(); reset(); });
+  handle.provide.cheat('god', (on = true) => { god = !!on; return { god }; });
+  handle.provide.cheat('hp', (n) => { P_().hp = Math.max(0, Math.min(P_().maxHp, Number(n))); return { hp: P_().hp }; });
+  handle.provide.cheat('hurt', (n = 10) => ({ ok: kit.hurtPlayer(P_(), Number(n), P_().x + 6 + P_().facing * 20, P_().y + 14), hp: P_().hp }));
+  handle.provide.cheat('strike', (n = 10, ticks = 1) => { strike = Number(ticks); strikeDmg = Number(n); strikeId++; return { strike }; });
+  handle.provide.cheat('kill', () => { kit.killPlayer(P_()); return { dead: P_().dead }; });
+  handle.provide.cheat('ember', (n = 3) => { P_().ember = Number(n); return { ember: P_().ember }; });
+  handle.provide.cheat('reset', (o = {}) => { reset(o); return { ok: true }; });
+  handle.provide.cheat('dummy', (o = {}) => { const t = dummy.target; if (o.x !== undefined) { t.x = t.prevX = Math.round(o.x - t.w / 2); } if (o.hp !== undefined) { t.hp = t.maxHp = o.hp; } if (o.poise !== undefined) t.poise = o.poise; if (o.knockMult !== undefined) t.knockMult = o.knockMult; return { x: t.x, hp: t.hp, poise: t.poise }; });
+  handle.provide.cheat('teleport', (x, y) => { const p = P_(); p.x = p.prevX = Math.round(Number(x)); p.y = p.prevY = Math.round(Number(y)); p.rx = p.ry = 0; p.vx = p.vy = 0; p.contacts(map); return { x: p.x, y: p.y }; });
+  handle.provide.cheat('boons', (t = '') => { run.boons = parseBoons(String(t)); kit.systems.bind(run); return { boons: run.boons.map((b) => b.id), mods: kit.systems.mods.changed() }; });
+  handle.provide.cheat('weapon', (id = 'ferry_pole') => { weaponId = String(id); kit.setWeapon(P_(), weaponId); return { weapon: weaponId }; });
+  handle.provide.cheat('masks', (t = '') => { run.masks = String(t).split(',').filter(Boolean).concat([null, null]).slice(0, 2); kit.systems.bind(run); return { masks: run.masks }; });
+  handle.provide.cheat('status', async (kind = 'burn', n = 1) => {
+    const S = await import('../../src/game/systems/status.js'), t = dummy.target, k = Number(n);
+    const bits = kind === 'burn' ? S.applyBurn(t, k) : kind === 'chill' ? S.applyChill(t, k) : kind === 'mark' ? S.applyMark(t) : kind === 'weight' ? S.applyWeight(t, k) : kind === 'res' ? S.applyResonance(t, k) : kind === 'freeze' ? S.freeze(t, k) : 0;
+    return { bits, st: S.statusInfo(t) };
+  });
+  window.__game = handle;
+  loop.pause(flags.paused);
+  loop.render();
+  handle.ready = true;
+  loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

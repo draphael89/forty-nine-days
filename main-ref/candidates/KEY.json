@@ -1,0 +1,103 @@
+{
+  "note": "Blind key for out/judging/keyart. Judges must not open this file.",
+  "ids": {
+    "FW": {
+      "candidate": "ka6-nb21",
+      "prompt": "KA6",
+      "model": "google/nano-banana-2.1 (2K, 16:9, thinking high, seed 4901)",
+      "original": "main-ref/candidates/ka6-nb21.png",
+      "meta": "main-ref/candidates/ka6-nb21.meta.json",
+      "native": "main-ref/candidates/native/ka6-nb21_640.png"
+    },
+    "GP": {
+      "candidate": "ka2-nb21",
+      "prompt": "KA2",
+      "model": "google/nano-banana-2.1 (2K, 16:9, thinking high, seed 4901)",
+      "original": "main-ref/candidates/ka2-nb21.png",
+      "meta": "main-ref/candidates/ka2-nb21.meta.json",
+      "native": "main-ref/candidates/native/ka2-nb21_640.png"
+    },
+    "HD": {
+      "candidate": "ka4-nb21",
+      "prompt": "KA4",
+      "model": "google/nano-banana-2.1 (2K, 16:9, thinking high, seed 4901)",
+      "original": "main-ref/candidates/ka4-nb21.png",
+      "meta": "main-ref/candidates/ka4-nb21.meta.json",
+      "native": "main-ref/candidates/native/ka4-nb21_640.png"
+    },
+    "HO": {
+      "candidate": "ka6-gpt25",
+      "prompt": "KA6",
+      "model": "openai/gpt-image-2.5/flare/text-to-image (quality high, 3840x2160)",
+      "original": "main-ref/candidates/ka6-gpt25.png",
+      "meta": "main-ref/candidates/ka6-gpt25.meta.json",
+      "native": "main-ref/candidates/native/ka6-gpt25_640.png"
+    },
+    "JW": {
+      "candidate": "ka5-nb21",
+      "prompt": "KA5",
+      "model": "google/nano-banana-2.1 (2K, 16:9, thinking high, seed 4902)",
+      "original": "main-ref/candidates/ka5-nb21.png",
+      "meta": "main-ref/candidates/ka5-nb21.meta.json",
+      "native": "main-ref/candidates/native/ka5-nb21_640.png",
+      "regenerated": "Regenerated once (seed 4902): first take's hero had a cat-eared mask and no hood; prompt sharpened to 'a deep pointed ink-black hood fully covering the head with no ears and no animal features'. First take kept as ka5-nb21-r0.png."
+    },
+    "LH": {
+      "candidate": "ka2-gpt25",
+      "prompt": "KA2",
+      "model": "openai/gpt-image-2.5/flare/text-to-image (quality high, 3840x2160)",
+      "original": "main-ref/candidates/ka2-gpt25.png",
+      "meta": "main-ref/candidates/ka2-gpt25.meta.json",
+      "native": "main-ref/candidates/native/ka2-gpt25_640.png"
+    },
+    "LN": {
+      "candidate": "ka1-gpt25",
+      "prompt": "KA1",
+      "model": "openai/gpt-image-2.5/flare/text-to-image (quality high, 3840x2160)",
+      "original": "main-ref/candidates/ka1-gpt25.png",
+      "meta": "main-ref/candidates/ka1-gpt25.meta.json",
+      "native": "main-ref/candidates/native/ka1-gpt25_640.png"
+    },
+    "MD": {
+      "candidate": "ka4-gpt25",
+      "prompt": "KA4",
+      "model": "openai/gpt-image-2.5/flare/text-to-image (quality high, 3840x2160)",
+      "original": "main-ref/candidates/ka4-gpt25.png",
+      "meta": "main-ref/candidates/ka4-gpt25.meta.json",
+      "native": "main-ref/candidates/native/ka4-gpt25_640.png"
+    },
+    "PH": {
+      "candidate": "ka1-nb21",
+      "prompt": "KA1",
+      "model": "google/nano-banana-2.1 (2K, 16:9, thinking high, seed 4901)",
+      "original": "main-ref/candidates/ka1-nb21.png",
+      "meta": "main-ref/candidates/ka1-nb21.meta.json",
+      "native": "main-ref/candidates/native/ka1-nb21_640.png"
+    },
+    "RE": {
+      "candidate": "ka5-gpt25",
+      "prompt": "KA5",
+      "model": "openai/gpt-image-2.5/flare/text-to-image (quality high, 3840x2160)",
+      "original": "main-ref/candidates/ka5-gpt25.png",
+      "meta": "main-ref/candidates/ka5-gpt25.meta.json",
+      "native": "main-ref/candidates/native/ka5-gpt25_640.png"
+    },
+    "UX": {
+      "candidate": "ka3-gpt25",
+      "prompt": "KA3",
+      "model": "openai/gpt-image-2.5/flare/text-to-image (quality high, 3840x2160)",
+      "original": "main-ref/candidates/ka3-gpt25.png",
+      "meta": "main-ref/candidates/ka3-gpt25.meta.json",
+      "native": "main-ref/candidates/native/ka3-gpt25_640.png"
+    },
+    "XS": {
+      "candidate": "ka3-nb21",
+      "prompt": "KA3",
+      "model": "google/nano-banana-2.1 (2K, 16:9, thinking high, seed 4902)",
+      "original": "main-ref/candidates/ka3-nb21.png",
+      "meta": "main-ref/candidates/ka3-nb21.meta.json",
+      "native": "main-ref/candidates/native/ka3-nb21_640.png",
+      "regenerated": "Regenerated once (seed 4902): first take's sleeping king read as a bearded religious icon (WORLD_BIBLE \u00a713 / 'not a religious statue'); prompt sharpened to a beardless smug secular king + 'No religious iconography'. First take kept as ka3-nb21-r0.png."
+    }
+  }
+}

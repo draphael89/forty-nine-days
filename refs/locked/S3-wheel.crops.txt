@@ -1,0 +1,13 @@
+refs/locked/S3-wheel.png: 2752x1536, background #cccccc, 7 item(s), 39 shadow pixels ignored
+#1   x=63 y=521 w=396 h=563   refRect: [63, 521, 396, 563]
+#2   x=486 y=521 w=437 h=573   refRect: [486, 521, 437, 573]
+#3   x=928 y=344 w=386 h=740   refRect: [928, 344, 386, 740]
+#4   x=1302 y=780 w=193 h=304   refRect: [1302, 780, 193, 304]
+#5   x=1530 y=773 w=265 h=311   refRect: [1530, 773, 265, 311]
+#6   x=1822 y=773 w=265 h=311   refRect: [1822, 773, 265, 311]
+#7   x=2109 y=556 w=597 h=528   refRect: [2109, 556, 597, 528]
+annotated: refs/locked/S3-wheel.crops.png
+
+# critic map (from S3-wheel-c3; game grid S3-wheel_game.png 395x221 anchored on the door = 80 game px).
+# 1 dull rebirth door (flat dim glow) | 2 same door brightened, opening, rays | 3 rim section with spokes, lacquer + vermilion band + gold studs | 4 butter lamp on bracket on a rim stub | 5 alcove with unlit clay diorama | 6 same alcove lit | 7 three stone fingers gripping a rim block
+# 3 reads as a broken cart-wheel arc with 2 spokes: paint the spokes as part of the 8/12-spoke Wheel (rule 6.7; the bible's Knot fight uses 12), never a hub-and-axle cart wheel

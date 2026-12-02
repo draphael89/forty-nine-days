@@ -1,0 +1,267 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI kit fixture</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script type="module">
+// SHELL fixture (ARCHITECTURE §10): boots only the renderer + the UI kit + the game's HUD module
+// + a muted audio engine, with NO room (so it does not move when the hub or a room changes), and
+// installs a __game-compatible handle:
+//   node tools/capture.mjs --entry tools/fixtures/ui-test.html --script "shot:kit,goto:hud,shot:hud,..."
+// Pages:
+//   kit       fonts, panels, bars, menus, icons, keycaps, veils
+//   hud       the in-game HUD at three health states over a mid-value ground + the hub variant
+//   s9a       the HUD kit laid out like refs/locked/S9a on the sheet's own ground (#0b0a12), for
+//             side-by-sides: ring + Fading bar, pips, mask slots, coin, day lamp, cards, meters, dialogue
+//   cards     the boon choice (the Light cycles with the tick: fire, water, wind, sky, earth)
+//   dialogue  the dialogue box with a typewriter line
+//   title     the title painting with the logo and menu (as the title scene draws it at rest)
+//   dive      the three realm bands of the dive and the soul
+//   fades     the palette-safe veil levels
+// cheat('palette') counts 'final' pixels that are not on the runtime palette; cheat('palette', 'control')
+// first draws one off-palette rect, which must be caught (negative control). cheat('audio') renders
+// every SFX recipe through the real engine graph offline; 'audio-silent' is its control.
+import { createRenderer } from '../../src/engine/render/renderer.js';
+import { createUI } from '../../src/engine/ui/ui.js';
+import { createTypewriter } from '../../src/engine/ui/typewriter.js';
+import { createAudio } from '../../src/engine/audio/audio.js';
+import { SFX_NAMES, sfxParams } from '../../src/engine/audio/synth.js';
+import { createRng } from '../../src/engine/core/rng.js';
+import { resolveEnv } from '../../src/engine/world/room.js';
+import { paletteFor, rampAt } from '../../src/engine/art/palette.js';
+import { runtimePalette } from '../../src/engine/render/lut.js';
+import { createHud, hudState } from '../../src/game/hud/hud.js';
+import { createBoonChoice } from '../../src/game/hud/boon_choice.js';
+import { CARD, LIGHTS, LIGHT_RAMP, METER, AFFLICTIONS, paintCardFrame, paintEmblem, paintMeterFrame } from '../../src/game/hud/hud_art.js';
+import { paintTitle, TITLE, SOUL_ANCHOR, paintSoul } from '../../src/game/scenes/title_art.js';
+import { paintDiveBand, DIVE_REALMS } from '../../src/game/scenes/dive_art.js';
+
+const canvas = document.getElementById('game');
+const renderer = createRenderer(canvas, {});
+const ui = createUI(renderer);
+const hud = createHud(renderer, ui);
+const choice = createBoonChoice(renderer, ui);
+const audio = createAudio({ mute: true });
+let palName = 'hub';
+let PAL = new Set(runtimePalette(paletteFor(palName)).palette);
+function usePalette(name) { if (name === palName) return; palName = name; renderer.setPalette(paletteFor(name)); PAL = new Set(runtimePalette(paletteFor(name)).palette); }
+renderer.setPalette(paletteFor('hub'));
+renderer.setEnv(resolveEnv({}, 'hub'));
+renderer.setSun(null);
+renderer.setRoom([]);
+
+let page = new URLSearchParams(location.search).get('page') ?? 'kit';
+let tick = 0, control = false;
+const U = ui.UIC, H = renderer.hud, WHITE = 0xffffff;
+const DLG_TEXT = ui.wrap('Again. No, you don\'t remember. Sit; the lamp is still lit. Forty-nine days, Wen says — seven times seven — and the water remembers your face: ā ī ñ ḷ × § ° · →.', 'body', 600 - 64 - 22);
+const tw = createTypewriter(DLG_TEXT, { cps: 42 });
+const OFFERS = {
+  fire: [['Kindling Strike', 'Attack', 'common', 'Your attacks apply 1 Burn: 2 damage every half second for 3 s, up to 5 stacks.'], ['Pyre Step', 'Dash', 'rare', 'Your dash leaves a trail of fire for 2 s that burns whatever crosses it.'], ['Lamp Oil', 'Passive', 'radiant', 'An enemy that dies Burning bursts: 40 damage to everything within 48 px.']],
+  water: [['Frostbite Edge', 'Attack', 'common', 'Your attacks apply 1 Chill. At 5 stacks the target is Frozen for 2 s.'], ['Hail Swap', 'Swap', 'rare', 'The swap strike Freezes what it hits for 1.5 s.'], ['Rime Skin', 'Passive', 'common', 'When you are hit: 2 Chill on the attacker, and you take 20% less for 2 s.']],
+  wind: [['Temple Chime', 'Attack', 'common', 'Hits add 2 Resonance. At 6, a chime strikes up to 3 enemies within 64 px for 15.'], ['Flag Step', 'Dash', 'common', 'The first attack after a dash deals +50% and adds 2 Resonance.'], ['Echo Toll', 'Skill', 'rare', 'Mask skills add 6 Resonance to everything they touch.']],
+  sky: [['Empty Hand', 'Attack', 'common', 'Every 4th hit Marks its target. Critical hits deal x2.5.'], ['Open Sky', 'Dash', 'rare', 'Your dash deals 12 damage and Marks what it passes through.'], ['Vast Mind', 'Passive', 'common', 'An Ember re-kindles every 3 s instead of every 4.']],
+  earth: [['Stone Fist', 'Attack', 'common', 'Finishers and heavy hits deal +60% and add 2 Weight.'], ['Landslide Swap', 'Swap', 'rare', 'The swap strike pulls enemies 64 px toward you and adds 2 Weight.'], ['Mountain Seat', 'Passive', 'common', 'You take 20% less damage while you stand still.']],
+};
+let offerLight = '';
+function showOffer(light) { if (light === offerLight && choice.open) return; offerLight = light; choice.show({ light, cards: OFFERS[light].map(([name, slot, rarity, text]) => ({ name, slot, rarity, text })) }); choice.t = 99; }
+const FONT_LINES = [
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789',
+  'abcdefghijklmnopqrstuvwxyz .,:;!?\'"-+=/()[]{}<>*#%&_@$^|~',
+  '— – − × § ° · → ← … ‘ ’ “ ” ā ī ñ ḷ é ü ô ç',
+];
+// atlas regions for the sheet pages
+const add = (k, b) => renderer.atlas.add(`fx.${k}`, b, 'static');
+const cardReg = Object.fromEntries(LIGHTS.map((l) => [l, { frame: add(`card.${l}`, paintCardFrame(l)), emblem: add(`emblem.${l}`, paintEmblem(l)) }]));
+const meterReg = Object.fromEntries(Object.entries(AFFLICTIONS).map(([k, a]) => [k, add(`meter.${k}`, paintMeterFrame(a.frame))]));
+const title = (() => { const p = paintTitle(49); return { back: add('title.back', p.back), fg: add('title.fg', p.fg), logo: add('title.logo', p.logo), soul: add('title.soul', p.soul[0]) }; })();
+const bands = DIVE_REALMS.map((r) => add(`dive.${r}`, paintDiveBand(r)));
+const soulUp = add('dive.soul', paintSoul(0, 'up'));
+const S = (o) => Object.assign(hudState(), o);
+const ST = {
+  full: S({ hp: 100, joss: 0, day: 2, place: 'THE HUNGRY LANTERNS', affliction: 'craving', afflictionValue: 0 }),
+  hurt: S({ hp: 62, fading: 22, embers: 1, emberT: 0.6, masks: ['ox', 'lamp'], swapCd: 190, joss: 128, day: 7, place: 'THE HUNGRY LANTERNS', affliction: 'craving', afflictionValue: 0.43 }),
+  low: S({ hp: 14, fading: 6, embers: 0, emberT: 0.3, masks: ['lamp', 'ox'], activeMask: 0, swapCd: 40, joss: 317, day: 23, place: 'THE BURNING AND THE FREEZING', affliction: 'ire', afflictionValue: 0.8 }),
+  dead: S({ hp: 0, embers: 0, joss: 0, day: 31, place: 'THE BURNING AND THE FREEZING', affliction: 'frost', afflictionValue: 0.55, masks: ['hawk', 'fisher'] }),
+  hub: S({ hp: 100, mode: 'hub', beads: 3, masks: ['ox', null] }),
+  sheet: S({ hp: 86, fading: 0, embers: 2, emberT: 0, masks: ['ox', 'lamp'], swapCd: 110, joss: 128, day: 2, place: '', mode: 'room' }),
+};
+const ground = rampAt('hub.wet_stone', 2);
+
+function draw() {
+  usePalette(page === 'hud-deva' ? 'deva' : 'hub');
+  renderer.beginFrame({ x: 0, y: 0 }, tick);
+  H.rect(0, 0, 640, 360, U.ink0);
+  if (page === 'kit') drawKit();
+  else if (page === 'hud') drawHudPage();
+  else if (page === 'hud-deva') drawHudDeva();
+  else if (page === 's9a') drawS9a();
+  else if (page === 'cards') drawCards();
+  else if (page === 'dialogue') drawDialogue();
+  else if (page === 'title') drawTitle();
+  else if (page === 'dive') drawDive();
+  else if (page === 'fades') drawFades();
+  if (control) H.rect(600, 340, 8, 8, 0x123456); // off-palette on purpose
+  renderer.endFrame();
+}
+
+function drawKit() {
+  ui.print('DISPLAY 0123', 12, 8, 'display', 0, -1, -1, 0, -1, 'stone');
+  let x = 150;
+  for (const st of ['gold', 'cyan', 'ember', 'wrath', 'pearl', 'sky', 'water', 'dim', 'off']) x += ui.print(st.toUpperCase(), x, 8, 'display', 0, -1, -1, 0, -1, st) + 10;
+  FONT_LINES.forEach((s, i) => ui.print(s, 12, 30 + i * 12, 'body', U.bright, U.ink0, -1, 0, -1, 'stone'));
+  ui.print('SMALL 3X5: THE QUICK BROWN FOX 0123456789 +-%/!?', 12, 68, 'small', U.text, U.ink0, -1, 0, -1, 'stone');
+  ui.print('outlined text', 12, 80, 'body', U.pearl, -1, U.ink0, 0, -1, 'stone');
+  ui.text('Wrapped text: the hero\'s health is the radius of its heart-light; every telegraph is an emissive flash.', 300, 68, { maxW: 200, color: U.text });
+  ui.panel(12, 104, 150, 70, 'ink');
+  ui.print('Panel (ink)', 22, 112, 'body', U.gold2, U.ink0, -1, 0, -1, 'stone');
+  ui.bar(22, 132, 120, 6, 70, 100, { fill: 'ui.hp_red', fading: 85 });
+  ui.bar(22, 146, 120, 4, 40, 100, { fill: 'hero.soul_cyan' });
+  ui.bar(22, 158, 120, 4, 90, 100, { fill: 'ui.light_earth_yellow' });
+  ui.panel(176, 104, 110, 70, 'bright');
+  ui.print('Panel (bright)', 184, 112, 'body', U.text, U.ink0, -1, 0, -1, 'stone');
+  ui.panel(330, 110, 150, 62, 'plate');
+  ui.menu(['Resume', 'Options', 'Give up this life'], 405, 120, (tick >> 5) % 3, 1, tick, 0b100, 16);
+  ui.menu(['CONTINUE', 'NEW JOURNEY', 'OPTIONS'], 560, 110, 1, 1, tick, 0b001, 17, 'display');
+  const ids = ['heart', 'lamp', 'bead', 'joss', 'merit', 'incense', 'sky', 'wind', 'fire', 'water', 'earth', 'pointer', 'pointer_flame', 'cursor_heart', 'knot', 'skull_free', 'arrow_up', 'arrow_down'];
+  ids.forEach((id, i) => ui.icon(id, 12 + i * 16, 190));
+  let kx = 12;
+  for (const k of ['Z', 'X', 'ESC', 'SHIFT', 'E']) kx += ui.keycap(k, kx, 210) + 4;
+  ui.toast('A lamp is lit in the cloister.', 240);
+  H.rect(8, 264, 17 * 24 + 4, 28, U.bone);
+  for (let L = 0; L <= 16; L++) ui.dither(12 + L * 24, 268, 20, 20, L);
+  ui.print('veil 0..16', 12, 296, 'small', U.dim, U.ink0, -1, 0, -1, 'stone');
+}
+function drawHudPage() {
+  // a mid-value ground: what the HUD has to read against in a lit room
+  H.rect(0, 0, 640, 360, ground);
+  ui.dither(0, 0, 640, 360, 6);
+  const rows = [ST.full, ST.hurt, ST.low, ST.dead];
+  rows.forEach((s, i) => { hud.origin(0, i * 88); hud.draw(s, tick); });
+  hud.origin(0, 0);
+}
+function drawHudDeva() {
+  H.rect(0, 0, 640, 360, U.ink1);
+  hud.draw(S({ hp: 70, fading: 10, day: 40, place: 'THE GILDED WILT', affliction: 'drowsiness', afflictionValue: 0.6, masks: ['lotus', 'monkey'], joss: 54 }), tick);
+}
+function drawS9a() {
+  // S9a's arrangement at game sizes, on the sheet's own ground
+  hud.origin(22, 20); hud.drawVitals(ST.sheet, 0);
+  hud.origin(-96, 26); hud.drawMasks(ST.sheet);
+  hud.origin(22, 44); hud.drawCounters(S({ joss: 128, mode: 'room', day: 2, place: '' }), 0);
+  hud.origin(0, 0);
+  // day counter (butter lamp) under the coin, as on the sheet
+  const lamp = hud.regions.lamps[0];
+  H.sprite(lamp, 31, 118, false, WHITE);
+  ui.print('DAY 2', 52, 124, 'display', 0, -1, -1, 0, -1, 'gold');
+  // the five card frames, blue / white / red / green / yellow
+  LIGHTS.forEach((l, i) => {
+    const x = 160 + i * 95, y = 104, A = cardReg[l];
+    H.sprite(A.frame, x, y, false, WHITE);
+    H.sprite(A.emblem, x + ((CARD.w - A.emblem.w) >> 1), y + 16, false, WHITE);
+    ui.print(OFFERS[l][0][0], x + (CARD.w >> 1), y + 68, 'body', rampAt(LIGHT_RAMP[l], 1), U.ink0, -1, 1, -1, 'stone');
+    ui.print('COMMON', x + (CARD.w >> 1), y + CARD.h - 24, 'small', rampAt(LIGHT_RAMP[l], 1), U.ink0, -1, 1, -1, 'stone');
+  });
+  // the three meters: Ire, Frost, and a third (drowsiness needs the deva palette: see page hud-deva)
+  [['ire', 0.82], ['frost', 0.74], ['craving', 0.66]].forEach(([k, v], i) => {
+    const x = 26, y = 250 + i * 26, a = AFFLICTIONS[k], n = k === 'frost' ? [0, 1, 2] : [0, 1, 2];
+    H.sprite(meterReg[k], x, y, false, WHITE);
+    const fw = Math.round((METER.w - 4) * v);
+    H.rect(x + 2, y + 2, fw, METER.h - 4, rampAt(a.ramp, n[1])); H.rect(x + 2, y + 2, fw, 1, rampAt(a.ramp, n[2])); H.rect(x + 2, y + METER.h - 3, fw, 1, rampAt(a.ramp, n[0]));
+    ui.print(a.label, x + METER.w + 5, y + 2, 'small', U.dim, U.ink0, -1, 0, -1, 'stone');
+  });
+  ui.dialogue(224, 264, 392, 62, '', ui.wrap('Sit; the lamp is still lit. You came up out of the pool coughing. Was it cold, down there?', 'body', 392 - 64 - 22), -1, hud.portrait('wen'), true, 0);
+}
+function drawCards() {
+  H.rect(0, 0, 640, 360, ground);
+  showOffer(LIGHTS[((tick / 40) | 0) % LIGHTS.length]);
+  choice.draw(tick);
+}
+function drawDialogue() {
+  H.rect(0, 0, 640, 360, ground);
+  hud.draw(ST.hub, tick);
+  ui.dialogue(20, 284, 600, 62, 'Wen', DLG_TEXT, tw.done ? -1 : tw.shown, hud.portrait('wen'), tw.done, tick);
+  ['bo', 'wen', 'tsel', 'kaal', 'yid'].forEach((id, i) => { ui.frame(180 + i * 56, 120, 42, 42, U.ink3, U.ink1); H.sprite(hud.portrait(id), 183 + i * 56, 123, false, WHITE); });
+}
+function drawTitle() {
+  H.sprite(title.back, 0, 0, false, WHITE);
+  H.sprite(title.soul, TITLE.hero.x - SOUL_ANCHOR.x, TITLE.hero.feetY - SOUL_ANCHOR.y, false, WHITE);
+  H.sprite(title.fg, -12, 0, false, WHITE);
+  H.sprite(title.logo, TITLE.logo.x, TITLE.logo.y, false, WHITE);
+  const cx = TITLE.logo.x + (title.logo.w >> 1);
+  ui.menu(['CONTINUE', 'NEW JOURNEY', 'OPTIONS'], cx, TITLE.menu.y, 0, 1, tick, 0, 17, 'display');
+}
+function drawDive() {
+  bands.forEach((b, i) => H.sprite(b, 0, -40 + i * 120, false, WHITE));
+  H.sprite(soulUp, 320 - SOUL_ANCHOR.x, 150, false, WHITE);
+}
+function drawFades() {
+  H.rect(0, 0, 640, 360, U.bone);
+  for (let L = 0; L <= 16; L++) ui.dither((L % 9) * 70 + 4, L < 9 ? 20 : 190, 64, 150, L);
+}
+
+async function renderOne(play, dur, seed = 3) {
+  const sr = 22050, off = new OfflineAudioContext(2, Math.ceil(sr * dur), sr);
+  const a = createAudio({ seed, context: () => off });
+  a.unlock();
+  play(a);
+  const buf = await off.startRendering();
+  let peak = 0, sum = 0, n = 0, nan = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = d[i]; if (!Number.isFinite(v)) { nan++; continue; } const av = Math.abs(v); if (av > peak) peak = av; sum += v * v; n++; } }
+  a.dispose();
+  return { peak: Math.round(peak * 1000) / 1000, rms: Math.round(Math.sqrt(sum / Math.max(1, n)) * 10000) / 10000, nan };
+}
+async function renderAudio(silent) {
+  if (silent) return { silent: await renderOne(() => {}, 0.5) };
+  const out = {};
+  for (const name of SFX_NAMES) out[name] = await renderOne((a) => a.sfx(name), Math.min(6.5, sfxParams(name, createRng(1)).dur + 0.2));
+  out['ambience:hub'] = await renderOne((a) => a.ambience('hub', { fade: 0.05 }), 1.5);
+  // the same sound twice with the same engine seed must render identically (seeded variation)
+  const h1 = await renderOne((a) => a.sfx('pickup'), 0.4, 9), h2 = await renderOne((a) => a.sfx('pickup'), 0.4, 9);
+  out.repeat = { same: JSON.stringify(h1) === JSON.stringify(h2) };
+  return out;
+}
+
+function paletteCheck() {
+  const f = renderer.readFrame('final');
+  let off = 0; const samples = [];
+  for (let i = 0; i < f.rgba.length; i += 4) {
+    const c = (f.rgba[i] << 16) | (f.rgba[i + 1] << 8) | f.rgba[i + 2];
+    if (!PAL.has(c)) { off++; if (samples.length < 5) samples.push(c.toString(16).padStart(6, '0')); }
+  }
+  return { off, samples, palette: PAL.size, set: palName };
+}
+
+export const PAGES = ['kit', 'hud', 'hud-deva', 's9a', 'cards', 'dialogue', 'title', 'dive', 'fades'];
+window.__game = {
+  ready: false,
+  pause() {}, paused: () => true,
+  step(n = 1) { for (let i = 0; i < n; i++) { tick++; tw.update(1); } draw(); },
+  render() { draw(); },
+  capture: (v = 'final') => { draw(); return renderer.capture(v); },
+  hash: (v = 'final') => { draw(); return renderer.hash(v); },
+  views: () => renderer.views(), setView(v) { renderer.setView(v); draw(); },
+  input: { hold() {}, release() {}, tap() {}, releaseAll() {} },
+  actions: () => [],
+  info: () => ({ scene: 'ui-test', page, pages: PAGES, tick, typewriter: { shown: tw.shown, done: tw.done, blips: tw.blips }, ui: ui.stats(), audio: audio.info(), choice: choice.info() }),
+  async goto(p) { page = p; if (p === 'dialogue') tw.reset(DLG_TEXT); draw(); await renderer.whenLutsReady(); draw(); },
+  cheat(cmd, arg) {
+    if (cmd === 'palette') { control = arg === 'control'; draw(); const r = paletteCheck(); control = false; draw(); return r; }
+    if (cmd === 'audio' || cmd === 'audio-silent') return renderAudio(cmd === 'audio-silent');
+    return { error: `unknown cheat '${cmd}'` };
+  },
+  perf: () => ({ ...renderer.stats }),
+};
+await renderer.whenLutsReady();
+draw();
+window.__game.ready = true;
+</script>
+</body>
+</html>

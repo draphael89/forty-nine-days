@@ -1,0 +1,50 @@
+{
+  "model": "fal-ai/hunyuan-motion",
+  "kind": "image",
+  "request_id": "01a234bc-0c5b-7190-bdcb-16b73b54c23c",
+  "input": {
+    "prompt": "A person runs in place on the spot like on a treadmill, a fast energetic run, arms pumping, knees high, body leaning slightly forward, facing forward the whole time.",
+    "duration": 4,
+    "output_format": "dict",
+    "seed": 101
+  },
+  "schema_source": "local",
+  "est_usd": 0.08,
+  "est_source": "--est",
+  "est_detail": "no entry for fal-ai/hunyuan-motion in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:11:08.687Z",
+  "timings": {
+    "total_s": 12.145,
+    "queue_s": 1.48,
+    "inference_s": 10.690999984741211
+  },
+  "billable_units": "1",
+  "completed_at": "2026-12-02T03:11:21.015Z",
+  "actual_usd": 0.08,
+  "live_unit_price": {
+    "unit_price": 0.08,
+    "unit": "generations"
+  },
+  "seed": 101,
+  "output_urls": [
+    {
+      "at": ".motion_json",
+      "url": "https://v3b.fal.media/files/b/0ab4c13b/I228SWPFqZsf_FxDB4gYm_motion.json",
+      "content_type": "application/json",
+      "file_name": "motion.json"
+    }
+  ],
+  "out_files": [
+    "refs/motion/run/hunyuan/hunyuan-run-s101-0.json"
+  ],
+  "output": {
+    "fbx_file": null,
+    "motion_json": {
+      "url": "https://v3b.fal.media/files/b/0ab4c13b/I228SWPFqZsf_FxDB4gYm_motion.json",
+      "content_type": "application/json",
+      "file_name": "motion.json",
+      "file_size": 1276917
+    },
+    "seed": 101
+  }
+}

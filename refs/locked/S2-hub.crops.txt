@@ -1,0 +1,17 @@
+refs/locked/S2-hub.png: 2400x1792, background #cccccc, 9 item(s), 51563 shadow pixels ignored
+kept 6 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [525, 318, 53, 91] [495, 356, 31, 83] [188, 364, 293, 113] [150, 409, 38, 53] [195, 409, 15, 30] [1680, 919, 30, 45]; if one is really a shadow, try --shadows all
+#1   x=67 y=168 w=518 h=324   refRect: [67, 168, 518, 324]
+#2   x=660 y=176 w=510 h=278   refRect: [660, 176, 510, 278]
+#3   x=1252 y=176 w=504 h=301   refRect: [1252, 176, 504, 301]
+#4   x=1837 y=236 w=503 h=240   refRect: [1837, 236, 503, 240]
+#5   x=67 y=686 w=526 h=420   refRect: [67, 686, 526, 420]
+#6   x=660 y=686 w=526 h=435   refRect: [660, 686, 526, 435]
+#7   x=1260 y=858 w=496 h=119   refRect: [1260, 858, 496, 119]
+#8   x=1837 y=686 w=511 h=420   refRect: [1837, 686, 511, 420]
+#9   x=112 y=1255 w=429 h=459   refRect: [112, 1255, 429, 459]
+annotated: refs/locked/S2-hub.crops.png
+
+# critic map (from S2-hub-c1; game grid S2-hub_game.png 225x168, strip = 48x32 game px at ~10.7 src px/game px).
+# 1 wet flagstone floor + moss lip + roots | 2 cloister floor (warm lamp sheen on lip) | 3 walkway edge over mirror water (reflection is near-black at 1x: paint 1 px ripple rings + reflection under the stone, rule 4.8) | 4 floor under ankle-deep water (thin bright waterline)
+# 5 wet stone wall face | 6 same wall cracked, moss fringe, water stains | 7 one-way plank on 2 stone corbels + rope | 8 ceiling underside, roots, moss, drips | 9 2x2 lamp niche with lit brass butter lamp (flame = 1-2 px emitter)
+# don't copy: the 1 px dark edge on every piece (rule 2.2: no environment outlines); the tiny grey contact shadows

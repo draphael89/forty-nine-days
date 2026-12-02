@@ -1,0 +1,96 @@
+{
+  "model": "blackforestlabs/flux-3-max/keyframes-to-video",
+  "kind": "video",
+  "request_id": "01a234d3-b98e-7683-9801-93592c7e4237",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 70% of the frame height and stays centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the plain colour-coded mannequin (white head, grey torso, orange near arm, red near leg, light blue far arm, dark blue far leg, flat colours that never change) performs one spell gesture on the spot: from a relaxed stand it raises the near orange hand to its face and gathers itself with bent knees, then shifts its weight forward and thrusts the open near hand straight forward at shoulder height, holds the release for a moment, then calmly returns to the relaxed stand. Its feet stay where they are.\nThe keyframes are the stand, wind-up, release and stand poses; move between them with clear anticipation and a sharp, fast release.\nThe limbs keep their colours and lengths. Nothing else moves.\n",
+    "keyframes": [
+      {
+        "frame_index": 0,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/bZTf5vorVpnVzPxzCuqLZ_ref-2b5d0e0fc1ed.png"
+      },
+      {
+        "frame_index": 8,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/bZTf5vorVpnVzPxzCuqLZ_ref-2b5d0e0fc1ed.png"
+      },
+      {
+        "frame_index": 28,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/c0Fl-900jGEBITLX52Jc3_ref-b087c560d132.png"
+      },
+      {
+        "frame_index": 36,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/c0Fl-900jGEBITLX52Jc3_ref-b087c560d132.png"
+      },
+      {
+        "frame_index": 46,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/IGGFHnfrfT-96mr4TwbpY_ref-5eec84555c17.png"
+      },
+      {
+        "frame_index": 60,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/IGGFHnfrfT-96mr4TwbpY_ref-5eec84555c17.png"
+      },
+      {
+        "frame_index": 96,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/bZTf5vorVpnVzPxzCuqLZ_ref-2b5d0e0fc1ed.png"
+      },
+      {
+        "frame_index": 120,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/bZTf5vorVpnVzPxzCuqLZ_ref-2b5d0e0fc1ed.png"
+      }
+    ],
+    "duration": 5,
+    "aspect_ratio": "16:9",
+    "resolution": "720p",
+    "generate_audio": false,
+    "reasoning_level": "low",
+    "seed": 101
+  },
+  "schema_source": "local",
+  "est_usd": 0.56,
+  "est_source": "--est",
+  "est_detail": "no entry for blackforestlabs/flux-3-max/keyframes-to-video in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:37:00.405Z",
+  "timings": {
+    "total_s": 25.13,
+    "queue_s": 1.356,
+    "inference_s": 21.871000051498413
+  },
+  "billable_units": "10",
+  "completed_at": "2026-12-02T03:37:25.678Z",
+  "actual_usd": 0.5525,
+  "live_unit_price": {
+    "unit_price": 0.05525,
+    "unit": "seconds"
+  },
+  "seed": 101,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1d7/L5yvE8BH3XZiCeJY18VzV_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "L5yvE8BH3XZiCeJY18VzV_alligator.mp4",
+      "width": 1280,
+      "height": 704
+    }
+  ],
+  "out_files": [
+    "refs/video/skill_cast/flux3max-kf-mq-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1d7/L5yvE8BH3XZiCeJY18VzV_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "L5yvE8BH3XZiCeJY18VzV_alligator.mp4",
+      "file_size": 753775,
+      "width": 1280,
+      "height": 704,
+      "fps": 24,
+      "duration": 5.041666666666667,
+      "num_frames": 121
+    },
+    "seed": 101,
+    "timings": {
+      "inference": 9.185403921997931
+    }
+  }
+}

@@ -1,0 +1,55 @@
+{
+  "model": "minimax/h3-max/image-to-video",
+  "kind": "video",
+  "request_id": "01a234d9-e02a-7aa0-8f1f-1d9dd62eb0aa",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 70% of the frame height and stays centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the small hooded pixel-art wanderer with the pale mask, dark cloak and long wooden pole is mortally wounded where it stands: the feet never leave the ground, the knees buckle, the body hunches forward with one hand pressed to the chest, the pole slips out of the hand and falls straight down to the ground beside the feet, the wanderer sinks heavily onto both knees on the spot, sways, then slowly collapses forward with the hooded head bowed to the ground, and stays completely still.\nThe cyan scarf and the cloak hem react to the motion. The mask never turns toward the camera. Nothing else moves.",
+    "image_url": "https://v3b.fal.media/files/b/0ab4c1fd/iIvOonAOPwfOGaD5sfTTf_ref-770d984fd7ef.png",
+    "end_image_url": "https://v3b.fal.media/files/b/0ab4c1fe/631nQP55h-0cqwomOqRna_ref-e6fa5cff451f.png",
+    "duration": 5,
+    "resolution": "768P",
+    "seed": 202,
+    "prompt_expansion_mode": "disabled"
+  },
+  "schema_source": "local",
+  "est_usd": 0.4,
+  "est_source": "prices",
+  "est_detail": "0.08/s x 5s x 1 (SOURCED; second of output video)",
+  "submitted_at": "2026-12-02T03:43:43.486Z",
+  "timings": {
+    "total_s": 7.537,
+    "queue_s": 0.412,
+    "inference_s": 6.740999937057495
+  },
+  "billable_units": "8.0",
+  "completed_at": "2026-12-02T03:43:51.243Z",
+  "actual_usd": 0.4,
+  "live_unit_price": {
+    "unit_price": 0.05,
+    "unit": "seconds"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1fe/qO85wtxWwMhdzzTHC_s3S_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "qO85wtxWwMhdzzTHC_s3S_minimax-h3.mp4"
+    }
+  ],
+  "out_files": [
+    "refs/video/death/h3max-costume-s202-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1fe/qO85wtxWwMhdzzTHC_s3S_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "qO85wtxWwMhdzzTHC_s3S_minimax-h3.mp4",
+      "file_size": 2536713
+    },
+    "expanded_prompt": null,
+    "timings": {
+      "inference": 2.872913305998736
+    }
+  }
+}

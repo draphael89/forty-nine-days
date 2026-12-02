@@ -1,0 +1,276 @@
+{
+ "id": "player.run",
+ "rig": "humanoid.v1",
+ "loop": true,
+ "poses": {
+  "k0": {
+   "root": [
+    0,
+    -11.3
+   ],
+   "rot": {
+    "spine": 13.15,
+    "shoulder_n": 91.25,
+    "elbow_n": -97.15,
+    "shoulder_f": -66.25,
+    "elbow_f": -53.71,
+    "hip_n": -41.23,
+    "knee_n": 92.17,
+    "hip_f": 51.05,
+    "knee_f": -21.83
+   }
+  },
+  "k1": {
+   "root": [
+    0,
+    -12.23
+   ],
+   "rot": {
+    "spine": 12.56,
+    "shoulder_n": 102.78,
+    "elbow_n": -94.53,
+    "shoulder_f": -89.2,
+    "elbow_f": -43.42,
+    "hip_n": -56.31,
+    "knee_n": 56.45,
+    "hip_f": 57.47,
+    "knee_f": 25.03
+   }
+  },
+  "k2": {
+   "root": [
+    0,
+    -11.83
+   ],
+   "rot": {
+    "spine": 15.38,
+    "shoulder_n": 86.09,
+    "elbow_n": -96.18,
+    "shoulder_f": -65.23,
+    "elbow_f": -44.72,
+    "hip_n": -32.56,
+    "knee_n": 2.96,
+    "hip_f": 45.33,
+    "knee_f": 77.68
+   }
+  },
+  "k3": {
+   "root": [
+    0,
+    -10.3
+   ],
+   "rot": {
+    "spine": 16.33,
+    "shoulder_n": 60.78,
+    "elbow_n": -98.59,
+    "shoulder_f": -50.41,
+    "elbow_f": 42.21,
+    "hip_n": -33.39,
+    "knee_n": 45.48,
+    "hip_f": 41.74,
+    "knee_f": 4.18
+   }
+  },
+  "k4": {
+   "root": [
+    0,
+    -10.84
+   ],
+   "rot": {
+    "spine": 20.33,
+    "shoulder_n": -31.42,
+    "elbow_n": -77.15,
+    "hip_n": -14.35,
+    "knee_n": 53.82,
+    "hip_f": -54.88,
+    "knee_f": 41.54
+   }
+  },
+  "k5": {
+   "root": [
+    0,
+    -11.57
+   ],
+   "rot": {
+    "spine": 19.6,
+    "shoulder_n": -80.36,
+    "elbow_n": -45.94,
+    "shoulder_f": 74.11,
+    "elbow_f": -90.43,
+    "hip_n": 28.87,
+    "knee_n": 13.27,
+    "hip_f": -65.76,
+    "knee_f": 103.96
+   }
+  },
+  "k6": {
+   "root": [
+    0,
+    -12.26
+   ],
+   "rot": {
+    "spine": 18.58,
+    "shoulder_n": -100.41,
+    "elbow_n": -43.16,
+    "shoulder_f": 97.37,
+    "elbow_f": -97.15,
+    "hip_n": 43.12,
+    "knee_n": 34.54,
+    "hip_f": -68.99,
+    "knee_f": 73.17
+   }
+  },
+  "k7": {
+   "root": [
+    0,
+    -11.86
+   ],
+   "rot": {
+    "spine": 17.77,
+    "shoulder_n": -82.26,
+    "elbow_n": -44.94,
+    "shoulder_f": 98.27,
+    "elbow_f": -96.66,
+    "hip_n": 45.23,
+    "knee_n": 69.45,
+    "hip_f": -46.69,
+    "knee_f": 19.52
+   }
+  },
+  "k8": {
+   "root": [
+    0,
+    -11.3
+   ],
+   "rot": {
+    "spine": 17.86,
+    "shoulder_n": -42.56,
+    "elbow_n": -64.05,
+    "shoulder_f": 74.12,
+    "elbow_f": -74.74,
+    "hip_n": 34.93,
+    "knee_n": 85.31,
+    "hip_f": -34.2,
+    "knee_f": 38.29
+   }
+  },
+  "k9": {
+   "root": [
+    0,
+    -10.82
+   ],
+   "rot": {
+    "spine": 17.94,
+    "shoulder_n": 39.6,
+    "elbow_n": -90.91,
+    "shoulder_f": -46.95,
+    "elbow_f": -61.83,
+    "hip_n": -36.28,
+    "knee_n": 50.48,
+    "hip_f": -11.84,
+    "knee_f": 48.04
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k5",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k6",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k7",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k8",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k9",
+   "ticks": 2,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 4,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 6,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 14,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 16,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 18,
+   "type": "footstep",
+   "foot": "f"
+  }
+ ],
+ "source": {
+  "keypoints": "refs/motion/run/h3max-mq-s202/keypoints2.json",
+  "keypoints_sha256": "241ad87d6ac0644cf85e2e1974b57fc8b0fdc78da3432b925a9ce7256b860a1e",
+  "frames": [
+   100,
+   102,
+   104,
+   106,
+   108,
+   110,
+   112,
+   114,
+   116,
+   118
+  ],
+  "cleaned": false
+ }
+}

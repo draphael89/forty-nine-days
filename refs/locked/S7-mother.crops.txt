@@ -1,0 +1,23 @@
+refs/locked/S7-mother.png: 2752x1536, background #cccccc, 14 item(s), 4985 shadow pixels ignored
+#1   x=108 y=182 w=683 h=833   refRect: [108, 182, 683, 833]
+#2   x=281 y=1278 w=264 h=23   refRect: [281, 1278, 264, 23]
+#3   x=648 y=654 w=361 h=647   refRect: [648, 654, 361, 647]
+#4   x=1078 y=337 w=826 h=885   refRect: [1078, 337, 826, 885]
+#5   x=1239 y=1278 w=550 h=24   refRect: [1239, 1278, 550, 24]
+#6   x=1984 y=177 w=705 h=764   refRect: [1984, 177, 705, 764]
+#7   x=1984 y=871 w=41 h=41   refRect: [1984, 871, 41, 41]
+#8   x=2018 y=745 w=41 h=29   refRect: [2018, 745, 41, 29]
+#9   x=2036 y=648 w=40 h=40   refRect: [2036, 648, 40, 40]
+#10  x=2121 y=1283 w=139 h=19   refRect: [2121, 1283, 139, 19]
+#11  x=2328 y=1066 w=189 h=196   refRect: [2328, 1066, 189, 196]
+#12  x=2351 y=1283 w=132 h=18   refRect: [2351, 1283, 132, 18]
+#13  x=2551 y=1095 w=138 h=132   refRect: [2551, 1095, 138, 132]
+#14  x=2609 y=1283 w=52 h=19   refRect: [2609, 1283, 52, 19]
+annotated: refs/locked/S7-mother.crops.png
+
+# crop-to-panel map (critic, R2b; find-crops --shadows all --min 400)
+# scale anchor: head panel ~683x833 src px vs DESIGN_LOCK head 120x100 (hair wisps and neck inflate the height); used ~7 src px per game px -> S7-mother_game.png 393x219 (head ~98x119, hand ~52x92)
+# #1 phase-1 head (profile, facing left) | #3 hand (palm down; ends in a cut stump, paint a wrist/forearm) | #4 belly set piece (far plane, lit from inside)
+# #6 starving gulp wind-up head (lips/eyes rimmed magenta); #7-#9 coins tumbling in
+# #11 defeat: small pearl preta with grain | #13 defeat: rooster in flight
+# #2 #5 #10 #12 #14 contact shadows (ignore)

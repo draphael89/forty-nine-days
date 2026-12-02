@@ -1,0 +1,57 @@
+{
+  "model": "openai/gpt-image-2.5/flare/text-to-image",
+  "kind": "image",
+  "request_id": "01a23472-9380-71f2-baaa-3840d7069b4d",
+  "input": {
+    "prompt": "Strict side-on 2D platformer gameplay screenshot, 16:9, true pixel art drawn on a 640x360 pixel grid and upscaled with nearest neighbour so every pixel is a hard visible square, no anti-aliasing, no blur, ordered dithering instead of smooth gradients, limited palette of about 60 colours. A cramped underground night market built into an ossuary. Foreground: near-black silhouettes of dripping stone teeth along the top edge and broken pots and hanging rope along the bottom edge, framing the shot. Midground play layer: wooden market stalls and one-way bone shelves, walls of skulls in niches each holding a tiny butter lamp, dozens of red paper lanterns hanging on sagging strings, thin one-pixel cables crossing the frame. Background: two hazy layers of tall skull stacks and market roofs dissolving into cool teal-grey incense smoke, each layer paler and less saturated. The hero: a small hooded wanderer about one tenth of the frame height, a narrow ink-black cloak flaring to a triangular hem, a pale bone-white mask with two glowing cyan eye slits, a long glowing cyan scarf streaming behind, a small glowing cyan heart-light showing through a gap in the cloak, mid-dash slash with a long dark wooden ferry pole that leaves a short cyan arc. The enemy: an emaciated bone-pale hungry ghost with a huge translucent belly glowing with a coal inside and an impossibly thin long neck, lunging from the right with its mouth rimmed in hot magenta, about 1.2 times the hero's height. Lighting: warm vermilion lantern light from the left casting hard swinging shadows across the stalls, and cold blue-grey light shafts falling diagonally from a street grate in the ceiling at the right, with dust and incense smoke glowing inside the beams; cast shadows clearly readable on the floor and walls. Palette: soot browns #1b1513 #2b211d #3d2f28, bone ochre #8a7148 #b79e6c #e0cfa0, lantern vermilion #c0321a #f2662b #ffb070, incense teal-grey #2b3a3d #455a5b #9fb3ab. Low saturation everywhere except the lanterns, the hero's cyan and the ghost's belly. Dense, moody, handcrafted. No HUD, no UI, no text, no logo, no watermark.",
+    "quality": "high",
+    "image_size": {
+      "width": 3840,
+      "height": 2160
+    },
+    "output_format": "png"
+  },
+  "schema_source": "local",
+  "est_usd": 0.4,
+  "est_source": "--est",
+  "est_detail": "no entry for openai/gpt-image-2.5/flare/text-to-image in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T01:50:53.633Z",
+  "timings": {
+    "total_s": 34.55,
+    "queue_s": 0.386,
+    "inference_s": 29.134999990463257
+  },
+  "billable_units": "0.1027",
+  "completed_at": "2026-12-02T01:51:28.386Z",
+  "actual_usd": 0.1027,
+  "live_unit_price": {
+    "unit_price": 1,
+    "unit": "units"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".images[0]",
+      "url": "https://v3b.fal.media/files/b/0ab4bf59/FE_DrXTsSL23kgjt_JiIW_so2jrmQy.png",
+      "content_type": "image/png",
+      "file_name": "FE_DrXTsSL23kgjt_JiIW_so2jrmQy.png",
+      "width": null,
+      "height": null
+    }
+  ],
+  "out_files": [
+    "main-ref/candidates/ka1-gpt25-0.png"
+  ],
+  "output": {
+    "images": [
+      {
+        "url": "https://v3b.fal.media/files/b/0ab4bf59/FE_DrXTsSL23kgjt_JiIW_so2jrmQy.png",
+        "content_type": "image/png",
+        "file_name": "FE_DrXTsSL23kgjt_JiIW_so2jrmQy.png",
+        "file_size": null,
+        "width": null,
+        "height": null
+      }
+    ]
+  }
+}

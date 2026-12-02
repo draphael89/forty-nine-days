@@ -1,0 +1,285 @@
+{
+ "id": "hero.swap_strike",
+ "rig": "hero.v2",
+ "loop": false,
+ "poses": {
+  "swap_strike_0": {
+   "root": [
+    -0.5,
+    -14.4
+   ],
+   "rot": {
+    "spine": -4,
+    "neck": 6,
+    "head": 10,
+    "shoulder_n": -20.35,
+    "elbow_n": -51.97,
+    "shoulder_f": -139.59,
+    "elbow_f": 60.91,
+    "hip_n": -32,
+    "knee_n": 37.82,
+    "ankle_n": -5.82,
+    "hip_f": -9.22,
+    "knee_f": 40.37,
+    "ankle_f": -31.15,
+    "weapon": -93.68
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   }
+  },
+  "swap_strike_1": {
+   "root": [
+    -1,
+    -14
+   ],
+   "rot": {
+    "spine": -8,
+    "neck": 8,
+    "head": 4,
+    "shoulder_n": -21.32,
+    "elbow_n": -49.79,
+    "shoulder_f": 126.93,
+    "elbow_f": 117.15,
+    "hip_n": -37.64,
+    "knee_n": 44,
+    "ankle_n": -6.36,
+    "hip_f": -16.19,
+    "knee_f": 50.56,
+    "ankle_f": -34.37,
+    "weapon": -88.89
+   },
+   "tr": {
+    "c_hb": [
+     -1,
+     1
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "emis": {
+    "mask": 4,
+    "mask_shut": 4,
+    "mask_ox": 4,
+    "mask_lamp": 4,
+    "mask_monkey": 4,
+    "mask_hawk": 4,
+    "mask_lotus": 4,
+    "mask_fisher": 4
+   }
+  },
+  "swap_strike_2": {
+   "root": [
+    0,
+    -11.5
+   ],
+   "rot": {
+    "spine": 22,
+    "neck": -10,
+    "shoulder_n": -93.37,
+    "elbow_n": -0.53,
+    "shoulder_f": -120,
+    "elbow_f": -10,
+    "hip_n": -62.67,
+    "knee_n": 76.88,
+    "ankle_n": -14.21,
+    "hip_f": -10.44,
+    "knee_f": 74.01,
+    "ankle_f": -63.57,
+    "weapon": -13.1
+   },
+   "tr": {
+    "c_hf": [
+     3,
+     -2.5
+    ],
+    "c_hb": [
+     -3,
+     -3.5
+    ],
+    "c_bk": [
+     -1,
+     -1.5
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "emis": {
+    "mask": 4,
+    "mask_shut": 4,
+    "mask_ox": 4,
+    "mask_lamp": 4,
+    "mask_monkey": 4,
+    "mask_hawk": 4,
+    "mask_lotus": 4,
+    "mask_fisher": 4
+   },
+   "smear": true
+  },
+  "swap_strike_3": {
+   "root": [
+    0,
+    -11.2
+   ],
+   "rot": {
+    "spine": 26,
+    "neck": -12,
+    "shoulder_n": -69.25,
+    "elbow_n": -35.06,
+    "shoulder_f": -160,
+    "hip_n": -65.09,
+    "knee_n": 80.4,
+    "ankle_n": -15.31,
+    "hip_f": -11.52,
+    "knee_f": 77.57,
+    "ankle_f": -66.06,
+    "weapon": 3.31
+   },
+   "tr": {
+    "c_hf": [
+     3.5,
+     -2.5
+    ],
+    "c_hb": [
+     -3.5,
+     -3
+    ],
+    "c_bk": [
+     -1,
+     -1.5
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "emis": {
+    "mask": 2
+   }
+  },
+  "swap_strike_4": {
+   "root": [
+    0,
+    -12
+   ],
+   "rot": {
+    "spine": 18,
+    "neck": -8,
+    "shoulder_n": -43.06,
+    "elbow_n": -68.6,
+    "shoulder_f": -60,
+    "elbow_f": -40,
+    "hip_n": -57.48,
+    "knee_n": 73.25,
+    "ankle_n": -15.77,
+    "hip_f": -12.12,
+    "knee_f": 70.63,
+    "ankle_f": -58.51,
+    "weapon": -36.34
+   },
+   "tr": {
+    "c_hf": [
+     1.5,
+     -1
+    ],
+    "c_hb": [
+     -1.5,
+     -1.5
+    ]
+   }
+  },
+  "swap_strike_5": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 4,
+    "shoulder_n": -28.98,
+    "elbow_n": -57.13,
+    "shoulder_f": 10,
+    "elbow_f": -25,
+    "hip_n": -29.87,
+    "knee_n": 37.98,
+    "ankle_n": -8.1,
+    "hip_f": -4.65,
+    "knee_f": 35.28,
+    "ankle_f": -30.64,
+    "weapon": -93.89
+   },
+   "tr": {
+    "pole": [
+     -1,
+     0
+    ]
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "swap_strike_0",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "swap_strike_1",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "swap_strike_2",
+   "ticks": 3,
+   "ease": "step",
+   "smear": true
+  },
+  {
+   "pose": "swap_strike_3",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "swap_strike_4",
+   "ticks": 4,
+   "ease": "in4"
+  },
+  {
+   "pose": "swap_strike_5",
+   "ticks": 6,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 4,
+   "type": "swap_flash"
+  }
+ ],
+ "ik": {
+  "foot_n": [
+   [
+    0,
+    19
+   ]
+  ],
+  "foot_f": [
+   [
+    0,
+    19
+   ]
+  ]
+ },
+ "source": {
+  "authored": "hand-keyed (targets + rig IK)",
+  "ref": "DESIGN_LOCK swap_strike, WORLD_BIBLE §9.2 (Skul's swap)",
+  "critique": null,
+  "fixes": [],
+  "speed": 0,
+  "vy": 0,
+  "cleaned": true
+ }
+}

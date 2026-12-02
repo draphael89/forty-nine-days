@@ -1,0 +1,249 @@
+{
+ "id": "player.wall_jump",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "poses": {
+  "wall_jump_0": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 38.66,
+    "shoulder_n": -31.25,
+    "elbow_n": -19.29,
+    "shoulder_f": -46.38,
+    "elbow_f": 1.38,
+    "hip_n": 24.56,
+    "knee_n": 45.25,
+    "hip_f": -21.65,
+    "knee_f": 78.58
+   }
+  },
+  "wall_jump_1": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 26.25,
+    "shoulder_n": -145.2,
+    "elbow_n": -11.97,
+    "shoulder_f": -160.7,
+    "elbow_f": -18.98,
+    "hip_n": 48.94,
+    "knee_n": 4.78,
+    "hip_f": 29.08,
+    "knee_f": 18.46
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "wall_jump_0",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "wall_jump_1",
+   "ticks": 4,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "wall_kick"
+  }
+ ],
+ "source": {
+  "video": "refs/video/wall_jump/flux3max-kf-mq-s101-0.mp4",
+  "keypoints": "refs/motion/wall_jump/flux3max-kf-mq-s101/keypoints3.json",
+  "frames": [
+   25,
+   28
+  ],
+  "cleaned": false,
+  "draft": true,
+  "speed": 240,
+  "route": "blackforestlabs/flux-3-max/keyframes-to-video, mannequin, pose3.py, tools/motion retarget per key",
+  "timing": "DESIGN_LOCK player.animations",
+  "root": "grounded keys: root set by rig FK so the lowest ankle sits at -1.5 (video limb ratios differ from the rig, so the video hip height is only recorded); airborne keys: rig rest -14.5 (physics owns the arc)",
+  "scale_px_per_rig_px": 12.465,
+  "ground_px": null,
+  "keys": {
+   "wall_jump_0": {
+    "src_frame": 25,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   },
+   "wall_jump_1": {
+    "src_frame": 28,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   },
+   "wall_slide_0": {
+    "src_frame": 4,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   },
+   "wall_slide_1": {
+    "src_frame": 12,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   }
+  }
+ },
+ "subclips": {
+  "wall_jump": {
+   "id": "player.wall_jump",
+   "rig": "humanoid.v1",
+   "loop": false,
+   "poses": {
+    "wall_jump_0": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 38.66,
+      "shoulder_n": -31.25,
+      "elbow_n": -19.29,
+      "shoulder_f": -46.38,
+      "elbow_f": 1.38,
+      "hip_n": 24.56,
+      "knee_n": 45.25,
+      "hip_f": -21.65,
+      "knee_f": 78.58
+     }
+    },
+    "wall_jump_1": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 26.25,
+      "shoulder_n": -145.2,
+      "elbow_n": -11.97,
+      "shoulder_f": -160.7,
+      "elbow_f": -18.98,
+      "hip_n": 48.94,
+      "knee_n": 4.78,
+      "hip_f": 29.08,
+      "knee_f": 18.46
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "wall_jump_0",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "wall_jump_1",
+     "ticks": 4,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "wall_kick"
+    }
+   ],
+   "source": {
+    "video": "refs/video/wall_jump/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/wall_jump/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     25,
+     28
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  },
+  "wall_slide": {
+   "id": "player.wall_slide",
+   "rig": "humanoid.v1",
+   "loop": true,
+   "poses": {
+    "wall_slide_0": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 17.97,
+      "shoulder_n": -61.4,
+      "elbow_n": -66.48,
+      "shoulder_f": 65.16,
+      "elbow_f": 51.87,
+      "hip_n": 37.42,
+      "knee_n": 39.13,
+      "hip_f": -75.66,
+      "knee_f": 113.87
+     }
+    },
+    "wall_slide_1": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 17.96,
+      "shoulder_n": -60.43,
+      "elbow_n": -62.82,
+      "shoulder_f": 65.16,
+      "elbow_f": 51.89,
+      "hip_n": 34.82,
+      "knee_n": 41.74,
+      "hip_f": -73.05,
+      "knee_f": 108.7
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "wall_slide_0",
+     "ticks": 6,
+     "ease": "step"
+    },
+    {
+     "pose": "wall_slide_1",
+     "ticks": 6,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "dust"
+    },
+    {
+     "tick": 6,
+     "type": "dust"
+    }
+   ],
+   "source": {
+    "video": "refs/video/wall_jump/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/wall_jump/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     4,
+     12
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  }
+ }
+}

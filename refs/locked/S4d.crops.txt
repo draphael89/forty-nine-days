@@ -1,0 +1,14 @@
+refs/locked/S4d.png: 2752x1536, background #c4c4c4, 10 item(s), 109 shadow pixels ignored
+kept 16 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [299, 258, 18, 62] [871, 389, 1, 80] [447, 494, 51, 10] [2070, 814, 110, 267] [1991, 854, 8, 22] [2174, 873, 31, 9] [2048, 898, 15, 12] [2077, 902, 14, 14] [2094, 924, 11, 15] [2013, 941, 27, 26] [1968, 975, 25, 28] [2060, 981, 20, 28] [2118, 1010, 20, 38] [1993, 1022, 58, 35] [2163, 1039, 34, 3] [612, 1311, 30, 134]; if one is really a shadow, try --shadows all
+#1   x=68 y=195 w=448 h=361   refRect: [68, 195, 448, 361]
+#2   x=515 y=195 w=409 h=361   refRect: [515, 195, 409, 361]
+#3   x=946 y=196 w=408 h=360   refRect: [946, 196, 408, 360]
+#4   x=1371 y=195 w=430 h=361   refRect: [1371, 195, 430, 361]
+#5   x=1796 y=195 w=429 h=361   refRect: [1796, 195, 429, 361]
+#6   x=2224 y=196 w=431 h=360   refRect: [2224, 196, 431, 360]
+#7   x=589 y=630 w=65 h=850   refRect: [589, 630, 65, 850]
+#8   x=1105 y=871 w=249 h=425   refRect: [1105, 871, 249, 425]
+#9   x=1399 y=871 w=248 h=425   refRect: [1399, 871, 248, 425]
+#10  x=1949 y=762 w=293 h=602   refRect: [1949, 762, 293, 602]
+annotated: refs/locked/S4d.crops.png
+crop map: 1 Ox, 2 Lamp-Bearer, 3 Monkey, 4 Hawk, 5 Closed Lotus, 6 Fisher (each on the hero's hood, profile right), 7 Ferry Pole (iron ferrule at bottom), 8+9 Twin Sickle-Moons (one weapon), 10 Millstone. Boxes 1/2 touch at x=515

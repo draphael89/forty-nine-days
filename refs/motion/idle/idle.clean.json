@@ -1,0 +1,187 @@
+{
+ "id": "hero.idle",
+ "rig": "hero.v2",
+ "loop": true,
+ "poses": {
+  "idle_0": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "spine": 3,
+    "neck": -2,
+    "shoulder_n": -31.09,
+    "elbow_n": -45.72,
+    "shoulder_f": 10,
+    "elbow_f": -25,
+    "hip_n": -21.31,
+    "knee_n": 25.77,
+    "ankle_n": -4.46,
+    "hip_f": -4.46,
+    "knee_f": 25.77,
+    "ankle_f": -21.31,
+    "weapon": -104.19
+   },
+   "tr": {
+    "pole": [
+     -1,
+     0
+    ]
+   }
+  },
+  "idle_1": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "spine": 3,
+    "neck": -2,
+    "shoulder_n": -31.09,
+    "elbow_n": -45.72,
+    "shoulder_f": 10,
+    "elbow_f": -25,
+    "hip_n": -21.31,
+    "knee_n": 25.77,
+    "ankle_n": -4.46,
+    "hip_f": -4.46,
+    "knee_f": 25.77,
+    "ankle_f": -21.31,
+    "weapon": -104.19
+   },
+   "tr": {
+    "pole": [
+     -1,
+     0
+    ],
+    "c_hf": [
+     -0.5,
+     0
+    ],
+    "c_hb": [
+     -1,
+     0
+    ]
+   }
+  },
+  "idle_2": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "spine": 3,
+    "neck": -2,
+    "shoulder_n": -31.09,
+    "elbow_n": -45.72,
+    "shoulder_f": 10,
+    "elbow_f": -25,
+    "hip_n": -21.31,
+    "knee_n": 25.77,
+    "ankle_n": -4.46,
+    "hip_f": -4.46,
+    "knee_f": 25.77,
+    "ankle_f": -21.31,
+    "weapon": -104.19
+   },
+   "tr": {
+    "pole": [
+     -1,
+     0
+    ],
+    "c_hf": [
+     -0.5,
+     0
+    ],
+    "c_hb": [
+     -1,
+     -1
+    ]
+   }
+  },
+  "idle_3": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "spine": 3,
+    "neck": -2,
+    "shoulder_n": -31.09,
+    "elbow_n": -45.72,
+    "shoulder_f": 10,
+    "elbow_f": -25,
+    "hip_n": -21.31,
+    "knee_n": 25.77,
+    "ankle_n": -4.46,
+    "hip_f": -4.46,
+    "knee_f": 25.77,
+    "ankle_f": -21.31,
+    "weapon": -104.19
+   },
+   "tr": {
+    "pole": [
+     -1,
+     0
+    ],
+    "c_hb": [
+     0,
+     -1
+    ]
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "idle_0",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "idle_1",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "idle_2",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "idle_3",
+   "ticks": 10,
+   "ease": "step"
+  }
+ ],
+ "events": [],
+ "ik": {
+  "foot_n": [
+   [
+    0,
+    39
+   ]
+  ],
+  "foot_f": [
+   [
+    0,
+    39
+   ]
+  ],
+  "hand_n": [
+   [
+    0,
+    39
+   ]
+  ]
+ },
+ "source": {
+  "authored": "hand-keyed (targets + rig IK)",
+  "ref": "S4b #12, S4a #3",
+  "critique": null,
+  "fixes": [],
+  "speed": 0,
+  "vy": 0,
+  "cleaned": true
+ }
+}

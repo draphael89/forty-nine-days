@@ -1,0 +1,13 @@
+refs/locked/S7-coil.png: 2752x1536, background #cccccc, 5 item(s), 2088 shadow pixels ignored
+#1   x=74 y=590 w=499 h=310   refRect: [74, 590, 499, 310]
+#2   x=676 y=452 w=236 h=597   refRect: [676, 452, 236, 597]
+#3   x=1002 y=550 w=478 h=441   refRect: [1002, 550, 478, 441]
+#4   x=1565 y=389 w=718 h=740   refRect: [1565, 389, 718, 740]
+#5   x=2374 y=464 w=293 h=585   refRect: [2374, 464, 293, 585]
+annotated: refs/locked/S7-coil.crops.png
+
+# crop-to-panel map (critic, R2b)
+# scale anchor: head (#1, 499x310 src px) = 40x32 px -> ~12 src px per game px; S7-coil_game.png 229x128 (ring ~60 px across at this scale)
+# #1 phase-1 split head (molten upper / violet ice lower, eye on the split; faces RIGHT, mirror for left) | #2 body segment strip (16 px segments, split lengthwise)
+# #3 wind-up: head drawn back, eye + jaw rimmed magenta, plus the cracked ice slab beside it (both in one crop)
+# #4 phase-3 ring biting its tail (hot/cold halves spiralling) | #5 defeat: pearl line of light ending in a small snake

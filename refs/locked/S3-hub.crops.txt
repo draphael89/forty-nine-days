@@ -1,0 +1,15 @@
+refs/locked/S3-hub.png: 2752x1536, background #cccccc, 9 item(s), 325 shadow pixels ignored
+#1   x=86 y=809 w=87 h=172   refRect: [86, 809, 87, 172]
+#2   x=223 y=877 w=87 h=104   refRect: [223, 877, 87, 104]
+#3   x=372 y=688 w=557 h=293   refRect: [372, 688, 557, 293]
+#4   x=974 y=567 w=379 h=414   refRect: [974, 567, 379, 414]
+#5   x=1401 y=780 w=181 h=201   refRect: [1401, 780, 181, 201]
+#6   x=1629 y=720 w=332 h=261   refRect: [1629, 720, 332, 261]
+#7   x=2012 y=544 w=138 h=402   refRect: [2012, 544, 138, 402]
+#8   x=2012 y=968 w=138 h=13   refRect: [2012, 968, 138, 13]
+#9   x=2201 y=718 w=494 h=263   refRect: [2201, 718, 494, 263]
+annotated: refs/locked/S3-hub.crops.png
+
+# critic map (from S3-hub-c3; game grid S3-hub_game.png 425x237 anchored on the forge = 64 game px).
+# 1 butter lamp lit (halo is a painted disc: make it a falloff that lights its pedestal, rule 4.1) | 2 same lamp unlit | 3 prayer-pennant string on 2 posts (pennants carry only faint folds: add invented marks, §13.4) | 4 smithy forge | 5 anvil on stump | 6 wall rack with pole | 7 rope lift with pulley | 8 = rope-lift contact shadow (ignore) | 9 reed boat with hanging lantern
+# sizes in game px (prompt): lamp 8, pennants 96 long, forge 64, anvil 22, rack 48, lift 48, boat 64 long. Drawn relative scale is off: lamp ~27, anvil ~31, rack ~40, boat ~76 at the forge anchor: paint to the prompt sizes

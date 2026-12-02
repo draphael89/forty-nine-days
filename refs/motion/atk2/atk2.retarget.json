@@ -1,0 +1,132 @@
+{
+ "id": "player.atk2",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "poses": {
+  "k0": {
+   "root": [
+    0,
+    -10.19
+   ],
+   "rot": {
+    "spine": 5.13,
+    "shoulder_n": 50.62,
+    "elbow_n": -147.51,
+    "shoulder_f": -101.34,
+    "elbow_f": -77.74,
+    "hip_n": -44.63,
+    "knee_n": 16.19,
+    "hip_f": 47.58,
+    "knee_f": 0.95
+   }
+  },
+  "k1": {
+   "root": [
+    0,
+    -10.53
+   ],
+   "rot": {
+    "spine": -6.33,
+    "shoulder_n": 143.49,
+    "elbow_n": 63.9,
+    "shoulder_f": -150.52,
+    "elbow_f": -72.03,
+    "hip_n": -36.12,
+    "knee_n": 2.43,
+    "hip_f": 70.5,
+    "knee_f": -30.41
+   }
+  },
+  "k2": {
+   "root": [
+    0,
+    -9.25
+   ],
+   "rot": {
+    "spine": 7.6,
+    "shoulder_n": 162.76,
+    "elbow_n": 85.0,
+    "shoulder_f": -151.35,
+    "elbow_f": -51.07,
+    "hip_n": -55.58,
+    "knee_n": 53.14,
+    "hip_f": 71.46,
+    "knee_f": -21.61
+   }
+  },
+  "k3": {
+   "root": [
+    0,
+    -7.02
+   ],
+   "rot": {
+    "spine": 11.1,
+    "shoulder_n": 104.14,
+    "elbow_n": -139.59,
+    "shoulder_f": -135.23,
+    "elbow_f": 87.37,
+    "hip_n": -56.93,
+    "knee_n": 59.66,
+    "hip_f": 85.08,
+    "knee_f": -31.19
+   }
+  },
+  "k4": {
+   "root": [
+    0,
+    -8.93
+   ],
+   "rot": {
+    "spine": 10.94,
+    "shoulder_n": 83.44,
+    "elbow_n": -141.32,
+    "shoulder_f": -141.96,
+    "elbow_f": 83.27,
+    "hip_n": -58.67,
+    "knee_n": 42.66,
+    "hip_f": 74.42,
+    "knee_f": -26.0
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 5,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 4,
+   "ease": "step"
+  }
+ ],
+ "events": [],
+ "source": {
+  "keypoints": "out/motion/atk/atk2.kp-sub.json",
+  "keypoints_sha256": "01867d9e911314f3585fc5a5df9cb7addad0221e1ae44fa9cc95a6d882c7ce2d",
+  "frames": [
+   14,
+   33,
+   46,
+   51,
+   85
+  ],
+  "cleaned": false
+ }
+}

@@ -1,0 +1,38 @@
+{
+ "route": "h3max-costume-s101",
+ "frames": 124,
+ "camera": {
+  "border_luma_drift_max": 0.99,
+  "figure_height_px": {
+   "min": 536.0,
+   "max": 596.0,
+   "range": 60.0,
+   "std": 15.87
+  },
+  "head_top_px": {
+   "min": 88.0,
+   "max": 128.0,
+   "range": 40.0,
+   "std": 12.22
+  },
+  "lowest_row_px": {
+   "min": 624.0,
+   "max": 696.0,
+   "range": 72.0,
+   "std": 21.87
+  },
+  "centroid_x_px": {
+   "min": 626.48,
+   "max": 641.52,
+   "range": 15.04,
+   "std": 4.0
+  },
+  "centroid_y_px": {
+   "min": 348.08,
+   "max": 387.04,
+   "range": 38.96,
+   "std": 11.28
+  },
+  "frame_h": 768
+ }
+}

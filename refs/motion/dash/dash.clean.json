@@ -1,0 +1,278 @@
+{
+ "id": "hero.dash",
+ "rig": "hero.v2",
+ "subclips": {
+  "dash": {
+   "id": "hero.dash",
+   "rig": "hero.v2",
+   "loop": false,
+   "poses": {
+    "dash_0": {
+     "root": [
+      1.5,
+      -13.6
+     ],
+     "rot": {
+      "spine": 20,
+      "neck": -12,
+      "shoulder_n": -7.42,
+      "elbow_n": -104.17,
+      "shoulder_f": 41.27,
+      "elbow_f": -99.63,
+      "hip_n": -30.2,
+      "knee_n": 60.4,
+      "ankle_n": -30.2,
+      "hip_f": -2.36,
+      "knee_f": 45.52,
+      "ankle_f": -43.16,
+      "weapon": -6.41
+     },
+     "tr": {
+      "pole": [
+       2,
+       0
+      ],
+      "grip_f": [
+       1,
+       0
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    },
+    "dash_1": {
+     "root": [
+      0,
+      -10
+     ],
+     "rot": {
+      "spine": 54,
+      "neck": -40,
+      "shoulder_n": -60.98,
+      "elbow_n": -120.26,
+      "shoulder_f": 29.61,
+      "elbow_f": -139.98,
+      "hip_n": -76.86,
+      "knee_n": 100.58,
+      "ankle_n": -3.73,
+      "hip_f": 26.36,
+      "knee_f": 53.53,
+      "ankle_f": -24.9,
+      "weapon": 37.24
+     },
+     "tr": {
+      "pole": [
+       5,
+       0
+      ],
+      "grip_f": [
+       1,
+       0
+      ],
+      "c_hf": [
+       4,
+       -3
+      ],
+      "c_hb": [
+       5,
+       -1
+      ],
+      "c_bk": [
+       0,
+       1
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    }
+   },
+   "frames": [
+    {
+     "pose": "dash_0",
+     "ticks": 2,
+     "ease": "step"
+    },
+    {
+     "pose": "dash_1",
+     "ticks": 8,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 2,
+     "type": "afterimage"
+    },
+    {
+     "tick": 5,
+     "type": "afterimage"
+    },
+    {
+     "tick": 8,
+     "type": "afterimage"
+    }
+   ],
+   "ik": {
+    "hand_f": [
+     [
+      0,
+      9
+     ]
+    ]
+   },
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "S4b #6",
+    "critique": "refs/motion/dash/CRITIQUE.md",
+    "fixes": [
+     "pole level and forward in both hands (the video swept the arms back)",
+     "lean from the ankle on k0",
+     "near heel lifted on the hold"
+    ],
+    "speed": 432,
+    "vy": 0,
+    "cleaned": true
+   }
+  },
+  "dash_out": {
+   "id": "hero.dash_out",
+   "rig": "hero.v2",
+   "loop": false,
+   "poses": {
+    "dash_out_0": {
+     "root": [
+      0,
+      -11.5
+     ],
+     "rot": {
+      "spine": 35,
+      "neck": -24,
+      "shoulder_n": -50.12,
+      "elbow_n": -94.83,
+      "shoulder_f": 13.73,
+      "elbow_f": -117.77,
+      "hip_n": -60.11,
+      "knee_n": 81.64,
+      "ankle_n": -21.53,
+      "hip_f": 10.1,
+      "knee_f": 53.53,
+      "ankle_f": -43.64,
+      "weapon": 9.94
+     },
+     "tr": {
+      "pole": [
+       3,
+       0
+      ],
+      "grip_f": [
+       1,
+       0
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    },
+    "dash_out_1": {
+     "root": [
+      0,
+      -13.5
+     ],
+     "rot": {
+      "spine": 15,
+      "neck": -8,
+      "shoulder_n": -44.22,
+      "elbow_n": -67.22,
+      "shoulder_f": 3.99,
+      "elbow_f": -83.65,
+      "hip_n": -40.66,
+      "knee_n": 57.78,
+      "ankle_n": -17.12,
+      "hip_f": -13,
+      "knee_f": 73.19,
+      "ankle_f": -40.2,
+      "weapon": -18.56
+     },
+     "tr": {
+      "pole": [
+       1,
+       0
+      ],
+      "grip_f": [
+       1,
+       0
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    }
+   },
+   "frames": [
+    {
+     "pose": "dash_out_0",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "dash_out_1",
+     "ticks": 3,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "dust"
+    }
+   ],
+   "ik": {
+    "foot_n": [
+     [
+      0,
+      5
+     ]
+    ],
+    "hand_f": [
+     [
+      0,
+      5
+     ]
+    ]
+   },
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "dash video f46, f50",
+    "critique": "refs/motion/dash/CRITIQUE.md",
+    "fixes": [
+     "k2 more upright than the hold",
+     "far foot lifted on the brake (the video skated it)"
+    ],
+    "speed": 0,
+    "vy": 0,
+    "cleaned": true
+   }
+  }
+ },
+ "source": {
+  "cleaned": true
+ }
+}

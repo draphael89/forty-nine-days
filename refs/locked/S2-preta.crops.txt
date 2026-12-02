@@ -1,0 +1,17 @@
+refs/locked/S2-preta.png: 2400x1792, background #cccccc, 9 item(s), 67114 shadow pixels ignored
+kept 7 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [649, 145, 504, 104] [119, 188, 422, 24] [1926, 417, 23, 17] [1974, 417, 29, 17] [2190, 417, 59, 22] [2256, 417, 29, 17] [1597, 836, 67, 7]; if one is really a shadow, try --shadows all
+#1   x=42 y=187 w=541 h=230   refRect: [42, 187, 541, 230]
+#2   x=636 y=134 w=541 h=283   refRect: [636, 134, 541, 283]
+#3   x=1230 y=187 w=540 h=230   refRect: [1230, 187, 540, 230]
+#4   x=1822 y=187 w=536 h=308   refRect: [1822, 187, 536, 308]
+#5   x=59 y=633 w=524 h=519   refRect: [59, 633, 524, 519]
+#6   x=647 y=633 w=532 h=519   refRect: [647, 633, 532, 519]
+#7   x=1230 y=757 w=540 h=290   refRect: [1230, 757, 540, 290]
+#8   x=1822 y=633 w=536 h=466   refRect: [1822, 633, 536, 466]
+#9   x=59 y=1195 w=524 h=542   refRect: [59, 1195, 524, 542]
+annotated: refs/locked/S2-preta.crops.png
+
+# critic map (from S2-preta-c2; game grid S2-preta_game.png 214x160, strip ~11.2 src px/game px).
+# 1 soot-stone floor, ash lip | 2 soot stone in ash drift + bone bits | 3 plank boardwalk front face (nail heads) | 4 soot stone, grave-moss lip, drips/roots
+# 5 soot wall face (blobby, low contrast) | 6 skull wall | 7 one-way bone shelf lashed on 2 brackets | 8 ceiling underside, stone teeth + rope ends | 9 2x2 skull-niche wall: skull + tiny butter lamp per niche
+# don't copy: floors 1/2/4 and wall 5 sit at value ~#1b1513 or darker: lift one step so the ink cloak keeps 2 value steps (rule 6.4); 6 skull pile is one step noisier than rule 1.4 wants (author as clusters)

@@ -1,0 +1,296 @@
+{
+ "id": "player.death",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "poses": {
+  "k0": {
+   "root": [
+    0.23,
+    -15.77
+   ],
+   "rot": {
+    "spine": 3.68,
+    "shoulder_n": 4.12,
+    "elbow_n": -73.28,
+    "shoulder_f": 19.35,
+    "elbow_f": -25.79,
+    "hip_n": -23.85,
+    "knee_n": 25.89,
+    "hip_f": -0.68,
+    "knee_f": 28.08
+   }
+  },
+  "k1": {
+   "root": [
+    -0.13,
+    -15.39
+   ],
+   "rot": {
+    "spine": 16.38,
+    "shoulder_n": 21.68,
+    "elbow_n": -131.45,
+    "shoulder_f": 16.3,
+    "elbow_f": -21.52,
+    "hip_n": -41.43,
+    "knee_n": 57.76,
+    "hip_f": -13.04,
+    "knee_f": 54.38
+   }
+  },
+  "k2": {
+   "root": [
+    -1.35,
+    -15.75
+   ],
+   "rot": {
+    "spine": 23.37,
+    "shoulder_n": 14.23,
+    "elbow_n": -127.5,
+    "shoulder_f": 12.6,
+    "elbow_f": -34.72,
+    "hip_n": -45.7,
+    "knee_n": 70.48,
+    "hip_f": -18.37,
+    "knee_f": 69.3
+   }
+  },
+  "k3": {
+   "root": [
+    -1.97,
+    -12.92
+   ],
+   "rot": {
+    "spine": 28.97,
+    "shoulder_n": 20.17,
+    "elbow_n": -135.31,
+    "shoulder_f": 21.5,
+    "elbow_f": -59.96,
+    "hip_n": -49.23,
+    "knee_n": 99.9,
+    "hip_f": -28.85,
+    "knee_f": 93.38
+   }
+  },
+  "k4": {
+   "root": [
+    -0.36,
+    -14.43
+   ],
+   "rot": {
+    "spine": 13.17,
+    "shoulder_n": 7.73,
+    "elbow_n": -58.62,
+    "shoulder_f": 15.74,
+    "elbow_f": -26.99,
+    "hip_n": -37.19,
+    "knee_n": 122.3,
+    "hip_f": 36.67,
+    "knee_f": 17.45
+   }
+  },
+  "k5": {
+   "root": [
+    -0.09,
+    -12.55
+   ],
+   "rot": {
+    "spine": 10.27,
+    "shoulder_n": -17.29,
+    "elbow_n": -19.55,
+    "shoulder_f": -20.04,
+    "elbow_f": -10.79,
+    "hip_n": -30.77,
+    "knee_n": 116.16,
+    "hip_f": -4.55,
+    "knee_f": 86.42
+   }
+  },
+  "k6": {
+   "root": [
+    -0.41,
+    -11.53
+   ],
+   "rot": {
+    "spine": 39.54,
+    "shoulder_n": -42.97,
+    "elbow_n": -33.21,
+    "shoulder_f": -35.08,
+    "elbow_f": -36.86,
+    "hip_n": -30.97,
+    "knee_n": 117.19,
+    "hip_f": -58.99,
+    "knee_f": 30.07
+   }
+  },
+  "k7": {
+   "root": [
+    -0.95,
+    -11.26
+   ],
+   "rot": {
+    "spine": 70.45,
+    "shoulder_n": -79.5,
+    "elbow_n": -54.07,
+    "shoulder_f": -103.11,
+    "elbow_f": -33.91,
+    "hip_n": -34.54,
+    "knee_n": 120.58,
+    "hip_f": -61.77,
+    "knee_f": 27.11
+   }
+  },
+  "k8": {
+   "root": [
+    -1.05,
+    -10.78
+   ],
+   "rot": {
+    "spine": 88.58,
+    "shoulder_n": -105.25,
+    "elbow_n": -64.32,
+    "shoulder_f": -110.77,
+    "elbow_f": -52.75,
+    "hip_n": -34.3,
+    "knee_n": 123.15,
+    "hip_f": -63.41,
+    "knee_f": 30.79
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "k5",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "k6",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "k7",
+   "ticks": 12,
+   "ease": "step"
+  },
+  {
+   "pose": "k8",
+   "ticks": 30,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 20,
+   "type": "knees_down",
+   "note": "knees hit the ground: dust + soft thud"
+  },
+  {
+   "tick": 58,
+   "type": "dissolve",
+   "note": "final pose held 30 ticks; heart gutters, soul-release VFX takes over"
+  }
+ ],
+ "source": {
+  "video": "refs/video/death/flux3max-kf-mq-s101-0.mp4",
+  "keypoints": "refs/motion/death/flux3max-kf-mq-s101/keypoints3.json",
+  "keypoints_sha256": "c374590083111b2a8685a9252d49cc605be4b13742b3b8509b15aa34a7488ee9",
+  "frames": [
+   14,
+   20,
+   28,
+   36,
+   42,
+   50,
+   57,
+   61,
+   66
+  ],
+  "fps": 24,
+  "stand": [
+   1,
+   12
+  ],
+  "anchor_knee": 42,
+  "dropped": "",
+  "ground_px": 596.0,
+  "scale": 0.0616,
+  "retarget": "out/motion/hd/draft.py (motion.py world_angles/to_local)",
+  "note": "buckle (f14-28), drop (f36), knees down (f42), kneel (f50), fold forward (f57-61), collapsed dissolve pose (f66, held). From f42 root x keeps the near knee planted (the video slides the kneeling figure ~138 src px = 8.5 rig px back). Head/neck not measured: key the head-bow by hand. Root y snapped to the idle sole row (groundfix.py, scarf excluded).",
+  "cleaned": false,
+  "ground_snap": {
+   "sole_row": 44,
+   "lowest_rows_per_pass": [
+    [
+     46,
+     46,
+     47,
+     47,
+     47,
+     47,
+     46,
+     46,
+     46
+    ],
+    [
+     44,
+     44,
+     44,
+     44,
+     47,
+     45,
+     44,
+     44,
+     44
+    ],
+    [
+     44,
+     44,
+     44,
+     44,
+     45,
+     44,
+     44,
+     44,
+     44
+    ],
+    [
+     44,
+     44,
+     44,
+     44,
+     44,
+     44,
+     44,
+     44,
+     44
+    ]
+   ]
+  }
+ }
+}

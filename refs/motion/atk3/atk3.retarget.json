@@ -1,0 +1,155 @@
+{
+ "id": "player.atk3",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "poses": {
+  "k0": {
+   "root": [
+    0,
+    -10.33
+   ],
+   "rot": {
+    "spine": 11.29,
+    "shoulder_n": 82.55,
+    "elbow_n": -118.67,
+    "shoulder_f": -131.64,
+    "elbow_f": 68.84,
+    "hip_n": -59.19,
+    "knee_n": 47.67,
+    "hip_f": 41.99,
+    "knee_f": 14.91
+   }
+  },
+  "k1": {
+   "root": [
+    0,
+    -9.74
+   ],
+   "rot": {
+    "spine": 15.47,
+    "shoulder_n": 108.35,
+    "elbow_n": -86.74,
+    "shoulder_f": -26.19,
+    "elbow_f": -131.03,
+    "hip_n": -59.86,
+    "knee_n": 75.58,
+    "hip_f": 45.21,
+    "knee_f": 25.61
+   }
+  },
+  "k2": {
+   "root": [
+    0,
+    -8.03
+   ],
+   "rot": {
+    "spine": 21.83,
+    "shoulder_n": 108.57,
+    "elbow_n": -94.92,
+    "shoulder_f": -66.9,
+    "elbow_f": -24.09,
+    "hip_n": -57.26,
+    "knee_n": 90.03,
+    "hip_f": 63.89,
+    "knee_f": 12.28
+   }
+  },
+  "k3": {
+   "root": [
+    0,
+    -9.67
+   ],
+   "rot": {
+    "spine": 20.25,
+    "shoulder_n": 172.53,
+    "elbow_n": 83.78,
+    "shoulder_f": -139.61,
+    "elbow_f": 25.4,
+    "hip_n": -61.33,
+    "knee_n": 79.23,
+    "hip_f": 78.97,
+    "knee_f": -21.91
+   }
+  },
+  "k4": {
+   "root": [
+    0,
+    -9.62
+   ],
+   "rot": {
+    "spine": 8.38,
+    "shoulder_n": 134.57,
+    "elbow_n": -116.62,
+    "shoulder_f": -148.48,
+    "elbow_f": 66.84,
+    "hip_n": -57.67,
+    "knee_n": 54.33,
+    "hip_f": 71.31,
+    "knee_f": -21.13
+   }
+  },
+  "k5": {
+   "root": [
+    0,
+    -9.96
+   ],
+   "rot": {
+    "spine": 10.18,
+    "shoulder_n": 89.45,
+    "elbow_n": -138.63,
+    "shoulder_f": -134.42,
+    "elbow_f": 64.23,
+    "hip_n": -51.95,
+    "knee_n": 34.45,
+    "hip_f": 68.69,
+    "knee_f": -24.25
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k5",
+   "ticks": 6,
+   "ease": "step"
+  }
+ ],
+ "events": [],
+ "source": {
+  "keypoints": "out/motion/atk/atk3.kp-sub.json",
+  "keypoints_sha256": "a68c7df60625b0eb8d86a9c8a623f38e9da2849e53417fdbfeceeb3edc738961",
+  "frames": [
+   74,
+   78,
+   86,
+   88,
+   100,
+   105
+  ],
+  "cleaned": false
+ }
+}

@@ -1,0 +1,309 @@
+{
+ "id": "hero.air_atk",
+ "rig": "hero.v2",
+ "loop": false,
+ "poses": {
+  "air_atk_0": {
+   "root": [
+    0,
+    -15.5
+   ],
+   "rot": {
+    "spine": -6,
+    "shoulder_n": -149.5,
+    "elbow_n": -88,
+    "shoulder_f": -46.51,
+    "elbow_f": -164.41,
+    "hip_n": -60.18,
+    "knee_n": 90.88,
+    "ankle_n": -20.69,
+    "hip_f": -32.62,
+    "knee_f": 81.49,
+    "ankle_f": -18.88,
+    "weapon": 43.49
+   },
+   "tr": {
+    "pole": [
+     5,
+     0
+    ],
+    "grip_f": [
+     0.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5,
+    "arm_n_up": 12.3,
+    "arm_n_lo": 12.4,
+    "pole_shaft": 12.2,
+    "pole_ferrule": 12.25
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "air_atk_1": {
+   "root": [
+    0,
+    -15.5
+   ],
+   "rot": {
+    "spine": 2,
+    "shoulder_n": -94.04,
+    "elbow_n": -0.53,
+    "shoulder_f": -34.97,
+    "elbow_f": -87.12,
+    "hip_n": -60.18,
+    "knee_n": 90.88,
+    "ankle_n": -20.69,
+    "hip_f": -32.62,
+    "knee_f": 81.49,
+    "ankle_f": -18.88,
+    "weapon": -27.93
+   },
+   "tr": {
+    "pole": [
+     7,
+     0
+    ],
+    "grip_f": [
+     2.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ],
+   "smear": true
+  },
+  "air_atk_2": {
+   "root": [
+    0,
+    -15.5
+   ],
+   "rot": {
+    "spine": 8,
+    "shoulder_n": -66.61,
+    "elbow_n": -0.53,
+    "shoulder_f": -16.07,
+    "elbow_f": -88.63,
+    "hip_n": -60.18,
+    "knee_n": 90.88,
+    "ankle_n": -20.69,
+    "hip_f": -32.62,
+    "knee_f": 81.49,
+    "ankle_f": -18.88,
+    "weapon": -21.86
+   },
+   "tr": {
+    "pole": [
+     7.5,
+     0
+    ],
+    "grip_f": [
+     3,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "air_atk_3": {
+   "root": [
+    0,
+    -15.5
+   ],
+   "rot": {
+    "spine": 14,
+    "shoulder_n": -40.85,
+    "elbow_n": -0.53,
+    "shoulder_f": -8.71,
+    "elbow_f": -71.05,
+    "hip_n": -64.65,
+    "knee_n": 102.82,
+    "ankle_n": -28.17,
+    "hip_f": -34.21,
+    "knee_f": 92.19,
+    "ankle_f": -27.99,
+    "weapon": -14.12
+   },
+   "tr": {
+    "pole": [
+     9,
+     0
+    ],
+    "grip_f": [
+     4.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "air_atk_4": {
+   "root": [
+    0,
+    -15.5
+   ],
+   "rot": {
+    "spine": 18,
+    "neck": -8,
+    "shoulder_n": -17,
+    "elbow_n": -0.53,
+    "shoulder_f": 8.78,
+    "elbow_f": -68.75,
+    "hip_n": -67.95,
+    "knee_n": 107.83,
+    "ankle_n": -29.88,
+    "hip_f": -36.28,
+    "knee_f": 97.62,
+    "ankle_f": -31.34,
+    "weapon": -2.47
+   },
+   "tr": {
+    "pole": [
+     10,
+     0
+    ],
+    "grip_f": [
+     5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "air_atk_5": {
+   "root": [
+    0,
+    -15.5
+   ],
+   "rot": {
+    "spine": 6,
+    "shoulder_n": -21.77,
+    "elbow_n": -76.75,
+    "shoulder_f": -11.06,
+    "elbow_f": -151.2,
+    "hip_n": -45.06,
+    "knee_n": 65.59,
+    "ankle_n": -25.53,
+    "hip_f": -23.51,
+    "knee_f": 72.63,
+    "ankle_f": -14.12,
+    "weapon": 42.52
+   },
+   "tr": {
+    "grip_f": [
+     1,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  }
+ },
+ "frames": [
+  {
+   "pose": "air_atk_0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "air_atk_1",
+   "ticks": 1,
+   "ease": "step",
+   "smear": true
+  },
+  {
+   "pose": "air_atk_2",
+   "ticks": 1,
+   "ease": "step"
+  },
+  {
+   "pose": "air_atk_3",
+   "ticks": 1,
+   "ease": "step"
+  },
+  {
+   "pose": "air_atk_4",
+   "ticks": 1,
+   "ease": "step"
+  },
+  {
+   "pose": "air_atk_5",
+   "ticks": 8,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "sfx",
+   "id": "swing_wind"
+  },
+  {
+   "tick": 4,
+   "type": "hitbox_on",
+   "id": "air_atk",
+   "box": [
+    2,
+    -57,
+    42,
+    82
+   ]
+  },
+  {
+   "tick": 4,
+   "type": "sfx",
+   "id": "swing"
+  },
+  {
+   "tick": 8,
+   "type": "hitbox_off",
+   "id": "air_atk"
+  }
+ ],
+ "ik": {
+  "hand_f": [
+   [
+    0,
+    15
+   ]
+  ]
+ },
+ "source": {
+  "authored": "hand-keyed (targets + rig IK)",
+  "ref": "S4b #10 (pole under the body)",
+  "critique": null,
+  "fixes": [],
+  "speed": 0,
+  "vy": 0,
+  "cleaned": true
+ }
+}

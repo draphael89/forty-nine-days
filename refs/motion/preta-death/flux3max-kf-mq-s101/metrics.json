@@ -1,0 +1,162 @@
+{
+ "route": "preta-death",
+ "frames": 121,
+ "camera": {
+  "border_luma_drift_max": 1.06,
+  "figure_height_px": {
+   "min": 244.0,
+   "max": 560.0,
+   "range": 316.0,
+   "std": 104.77
+  },
+  "head_top_px": {
+   "min": 100.0,
+   "max": 424.0,
+   "range": 324.0,
+   "std": 107.91
+  },
+  "lowest_row_px": {
+   "min": 660.0,
+   "max": 684.0,
+   "range": 24.0,
+   "std": 4.77
+  },
+  "centroid_x_px": {
+   "min": 462.08,
+   "max": 665.56,
+   "range": 203.48,
+   "std": 68.28
+  },
+  "centroid_y_px": {
+   "min": 362.48,
+   "max": 563.36,
+   "range": 200.88,
+   "std": 63.76
+  },
+  "frame_h": 704
+ },
+ "colour": {
+  "classes": {
+   "near_arm": {
+    "median": 14131,
+    "min": 10997,
+    "max": 14282,
+    "cv": 0.084,
+    "dropout_frames": []
+   },
+   "near_leg": {
+    "median": 18917,
+    "min": 7050,
+    "max": 19014,
+    "cv": 0.14,
+    "dropout_frames": []
+   },
+   "far_arm": {
+    "median": 2297,
+    "min": 2077,
+    "max": 10240,
+    "cv": 0.955,
+    "dropout_frames": []
+   },
+   "far_leg": {
+    "median": 5763,
+    "min": 2774,
+    "max": 7303,
+    "cv": 0.125,
+    "dropout_frames": []
+   },
+   "torso": {
+    "median": 70120,
+    "min": 37343,
+    "max": 70219,
+    "cv": 0.145,
+    "dropout_frames": []
+   },
+   "head": {
+    "median": 11556,
+    "min": 6976,
+    "max": 12340,
+    "cv": 0.099,
+    "dropout_frames": []
+   }
+  },
+  "unmatched_fg_share": {
+   "median": 0.08,
+   "max": 0.0826
+  }
+ },
+ "loop_class_aware": {
+  "top_lags": [
+   {
+    "lag": 12,
+    "mean_iou": 0.6433
+   },
+   {
+    "lag": 13,
+    "mean_iou": 0.6328
+   },
+   {
+    "lag": 14,
+    "mean_iou": 0.6223
+   },
+   {
+    "lag": 15,
+    "mean_iou": 0.6122
+   },
+   {
+    "lag": 16,
+    "mean_iou": 0.6022
+   }
+  ],
+  "best_lag": 12,
+  "iou_at_half_lag": 0.7175,
+  "best_windows": [
+   {
+    "a": 108,
+    "b": 120,
+    "iou": 0.9971
+   },
+   {
+    "a": 107,
+    "b": 119,
+    "iou": 0.9966
+   },
+   {
+    "a": 65,
+    "b": 77,
+    "iou": 0.9923
+   },
+   {
+    "a": 93,
+    "b": 105,
+    "iou": 0.9915
+   },
+   {
+    "a": 94,
+    "b": 106,
+    "iou": 0.9902
+   }
+  ],
+  "adjacent": 0.8612
+ },
+ "limb_area_per_h2": {
+  "near_leg": {
+   "min": 29.55,
+   "max": 320.34,
+   "range": 290.8,
+   "std": 116.66
+  },
+  "near_arm": {
+   "min": 38.42,
+   "max": 239.45,
+   "range": 201.03,
+   "std": 84.18
+  },
+  "far_leg": {
+   "min": 10.42,
+   "max": 118.63,
+   "range": 108.21,
+   "std": 35.04
+  }
+ }
+}

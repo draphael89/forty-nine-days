@@ -1,0 +1,272 @@
+{
+ "id": "hero.vault",
+ "rig": "hero.v2",
+ "subclips": {
+  "vault": {
+   "id": "hero.vault",
+   "rig": "hero.v2",
+   "loop": false,
+   "poses": {
+    "vault_0": {
+     "root": [
+      1,
+      -13.8
+     ],
+     "rot": {
+      "spine": 14,
+      "neck": -6,
+      "shoulder_n": -38.16,
+      "elbow_n": -105.42,
+      "shoulder_f": -80.35,
+      "elbow_f": -160.65,
+      "hip_n": -34.69,
+      "knee_n": 55.48,
+      "ankle_n": -20.79,
+      "hip_f": -4.49,
+      "knee_f": 45.01,
+      "ankle_f": -40.52,
+      "weapon": 69.58
+     },
+     "tr": {
+      "pole": [
+       2,
+       0
+      ],
+      "grip_f": [
+       1,
+       0
+      ],
+      "c_hb": [
+       1,
+       0.5
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    },
+    "vault_1": {
+     "root": [
+      2,
+      -12
+     ],
+     "rot": {
+      "spine": 22,
+      "neck": -10,
+      "shoulder_n": -100.53,
+      "elbow_n": -130.54,
+      "shoulder_f": -151.86,
+      "elbow_f": -77.53,
+      "hip_n": -44.06,
+      "knee_n": 82.67,
+      "ankle_n": -38.61,
+      "hip_f": -8.37,
+      "knee_f": 67.66,
+      "ankle_f": -59.29,
+      "weapon": -172.93
+     },
+     "tr": {
+      "pole": [
+       -4.6,
+       0
+      ],
+      "grip_f": [
+       2,
+       0
+      ],
+      "c_hb": [
+       2,
+       1
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    },
+    "vault_2": {
+     "root": [
+      1.5,
+      -16.5
+     ],
+     "rot": {
+      "spine": 18,
+      "neck": -8,
+      "shoulder_n": -36.34,
+      "elbow_n": -0.53,
+      "shoulder_f": 6.4,
+      "elbow_f": -114.34,
+      "hip_n": 0.83,
+      "knee_n": 43.57,
+      "ankle_n": 15.59,
+      "hip_f": 5.67,
+      "knee_f": 58.64,
+      "ankle_f": 5.69,
+      "weapon": 0.87
+     },
+     "tr": {
+      "grip_f": [
+       2,
+       0
+      ],
+      "c_hf": [
+       -1,
+       -2
+      ],
+      "c_hb": [
+       -1,
+       -3
+      ]
+     },
+     "z": {
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    }
+   },
+   "frames": [
+    {
+     "pose": "vault_0",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "vault_1",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "vault_2",
+     "ticks": 3,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 3,
+     "type": "plant"
+    },
+    {
+     "tick": 6,
+     "type": "vault_launch"
+    }
+   ],
+   "ik": {
+    "foot_n": [
+     [
+      0,
+      5
+     ]
+    ],
+    "foot_f": [
+     [
+      0,
+      5
+     ]
+    ],
+    "hand_f": [
+     [
+      0,
+      8
+     ]
+    ]
+   },
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "DESIGN_LOCK weapons.ferry_pole.special, S4b #11",
+    "critique": null,
+    "fixes": [
+     "R5: the tip is planted on the floor ahead from tick 3 (puppet plant) and the body springs up behind it (motion critic 14)"
+    ],
+    "speed": 0,
+    "vy": 0,
+    "cleaned": true
+   }
+  },
+  "vault_fly": {
+   "id": "hero.vault_fly",
+   "rig": "hero.v2",
+   "loop": true,
+   "poses": {
+    "vault_fly_0": {
+     "root": [
+      0,
+      -15.5
+     ],
+     "rot": {
+      "spine": 28,
+      "neck": -20,
+      "shoulder_n": -20.12,
+      "elbow_n": -113.52,
+      "shoulder_f": -60,
+      "elbow_f": -40,
+      "hip_n": -37.64,
+      "knee_n": 93.22,
+      "ankle_n": -15.58,
+      "hip_f": -12.12,
+      "knee_f": 70.63,
+      "ankle_f": 11.49,
+      "weapon": -9.36
+     }
+    },
+    "vault_fly_1": {
+     "root": [
+      0,
+      -15.5
+     ],
+     "rot": {
+      "spine": 28,
+      "neck": -20,
+      "shoulder_n": -20.12,
+      "elbow_n": -113.52,
+      "shoulder_f": -70,
+      "elbow_f": -35,
+      "hip_n": -43.36,
+      "knee_n": 99.4,
+      "ankle_n": -16.04,
+      "hip_f": -10.44,
+      "knee_f": 74.01,
+      "ankle_f": 6.43,
+      "weapon": -9.36
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "vault_fly_0",
+     "ticks": 5,
+     "ease": "step"
+    },
+    {
+     "pose": "vault_fly_1",
+     "ticks": 5,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "ik": {},
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "S4b #11 (the leap)",
+    "critique": null,
+    "fixes": [],
+    "speed": 250,
+    "vy": -200,
+    "cleaned": true
+   }
+  }
+ },
+ "source": {
+  "cleaned": true
+ }
+}

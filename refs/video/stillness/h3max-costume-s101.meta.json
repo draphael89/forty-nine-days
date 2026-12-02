@@ -1,0 +1,55 @@
+{
+  "model": "minimax/h3-max/image-to-video",
+  "kind": "video",
+  "request_id": "01a234d7-788d-7e60-ae3d-581e8a3b094e",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 70% of the frame height and stays centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the small hooded pixel-art wanderer with the pale mask, dark cloak and long wooden pole stands perfectly calm in a meditative stand with the eyes closed, feet together, the pole held upright, and only breathes slowly and deeply: the chest rises and falls gently, the shoulders lift a little and settle. It never moves its feet and never turns.\nThe motion is a seamless loop: it ends in exactly the starting pose.\nThe cloak hem settles softly, the cyan scarf tail floats gently as if in a faint breeze, and the small cyan heart on the chest pulses softly brighter and dimmer. Nothing else moves.",
+    "image_url": "https://v3b.fal.media/files/b/0ab4c1ee/ws7H4dowzWyCv73XoOVqC_ref-d3c77e26ae53.png",
+    "end_image_url": "https://v3b.fal.media/files/b/0ab4c1ee/8g3VqYMqS0ERn8Vb0G_v1_ref-d3c77e26ae53.png",
+    "duration": 5,
+    "resolution": "768P",
+    "seed": 101,
+    "prompt_expansion_mode": "disabled"
+  },
+  "schema_source": "local",
+  "est_usd": 0.4,
+  "est_source": "prices",
+  "est_detail": "0.08/s x 5s x 1 (SOURCED; second of output video)",
+  "submitted_at": "2026-12-02T03:41:05.866Z",
+  "timings": {
+    "total_s": 7.896,
+    "queue_s": 0.387,
+    "inference_s": 7.108000040054321
+  },
+  "billable_units": "8.0",
+  "completed_at": "2026-12-02T03:41:13.946Z",
+  "actual_usd": 0.4,
+  "live_unit_price": {
+    "unit_price": 0.05,
+    "unit": "seconds"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1ee/Lf_3nX9BxQs2BSa8tGToe_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "Lf_3nX9BxQs2BSa8tGToe_minimax-h3.mp4"
+    }
+  ],
+  "out_files": [
+    "refs/video/stillness/h3max-costume-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1ee/Lf_3nX9BxQs2BSa8tGToe_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "Lf_3nX9BxQs2BSa8tGToe_minimax-h3.mp4",
+      "file_size": 2463003
+    },
+    "expanded_prompt": null,
+    "timings": {
+      "inference": 3.153550142000313
+    }
+  }
+}

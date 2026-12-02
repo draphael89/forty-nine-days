@@ -1,0 +1,210 @@
+{
+ "id": "player.atk1",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "poses": {
+  "k0": {
+   "root": [
+    0,
+    -8.9
+   ],
+   "rot": {
+    "spine": 9.1,
+    "shoulder_n": 139.98,
+    "elbow_n": -76.01,
+    "shoulder_f": -121.74,
+    "elbow_f": -85.5,
+    "hip_n": -49.29,
+    "knee_n": 77.01,
+    "hip_f": 84.03,
+    "knee_f": -30.55,
+    "weapon": 178.43
+   }
+  },
+  "k1": {
+   "root": [
+    0,
+    -8.9
+   ],
+   "rot": {
+    "spine": 10.43,
+    "shoulder_n": 140.18,
+    "elbow_n": -54.35,
+    "shoulder_f": -98.13,
+    "elbow_f": -106.39,
+    "hip_n": -49.27,
+    "knee_n": 78.81,
+    "hip_f": 89.48,
+    "knee_f": -37.29,
+    "weapon": 173.74
+   }
+  },
+  "k2": {
+   "root": [
+    0,
+    -9.9
+   ],
+   "rot": {
+    "spine": 10.63,
+    "shoulder_n": 162.96,
+    "elbow_n": 85.66,
+    "shoulder_f": -128.92,
+    "elbow_f": 28.01,
+    "hip_n": -65.73,
+    "knee_n": 57.4,
+    "hip_f": 75.71,
+    "knee_f": -31.32,
+    "weapon": 10.45
+   }
+  },
+  "k3": {
+   "root": [
+    0,
+    -9.9
+   ],
+   "rot": {
+    "spine": 10.18,
+    "shoulder_n": 55.52,
+    "elbow_n": 145.32,
+    "shoulder_f": -131.11,
+    "elbow_f": 27.62,
+    "hip_n": -47.85,
+    "knee_n": 35.14,
+    "hip_f": 51.42,
+    "knee_f": 0.29,
+    "weapon": 53.38
+   }
+  },
+  "k4": {
+   "root": [
+    0,
+    -9.9
+   ],
+   "rot": {
+    "spine": 10.18,
+    "shoulder_n": 118.94,
+    "elbow_n": -133.19,
+    "shoulder_f": -136.71,
+    "elbow_f": 63.02,
+    "hip_n": -50.82,
+    "knee_n": 32.3,
+    "hip_f": 51.42,
+    "knee_f": 0.29,
+    "weapon": -103.33
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 1,
+   "ease": "step",
+   "smear": true
+  },
+  {
+   "pose": "k3",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 10,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "sfx",
+   "id": "swing_light"
+  },
+  {
+   "tick": 5,
+   "type": "hitbox_on",
+   "box": [
+    6,
+    -24,
+    38,
+    10
+   ],
+   "id": "h1"
+  },
+  {
+   "tick": 8,
+   "type": "hitbox_off",
+   "id": "h1"
+  },
+  {
+   "tick": 8,
+   "type": "cancel_window_open",
+   "into": [
+    "atk2",
+    "dash",
+    "jump"
+   ]
+  }
+ ],
+ "ik": {
+  "foot_n": [
+   [
+    0,
+    18
+   ]
+  ],
+  "foot_f": [
+   [
+    0,
+    18
+   ]
+  ]
+ },
+ "source": {
+  "video": "refs/video/atk/flux3max-kf-mq-s101-0.mp4",
+  "frames": [
+   5,
+   7,
+   13,
+   17,
+   19
+  ],
+  "frame_roles": [
+   "anticipation",
+   "wind-up (pole drawn back)",
+   "smear (thrust travelling)",
+   "contact (thrust extended)",
+   "recovery"
+  ],
+  "keypoints": "refs/motion/atk/flux3max-kf-mq-s101/keypoints3.json (pose2.py geodesic pass + fixgrip.py)",
+  "pole": "refs/motion/atk/flux3max-kf-mq-s101/pole.json",
+  "retarget_raw": "refs/motion/atk1/atk1.retarget.json",
+  "timing": "DESIGN_LOCK weapons.ferry_pole startup/active/recovery = 5/3/10 ticks",
+  "weapon": "rot.weapon = pole butt->tip world angle minus hand_n world angle (rig FK, unquantised); tip = capped striking end",
+  "hip_dx_rigpx": [
+   0.0,
+   0.5,
+   -5.5,
+   -6.7,
+   -6.7
+  ],
+  "cleaned": false,
+  "draft": true,
+  "pole_grip_from_butt": [
+   0.38,
+   0.38,
+   0.1,
+   0.1,
+   0.21
+  ],
+  "pole_len_rigpx": 46.7
+ }
+}

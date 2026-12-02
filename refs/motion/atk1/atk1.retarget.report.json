@@ -1,0 +1,87 @@
+{
+ "keys": 5,
+ "ticks": 18,
+ "ground": 556.0,
+ "scale": 0.089,
+ "bone_flags": [
+  {
+   "i": 7,
+   "bone": "elbow_n",
+   "len": 149.1,
+   "median": 79.4
+  },
+  {
+   "i": 7,
+   "bone": "elbow_f",
+   "len": 91.2,
+   "median": 64.9
+  },
+  {
+   "i": 13,
+   "bone": "shoulder_n",
+   "len": 45.8,
+   "median": 65.6
+  },
+  {
+   "i": 13,
+   "bone": "shoulder_f",
+   "len": 121.4,
+   "median": 96.9
+  },
+  {
+   "i": 13,
+   "bone": "elbow_f",
+   "len": 32.7,
+   "median": 64.9
+  },
+  {
+   "i": 13,
+   "bone": "hip_f",
+   "len": 56.1,
+   "median": 83.8
+  },
+  {
+   "i": 17,
+   "bone": "elbow_n",
+   "len": 59.7,
+   "median": 79.4
+  },
+  {
+   "i": 17,
+   "bone": "shoulder_f",
+   "len": 57.2,
+   "median": 96.9
+  },
+  {
+   "i": 17,
+   "bone": "hip_n",
+   "len": 88.8,
+   "median": 61.4
+  },
+  {
+   "i": 17,
+   "bone": "knee_n",
+   "len": 52.9,
+   "median": 75.5
+  },
+  {
+   "i": 17,
+   "bone": "knee_f",
+   "len": 72.6,
+   "median": 116.7
+  },
+  {
+   "i": 19,
+   "bone": "shoulder_f",
+   "len": 56.1,
+   "median": 96.9
+  },
+  {
+   "i": 19,
+   "bone": "knee_f",
+   "len": 72.6,
+   "median": 116.7
+  }
+ ],
+ "n_bone_flags": 13
+}

@@ -1,0 +1,92 @@
+{
+  "model": "blackforestlabs/flux-3-max/keyframes-to-video",
+  "kind": "video",
+  "request_id": "01a234d2-aaf2-72d1-a190-92dabe627901",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure stays centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the plain colour-coded mannequin creature (white head, bright green long neck, grey torso with a big round belly, orange near arm, red near leg, light blue far arm, dark blue far leg, flat colours that never change) is hit hard in the face from the right: the head and neck snap back, the torso jolts back, the arms flail forward, then it settles back to the hunched standing pose; this happens twice. The feet stay planted.\nThe keyframes are the standing pose and the recoil pose; the recoil is sudden and the recovery is slower.\nThe limbs and the neck keep their colours; the arms and legs keep their lengths. Nothing else moves.\n",
+    "keyframes": [
+      {
+        "frame_index": 0,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/OgxFBysLRURHCKtdWBDIJ_ref-41e08c3d646b.png"
+      },
+      {
+        "frame_index": 6,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/OgxFBysLRURHCKtdWBDIJ_ref-41e08c3d646b.png"
+      },
+      {
+        "frame_index": 10,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cd/G1cRgJvn5YQVKcIaIFJnj_ref-12ef108ad3d2.png"
+      },
+      {
+        "frame_index": 34,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/OgxFBysLRURHCKtdWBDIJ_ref-41e08c3d646b.png"
+      },
+      {
+        "frame_index": 60,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/OgxFBysLRURHCKtdWBDIJ_ref-41e08c3d646b.png"
+      },
+      {
+        "frame_index": 64,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cd/G1cRgJvn5YQVKcIaIFJnj_ref-12ef108ad3d2.png"
+      },
+      {
+        "frame_index": 88,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/OgxFBysLRURHCKtdWBDIJ_ref-41e08c3d646b.png"
+      }
+    ],
+    "duration": 5,
+    "aspect_ratio": "16:9",
+    "resolution": "720p",
+    "generate_audio": false,
+    "reasoning_level": "low",
+    "seed": 101
+  },
+  "schema_source": "local",
+  "est_usd": 0.56,
+  "est_source": "--est",
+  "est_detail": "no entry for blackforestlabs/flux-3-max/keyframes-to-video in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:35:51.118Z",
+  "timings": {
+    "total_s": 25.609,
+    "queue_s": 0.401,
+    "inference_s": 17.869999885559082
+  },
+  "billable_units": "10",
+  "completed_at": "2026-12-02T03:36:16.891Z",
+  "actual_usd": 0.5525,
+  "live_unit_price": {
+    "unit_price": 0.05525,
+    "unit": "seconds"
+  },
+  "seed": 101,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1cf/vzRdJ1FgEYDqdmacxdZYf_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "vzRdJ1FgEYDqdmacxdZYf_alligator.mp4",
+      "width": 1280,
+      "height": 704
+    }
+  ],
+  "out_files": [
+    "refs/video/preta-hurt/flux3max-kf-mq-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1cf/vzRdJ1FgEYDqdmacxdZYf_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "vzRdJ1FgEYDqdmacxdZYf_alligator.mp4",
+      "file_size": 984683,
+      "width": 1280,
+      "height": 704,
+      "fps": 24,
+      "duration": 5.041666666666667,
+      "num_frames": 121
+    },
+    "seed": 101,
+    "timings": {
+      "inference": 8.58723008200468
+    }
+  }
+}

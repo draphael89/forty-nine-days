@@ -1,0 +1,57 @@
+{
+  "model": "openai/gpt-image-2.5/flare/text-to-image",
+  "kind": "image",
+  "request_id": "01a23475-5a34-70b3-ae64-b2c82df3052d",
+  "input": {
+    "prompt": "Strict side-on 2D platformer gameplay screenshot, 16:9, true pixel art drawn on a 640x360 pixel grid and upscaled with nearest neighbour so every pixel is a hard visible square, no anti-aliasing, no blur, ordered dithering instead of smooth gradients, limited palette of about 60 colours. A vast frozen cavern of violet-blue translucent ice. Foreground: near-black silhouettes of icicles and hanging iron chains along the top edge and jagged ice along the bottom edge. Midground play layer: a slick ice floor and stepped ice ledges, dim human figures frozen inside the ice walls with skin split like petals and cracks glowing soft coral, one iron brazier burning on a ledge. Background: a colossal serpent coil faintly visible inside the far ice, and a field of countless small frozen figures all facing away, fading into indigo dark; fine snow falling in three depth layers. The hero: a small hooded wanderer about one tenth of the frame height, a narrow ink-black cloak flaring to a triangular hem, a pale bone-white mask with two glowing cyan eye slits, a long glowing cyan scarf streaming behind, a small glowing cyan heart-light showing through a gap in the cloak, mid double-jump with a ring of cyan light bursting below its feet, ferry pole raised for a downward strike. The enemy: a frozen penitent figure below, its coral cracks blazing as it bursts into a ring of eight sharp ice petals flying outward, the petals rimmed hot magenta. Lighting: cold pale moonlight through the ice ceiling falling as rippling caustic patterns across the floor; the brazier's warm orange glow on the ledge casting long warm-edged shadows across the ice; breath steam visible; strong warm-versus-cool contrast with readable cast shadows. Palette: abyss ink #0e0e1e #17172e #232342, lotus ice #1c2050 #2c3478 #4250a4 #6474c8 #98a6e6, frost lavender #6e6c90 #9796b6 #c2c2da #eceaf6, bloodlotus coral #8c2a46 #c0485e #ec7c84, moon steel #2a2e3a #40465a, brazier orange #ea5a10 #ff9a2a. The ice is violet-blue, never cyan; no cyan anywhere except the hero. Vast, silent, cruel. No HUD, no UI, no text, no logo, no watermark.",
+    "quality": "high",
+    "image_size": {
+      "width": 3840,
+      "height": 2160
+    },
+    "output_format": "png"
+  },
+  "schema_source": "local",
+  "est_usd": 0.15,
+  "est_source": "--est",
+  "est_detail": "no entry for openai/gpt-image-2.5/flare/text-to-image in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T01:53:55.540Z",
+  "timings": {
+    "total_s": 35.322,
+    "queue_s": 0.414,
+    "inference_s": 28.61899995803833
+  },
+  "billable_units": "0.1028",
+  "completed_at": "2026-12-02T01:54:31.026Z",
+  "actual_usd": 0.1028,
+  "live_unit_price": {
+    "unit_price": 1,
+    "unit": "units"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".images[0]",
+      "url": "https://v3b.fal.media/files/b/0ab4bf6b/Z6EP-3rgbcO2gvGh0zMoU_nb2y96pu.png",
+      "content_type": "image/png",
+      "file_name": "Z6EP-3rgbcO2gvGh0zMoU_nb2y96pu.png",
+      "width": null,
+      "height": null
+    }
+  ],
+  "out_files": [
+    "main-ref/candidates/ka6-gpt25-0.png"
+  ],
+  "output": {
+    "images": [
+      {
+        "url": "https://v3b.fal.media/files/b/0ab4bf6b/Z6EP-3rgbcO2gvGh0zMoU_nb2y96pu.png",
+        "content_type": "image/png",
+        "file_name": "Z6EP-3rgbcO2gvGh0zMoU_nb2y96pu.png",
+        "file_size": null,
+        "width": null,
+        "height": null
+      }
+    ]
+  }
+}

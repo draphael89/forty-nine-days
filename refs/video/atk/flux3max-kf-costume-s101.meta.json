@@ -1,0 +1,104 @@
+{
+  "model": "blackforestlabs/flux-3-max/keyframes-to-video",
+  "kind": "video",
+  "request_id": "01a234d4-522d-7ba0-a3d6-a4ef81255232",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 60% of the frame height and stays in place. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the small hooded pixel-art wanderer with the pale mask, dark cloak and long wooden pole performs a three-hit combo with a long pole, fighting in place: from a guard stance it draws the pole back and snaps it forward in a fast straight thrust at chest height, recovers to guard; then raises the pole high over the shoulder and chops it down in a fast overhead arc to knee height in front, recovers to guard; then sinks into a deep crouch with the pole trailing low behind and explodes into a long lunging thrust, holds the lunge for a moment, and recovers to guard.\nThe keyframes are guard, wind-up and strike poses of the three hits; strikes are fast and snappy, recoveries slower. The pole stays one single straight rigid pole of constant length.\nThe cyan scarf and the cloak hem trail behind and react to the motion. Nothing else moves.\n",
+    "keyframes": [
+      {
+        "frame_index": 0,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/FVVQPjGe3Vl77cSzvF_3H_ref-b155b7d78b7f.png"
+      },
+      {
+        "frame_index": 8,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/uoHK5djerxSZSXOCSxZ6F_ref-913b79caab92.png"
+      },
+      {
+        "frame_index": 16,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/iXjuZ5dl36AGGDQ-48mOd_ref-e317abf7b22f.png"
+      },
+      {
+        "frame_index": 30,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/FVVQPjGe3Vl77cSzvF_3H_ref-b155b7d78b7f.png"
+      },
+      {
+        "frame_index": 40,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/39OW7iraJOHhJNKboizgO_ref-6c33b54dc42b.png"
+      },
+      {
+        "frame_index": 50,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d8/HGjyP4-7VBDpVNT4n6a6D_ref-ae4aa0b5f8f6.png"
+      },
+      {
+        "frame_index": 64,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/FVVQPjGe3Vl77cSzvF_3H_ref-b155b7d78b7f.png"
+      },
+      {
+        "frame_index": 76,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d8/irdTWFbLd54OPPNKrmAld_ref-708f80ddfe1f.png"
+      },
+      {
+        "frame_index": 88,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d8/3ruCXpTvzcOHHf0xj_leB_ref-41fa6566a5be.png"
+      },
+      {
+        "frame_index": 108,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/FVVQPjGe3Vl77cSzvF_3H_ref-b155b7d78b7f.png"
+      }
+    ],
+    "duration": 5,
+    "aspect_ratio": "16:9",
+    "resolution": "720p",
+    "generate_audio": false,
+    "reasoning_level": "low",
+    "seed": 101
+  },
+  "schema_source": "local",
+  "est_usd": 0.56,
+  "est_source": "--est",
+  "est_detail": "no entry for blackforestlabs/flux-3-max/keyframes-to-video in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:37:39.472Z",
+  "timings": {
+    "total_s": 33.706,
+    "queue_s": 0.334,
+    "inference_s": 29.22099995613098
+  },
+  "billable_units": "10",
+  "completed_at": "2026-12-02T03:38:13.320Z",
+  "actual_usd": 0.5525,
+  "live_unit_price": {
+    "unit_price": 0.05525,
+    "unit": "seconds"
+  },
+  "seed": 101,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1db/6OMfBa_urQqUqgmfsA6o9_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "6OMfBa_urQqUqgmfsA6o9_alligator.mp4",
+      "width": 1280,
+      "height": 704
+    }
+  ],
+  "out_files": [
+    "refs/video/atk/flux3max-kf-costume-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1db/6OMfBa_urQqUqgmfsA6o9_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "6OMfBa_urQqUqgmfsA6o9_alligator.mp4",
+      "file_size": 1869666,
+      "width": 1280,
+      "height": 704,
+      "fps": 24,
+      "duration": 5.041666666666667,
+      "num_frames": 121
+    },
+    "seed": 101,
+    "timings": {
+      "inference": 10.6730272470013
+    }
+  }
+}

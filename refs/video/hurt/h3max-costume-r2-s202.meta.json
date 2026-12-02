@@ -1,0 +1,55 @@
+{
+  "model": "minimax/h3-max/image-to-video",
+  "kind": "video",
+  "request_id": "01a234d9-d4f5-7370-9dc8-88990c9d72f7",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 70% of the frame height and stays centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the small hooded pixel-art wanderer with the pale mask, dark cloak and long wooden pole stands ready, then is suddenly struck hard in the chest from the front: in one fast jolt the head and shoulders are thrown back, the torso leans back, the free arm flies forward and the pole tilts back, while both feet stay on the ground.\nThe cyan scarf and the cloak hem react to the motion. The mask never turns toward the camera. Nothing else moves.",
+    "image_url": "https://v3b.fal.media/files/b/0ab4c1fd/zBEnATHV3y-10dJqXBxlz_ref-770d984fd7ef.png",
+    "end_image_url": "https://v3b.fal.media/files/b/0ab4c1fd/myIC5w7cqxRrCfJDwuhj9_ref-f312121db151.png",
+    "duration": 2,
+    "resolution": "768P",
+    "seed": 202,
+    "prompt_expansion_mode": "disabled"
+  },
+  "schema_source": "local",
+  "est_usd": 0.16,
+  "est_source": "prices",
+  "est_detail": "0.08/s x 2s x 1 (SOURCED; second of output video)",
+  "submitted_at": "2026-12-02T03:43:40.586Z",
+  "timings": {
+    "total_s": 4.915,
+    "queue_s": 0.43,
+    "inference_s": 3.4159998893737793
+  },
+  "billable_units": "3.2",
+  "completed_at": "2026-12-02T03:43:45.695Z",
+  "actual_usd": 0.16,
+  "live_unit_price": {
+    "unit_price": 0.05,
+    "unit": "seconds"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1fe/65ljYt0n7hX3pfyAlSzGL_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "65ljYt0n7hX3pfyAlSzGL_minimax-h3.mp4"
+    }
+  ],
+  "out_files": [
+    "refs/video/hurt/h3max-costume-r2-s202-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1fe/65ljYt0n7hX3pfyAlSzGL_minimax-h3.mp4",
+      "content_type": "video/mp4",
+      "file_name": "65ljYt0n7hX3pfyAlSzGL_minimax-h3.mp4",
+      "file_size": 922382
+    },
+    "expanded_prompt": null,
+    "timings": {
+      "inference": 1.2738769750003485
+    }
+  }
+}

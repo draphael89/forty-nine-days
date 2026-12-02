@@ -1,0 +1,57 @@
+{
+  "model": "google/nano-banana-2.1",
+  "kind": "image",
+  "request_id": "01a2347a-9db2-7150-b6f0-a93ec76974b5",
+  "input": {
+    "prompt": "Strict side-on 2D platformer gameplay screenshot, 16:9, true pixel art drawn on a 640x360 pixel grid and upscaled with nearest neighbour so every pixel is a hard visible square, no anti-aliasing, no blur, ordered dithering instead of smooth gradients, limited palette of about 60 colours. A decaying heaven at endless golden dusk. Foreground: near-black silhouettes of a drooping silk canopy and a broken marble eave along the top edge, and dark lotus pads on a reflective sky-pool along the bottom edge. Midground play layer: white marble terraces and floating marble islands with gold-leaf railings, draped in wilting rose and lilac garlands, petals falling and browning as they fall. Background: two hazy layers, the giant sleeping face of a plump, clean-shaven, smug worldly golden king wearing a jewelled crown and a flower garland, lying on its side in the far distance and shedding gold leaf like snow; a vain secular monarch, beardless, not a saint, not a god, not a religious statue or icon, and palace silhouettes in lilac haze. The hero: a small hooded wanderer about one tenth of the frame height, a narrow ink-black cloak flaring to a triangular hem, a pale bone-white mask with two glowing cyan eye slits, a long glowing cyan scarf streaming behind, a small glowing cyan heart-light showing through a gap in the cloak, dashing behind the enemy with three fading cyan afterimages, twin crescent sickle blades swinging. The enemy: a tall gilded statue-guardian with gold leaf peeling to reveal umber rot beneath, a round golden shield raised toward where the hero was, its halo glinting hot magenta at the rim. Lighting: a huge low sun behind the scene gives strong golden backlit rims on every edge and long cool lilac-violet shadows across the marble; a second, cool light rises from the sky-pool below as a pale violet glow on the undersides of the figures; the hero's cyan light is a small cool accent; shadows crisp and readable. Palette: marble ivory #6a5f55 #a0958a #d2c8bb #f4ede2, antique gold #5e4210 #9a7018 #d4a62e #ffe27a, dusk rose #4e2440 #7e3a5a #b45a78, wilt lilac #3c2c58 #5c4682 #8468ac #b49ad4, decay umber #241812 #3a281c. Beautiful but subtly rotten. No religious iconography. No HUD, no UI, no text, no logo, no watermark.",
+    "aspect_ratio": "16:9",
+    "resolution": "2K",
+    "seed": 4902,
+    "thinking_level": "high",
+    "output_format": "png"
+  },
+  "schema_source": "local",
+  "est_usd": 0.0732,
+  "est_source": "prices",
+  "est_detail": "0.0732/output x 1 (SOURCED; image)",
+  "submitted_at": "2026-12-02T01:59:40.510Z",
+  "timings": {
+    "total_s": 47.728,
+    "queue_s": 0.418,
+    "inference_s": 42.49500012397766
+  },
+  "billable_units": "0.093839145",
+  "completed_at": "2026-12-02T02:00:28.477Z",
+  "actual_usd": 0.0938,
+  "live_unit_price": {
+    "unit_price": 1,
+    "unit": "units"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".images[0]",
+      "url": "https://v3b.fal.media/files/b/0ab4bf8e/yB--5hsE07EATs_TOtUkP_zvTRdPIq.png",
+      "content_type": "image/png",
+      "file_name": "yB--5hsE07EATs_TOtUkP_zvTRdPIq.png",
+      "width": 2752,
+      "height": 1536
+    }
+  ],
+  "out_files": [
+    "main-ref/candidates/ka3-nb21-0.png"
+  ],
+  "output": {
+    "images": [
+      {
+        "url": "https://v3b.fal.media/files/b/0ab4bf8e/yB--5hsE07EATs_TOtUkP_zvTRdPIq.png",
+        "content_type": "image/png",
+        "file_name": "yB--5hsE07EATs_TOtUkP_zvTRdPIq.png",
+        "file_size": null,
+        "width": 2752,
+        "height": 1536
+      }
+    ],
+    "description": ""
+  }
+}

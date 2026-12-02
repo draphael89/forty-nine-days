@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rig test</title>
+<style>
+  :root { --bg: #0b0a12; }
+  html, body { margin: 0; background: var(--bg); }
+  canvas { display: block; image-rendering: pixelated; width: 1280px; height: 720px; }
+</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// ART fixture (R3): boots only the rig + preview modules (no renderer, no game) and installs a
+// window.__game-compatible handle, so `node tools/capture.mjs --entry tools/fixtures/rig-test.html`
+// can step it and capture strips. Owner: ART.
+//
+// Frame layout (640x360 internal):
+//   left   the current frame at 4x (albedo or the chosen view)          x 8..264, y 8..200
+//   right  the current frame at 1x, in place, and running across a floor line (world travel)
+//   bottom the whole run cycle at 1x, each frame shifted by its root travel (4.67 px per frame at
+//          140 px/s) inside 40 px cells: a planted foot must stay on its cell's guide mark;
+//          the same strip at 2x below it.
+// URL: ?clip=run|idle&facing=1|-1&view=albedo|snapped|lit|normal|height|emissive&flash=1
+import { createRig, createPose, rasterize, rigBuffer, HERO_RIG, HERO_CLIPS, RUN_KEYS, stillPose, createAnimator } from '../../src/engine/anim/index.js';
+import { renderPreview, PREVIEW_MODES } from '../../src/engine/art/index.js';
+import { Img } from '../image.mjs';
+
+const q = new URLSearchParams(location.search);
+const W = 640, H = 360, BG = 0x1d1b26, FLOOR = 0x4a4656, GUIDE = 0x8a6a2a;
+const cv = document.getElementById('c'), g2 = cv.getContext('2d');
+let view = q.get('view') ?? 'albedo', facing = Number(q.get('facing') ?? 1) < 0 ? -1 : 1, clipName = q.get('clip') ?? 'run';
+const rig = createRig(HERO_RIG), buf = rigBuffer(rig), anim = createAnimator(rig);
+let tick = 0, worldX = 0, footsteps = 0, flash = Number(q.get('flash') ?? 0);
+anim.play(HERO_CLIPS[clipName]);
+
+// static shifted strip of the run cycle (stills with settled scarf), built once
+function stripImage() {
+  const r = createRig(HERO_RIG), p = createPose(r), b = rigBuffer(r), clip = HERO_CLIPS.run;
+  const per = RUN_KEYS.speed / 60 * 2, cell = 40, out = [];
+  for (let f = 0; f < 10; f++) {
+    stillPose(r, clip, f, 1, p); rasterize(r, p, b, { facing: 1 });
+    out.push({ f, px: renderPreview(b, view, { palette: 'preta' }), dx: f * cell + Math.round(f * per) });
+  }
+  return { out, cell, per };
+}
+let STRIP = stripImage();
+
+function speed() { return clipName === 'run' ? RUN_KEYS.speed : 0; }
+function stepOne() {
+  const pose = anim.update((e) => { if (e.type === 'footstep') footsteps++; });
+  rig.fk(pose, facing);
+  worldX += facing * speed() / 60;
+  rig.stepSecondary(1 / 60, worldX, 0);
+  tick++;
+}
+
+function compose() {
+  const img = new Img(W, H, BG);
+  rasterize(rig, anim.pose, buf, { facing, flash });
+  const px = renderPreview(buf, view, { palette: 'preta' });
+  // 4x current frame on a floor
+  img.fill(8, 8 + 44 * 4, 64 * 4, 4, FLOOR);
+  img.blit(px, buf.w, buf.h, 8, 8, 4);
+  // 1x in place
+  img.fill(300, 8 + 44, 64, 1, FLOOR);
+  img.blit(px, buf.w, buf.h, 300, 8, 1);
+  // 1x running across a floor line (world travel, wraps over 300 px)
+  const lane = 300, lx = 340 + (((Math.round(worldX) % lane) + lane) % lane) - 32;
+  img.fill(340, 8 + 44 + 60, lane, 1, FLOOR);
+  img.blit(px, buf.w, buf.h, lx, 8 + 60, 1);
+  // shifted strip at 1x and 2x
+  const sy1 = 206, sy2 = 262, x0 = 8;
+  for (const s of STRIP.out) {
+    img.fill(x0 + s.f * STRIP.cell, sy1 + 44, STRIP.cell, 1, FLOOR);
+    img.blit(s.px, 64, 48, x0 + s.dx - 16, sy1, 1);
+  }
+  // guide marks: where the near ankle of contact frame 0 sits in world space (x = 4.67 rig px)
+  for (let f = 0; f < 10; f++) img.fill(x0 + f * STRIP.cell + 16 + Math.round(RUN_KEYS.foot[0][0]), sy1 + 46, 1, 2, GUIDE);
+  for (const s of STRIP.out.slice(0, 5)) {
+    img.fill(x0 + s.f * 2 * STRIP.cell, sy2 + 88, STRIP.cell * 2, 1, FLOOR);
+    img.blit(s.px, 64, 48, x0 + s.f * 2 * STRIP.cell + Math.round(s.f * STRIP.per) * 2 - 32, sy2, 2);
+  }
+  return img;
+}
+
+function render() {
+  const img = compose();
+  g2.putImageData(new ImageData(new Uint8ClampedArray(img.rgba.buffer), W, H), 0, 0);
+  return img;
+}
+function fnv(bytes) { let h = 0x811c9dc5; for (let i = 0; i < bytes.length; i++) { h ^= bytes[i]; h = Math.imul(h, 0x01000193); } return (h >>> 0).toString(16).padStart(8, '0'); }
+function withView(v, fn) { const old = view; if (v && v !== 'final') { view = v; STRIP = stripImage(); } const r = fn(); if (view !== old) { view = old; STRIP = stripImage(); } return r; }
+
+const held = new Set();
+window.__game = {
+  ready: false,
+  pause() {}, paused: () => true,
+  step(n = 1) { for (let i = 0; i < n; i++) stepOne(); render(); },
+  render() { render(); },
+  capture(v = 'final') { return withView(v, () => { render(); return cv.toDataURL('image/png'); }); },
+  hash(v = 'final') { return withView(v, () => fnv(compose().rgba)); },
+  views: () => ['final', ...PREVIEW_MODES],
+  setView(v) { view = v === 'final' ? 'albedo' : v; STRIP = stripImage(); render(); },
+  input: { hold: (a) => { held.add(a); if (a === 'left') facing = -1; if (a === 'right') facing = 1; }, release: (a) => held.delete(a), tap: (a) => { if (a === 'left') facing = -1; if (a === 'right') facing = 1; }, releaseAll: () => held.clear() },
+  actions: () => ['left', 'right'],
+  info: () => ({ scene: 'rig-test', tick, clip: clipName, frame: anim.frame(), animTick: anim.tick, facing, worldX: Math.round(worldX * 100) / 100, footsteps, view, stubs: [] }),
+  goto: async (scene, o = {}) => { if (o.clip && HERO_CLIPS[o.clip]) { clipName = o.clip; anim.play(HERO_CLIPS[clipName], 0, true); } if (o.facing) facing = Number(o.facing) < 0 ? -1 : 1; render(); },
+  cheat: (c) => ({ error: 'no cheats in rig-test', known: [] }),
+  perf: () => ({ fps: 0, frameMs: 0, simMs: 0, renderMs: 0 }),
+  provide: {},
+};
+stepOne(); render();
+window.__game.ready = true;
+</script>
+</body>
+</html>

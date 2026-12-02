@@ -1,0 +1,9 @@
+refs/locked/S4a.png: 2752x1536, background #c4c4c4, 5 item(s), 27336 shadow pixels ignored
+kept 4 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [475, 361, 13, 77] [1026, 388, 7, 48] [1487, 554, 5, 93] [2258, 1219, 328, 42]; if one is really a shadow, try --shadows all
+#1   x=51 y=343 w=477 h=910   refRect: [51, 343, 477, 910]
+#2   x=573 y=343 w=505 h=915   refRect: [573, 343, 505, 915]
+#3   x=1089 y=343 w=523 h=912   refRect: [1089, 343, 523, 912]
+#4   x=1691 y=345 w=414 h=912   refRect: [1691, 345, 414, 912]
+#5   x=2224 y=343 w=448 h=918   refRect: [2224, 343, 448, 918]
+annotated: refs/locked/S4a.crops.png
+crop map: 1 front, 2 three-quarter front right, 3 side profile right (the game view), 4 three-quarter back, 5 back

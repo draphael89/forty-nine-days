@@ -1,0 +1,90 @@
+{
+ "id": "player.hurt",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "poses": {
+  "k0": {
+   "root": [
+    0.58,
+    -15.08
+   ],
+   "rot": {
+    "spine": -7.65,
+    "shoulder_n": -72.85,
+    "elbow_n": -36.06,
+    "shoulder_f": -88.77,
+    "elbow_f": -34.09,
+    "hip_n": -36.0,
+    "knee_n": 53.82,
+    "hip_f": -3.17,
+    "knee_f": 36.12
+   }
+  },
+  "k1": {
+   "root": [
+    0.58,
+    -15.08
+   ],
+   "rot": {
+    "spine": -6.15,
+    "shoulder_n": -48.16,
+    "elbow_n": -40.29,
+    "hip_n": -30.4,
+    "knee_n": 41.52,
+    "hip_f": -1.28,
+    "knee_f": 32.71
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 8,
+   "ease": "step"
+  }
+ ],
+ "events": [],
+ "source": {
+  "video": "refs/video/hurt/flux3max-kf-mq-s101-0.mp4",
+  "keypoints": "refs/motion/hurt/flux3max-kf-mq-s101/keypoints3.json",
+  "keypoints_sha256": "ff646d754690d3f7d3ad40d81d66ca0fd48170eea995926cb00314d1400832cb",
+  "frames": [
+   7,
+   11
+  ],
+  "fps": 24,
+  "stand": [
+   1,
+   3
+  ],
+  "anchor_knee": null,
+  "dropped": "1:shoulder_f,elbow_f",
+  "ground_px": 600.0,
+  "scale": 0.061,
+  "retarget": "out/motion/hd/draft.py (motion.py world_angles/to_local)",
+  "note": "k0 = recoil peak (flash 3 + hitstop), k1 = stagger on the way back; take 2 (f66,f70) is the alternate. k1 far arm dropped (ghosted in f11). Head/neck not measured: key the head-throw by hand. Root y snapped to the idle sole row (groundfix.py, scarf excluded).",
+  "cleaned": false,
+  "ground_snap": {
+   "sole_row": 44,
+   "lowest_rows_per_pass": [
+    [
+     45,
+     45
+    ],
+    [
+     44,
+     44
+    ],
+    [
+     44,
+     44
+    ]
+   ]
+  }
+ }
+}

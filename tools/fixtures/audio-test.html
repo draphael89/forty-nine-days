@@ -1,0 +1,260 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forty-Nine Days jukebox</title>
+<style>
+  :root { --bg: #0b0a12; --panel: #17141f; --ink: #efeaf5; --dim: #8a8296; --acc: #2fd3e0; --warm: #f0b45a; }
+  html, body { margin: 0; background: var(--bg); color: var(--ink); font: 13px/1.4 ui-monospace, Menlo, monospace; }
+  main { max-width: 1100px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 18px; margin: 0 0 4px; } h2 { font-size: 14px; margin: 18px 0 6px; color: var(--warm); }
+  p { color: var(--dim); margin: 4px 0 10px; }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+  button { background: var(--panel); color: var(--ink); border: 1px solid #2c2638; border-radius: 3px; padding: 4px 8px; font: inherit; cursor: pointer; }
+  button:hover { border-color: var(--acc); } button.on { border-color: var(--acc); color: var(--acc); }
+  label { color: var(--dim); } input[type=range] { width: 160px; vertical-align: middle; }
+  #status { color: var(--acc); min-height: 1.4em; }
+  details { margin: 2px 0; } summary { cursor: pointer; color: var(--dim); }
+</style>
+</head>
+<body>
+<main>
+<h1>Forty-Nine Days: jukebox</h1>
+<p>Every music bed, ambience bed and synthesised sound in the game, played through the game's own audio engine. Click anything to start audio.</p>
+<div id="status">audio locked: click a button</div>
+<h2>Music beds (crossfade on switch)</h2>
+<div class="row" id="music"></div>
+<div class="row" style="margin-top:8px">
+  <label>combat <input id="combat" type="range" min="0" max="1" step="0.05" value="0"></label>
+  <label>heart-light <input id="heart" type="range" min="0" max="1" step="0.05" value="1"></label>
+  <button id="duck">duck</button> <button id="stop">stop music</button>
+</div>
+<h2>Ambience beds</h2>
+<div class="row" id="amb"></div>
+<h2>Sounds</h2>
+<div id="sfx"></div>
+</main>
+<script type="module">
+// AUDIO fixture (R5, owner AUDIO). Two jobs:
+//  1. a jukebox: a human can hear every track, bed and sound through the real engine (createAudio);
+//  2. window.__audioTest: offline renders through the SAME engine on an OfflineAudioContext, measured in the page and
+//     returned as numbers, for tools/checks/audio.mjs --browser (headless, nobody listening):
+//       sfx(names, seed)        peak (dry, no limiter, every bus at 1), rms, NaN count, audible length, features
+//       music(id, at, dur)      a wrap of the loop: seam click score, dropout score, rms frames; with controls built
+//                               from the same decoded file (a hard cut, a 50 ms gap) that must fail the same metrics
+//       crossfade(a, b)         switch beds 1 s in: rms frames through the change (no hole, never both full)
+//       duck(id)                rms before / under a duck(0.35)
+//       combat(id)              spectral centroid of an adaptive bed at combat 0 and 1
+//       heart(h)                beats in 3 s and their fundamental at a heart-light level
+//       telegraph(kind)         peak of the 'telegraph' event with that kind, through attach()
+//       interval(id)            the two strongest partials of a death's resolve (the major third)
+import { createAudio } from '../../src/engine/audio/audio.js';
+import { SFX_NAMES, AMBIENCE_IDS, sfxParams } from '../../src/engine/audio/synth.js';
+import { TRACKS } from '../../src/engine/audio/tracks.js';
+import { makeLoopChannels, seamScore, dropoutScore } from '../../src/engine/audio/loop.js';
+import { createEvents } from '../../src/engine/core/events.js';
+import { createRng } from '../../src/engine/core/rng.js';
+
+const SR = 48000;
+const VOL1 = { master: 1, music: 1, sfx: 1, ui: 1, ambience: 1 };
+
+// ---- analysis helpers ------------------------------------------------------------------------------------------
+function fft(re, im) {
+  const n = re.length;
+  for (let i = 1, j = 0; i < n; i++) { let b = n >> 1; for (; j & b; b >>= 1) j ^= b; j ^= b; if (i < j) { [re[i], re[j]] = [re[j], re[i]]; [im[i], im[j]] = [im[j], im[i]]; } }
+  for (let len = 2; len <= n; len <<= 1) {
+    const a = -2 * Math.PI / len, wr = Math.cos(a), wi = Math.sin(a);
+    for (let i = 0; i < n; i += len) { let cr = 1, ci = 0; for (let k = 0; k < len / 2; k++) {
+      const ur = re[i + k], ui = im[i + k], vr = re[i + k + len / 2] * cr - im[i + k + len / 2] * ci, vi = re[i + k + len / 2] * ci + im[i + k + len / 2] * cr;
+      re[i + k] = ur + vr; im[i + k] = ui + vi; re[i + k + len / 2] = ur - vr; im[i + k + len / 2] = ui - vi;
+      const t = cr * wr - ci * wi; ci = cr * wi + ci * wr; cr = t; } }
+  }
+}
+/** averaged magnitude spectrum (Hann, 4096) of x[a..b) */
+function spectrum(x, a = 0, b = x.length, N = 4096) {
+  const mag = new Float64Array(N / 2); let frames = 0;
+  for (let s = a; s + N <= Math.max(b, a + N) && s + N <= x.length; s += N / 2) {
+    const re = new Float64Array(N), im = new Float64Array(N);
+    for (let i = 0; i < N; i++) re[i] = x[s + i] * (0.5 - 0.5 * Math.cos((2 * Math.PI * i) / (N - 1)));
+    fft(re, im); frames++;
+    for (let i = 0; i < N / 2; i++) mag[i] += Math.hypot(re[i], im[i]);
+  }
+  if (!frames) { const pad = new Float32Array(N); pad.set(x.subarray(a, Math.min(b, a + N))); return spectrum(pad, 0, N, N); }
+  return mag;
+}
+const binHz = (N = 4096) => SR / N;
+function centroid(x) { const m = spectrum(x); let s = 0, w = 0; for (let i = 1; i < m.length; i++) { s += m[i] * i * binHz(); w += m[i]; } return s / (w || 1); }
+function mono(buf) { const a = buf.getChannelData(0), b = buf.numberOfChannels > 1 ? buf.getChannelData(1) : a; const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) o[i] = (a[i] + b[i]) / 2; return o; }
+function stats(buf) {
+  let peak = 0, s = 0, nan = 0, last = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = d[i]; if (v !== v) { nan++; continue; } const a = Math.abs(v); if (a > peak) peak = a; s += v * v; if (a > 0.001) last = Math.max(last, i); } }
+  return { peak: Math.round(peak * 10000) / 10000, rms: Math.round(Math.sqrt(s / (buf.length * buf.numberOfChannels)) * 100000) / 100000, nan, audible: Math.round((last / buf.sampleRate) * 1000) / 1000 };
+}
+/** feature vector: 32 log bands 40 Hz-16 kHz (dB re the loudest band, floor -60) + 20 rms frames over the first second + 8 centroid frames */
+function features(x) {
+  const m = spectrum(x, 0, x.length), bands = [];
+  for (let b = 0; b < 32; b++) {
+    const f0 = 40 * Math.pow(400, b / 32), f1 = 40 * Math.pow(400, (b + 1) / 32);
+    let s = 0; for (let i = Math.floor(f0 / binHz()); i <= Math.ceil(f1 / binHz()) && i < m.length; i++) s += m[i] * m[i];
+    bands.push(10 * Math.log10(s + 1e-12));
+  }
+  const top = Math.max(...bands);
+  const env = [], fr = Math.round(SR * 0.05);
+  for (let k = 0; k < 20; k++) { let s = 0; for (let i = 0; i < fr; i++) { const v = x[k * fr + i] ?? 0; s += v * v; } env.push(Math.sqrt(s / fr)); }
+  const emax = Math.max(...env) || 1;
+  // + 8 frames of spectral centroid (log2 re 1 kHz) over the sound's first 0.8 s: the direction of a sweep
+  const cen = [];
+  for (let k = 0; k < 8; k++) {
+    const seg = new Float32Array(4096); seg.set(x.subarray(k * 4800, k * 4800 + 4096));
+    const mm = spectrum(seg, 0, 4096, 4096); let sw = 0, w = 0;
+    for (let i = 1; i < mm.length; i++) { sw += mm[i] * i * binHz(); w += mm[i]; }
+    cen.push(w > 1e-6 ? Math.round(Math.log2(Math.max(50, sw / w) / 1000) * 100) / 100 : 0);
+  }
+  return [...bands.map((v) => Math.round(Math.max(-60, v - top) * 10) / 10), ...env.map((v) => Math.round((v / emax) * 1000) / 1000), ...cen];
+}
+async function offline(dur, fn, o = {}) {
+  const oc = new OfflineAudioContext(2, Math.ceil(SR * dur), SR);
+  const a = createAudio({ context: () => oc, noLimiter: o.limiter ? false : true, volumes: o.volumes ?? VOL1, seed: o.seed ?? 1, format: o.format });
+  a.unlock();
+  await fn(a, oc);
+  const buf = await oc.startRendering();
+  return { a, buf };
+}
+
+// ---- the check API ---------------------------------------------------------------------------------------------
+window.__audioTest = {
+  names: () => [...SFX_NAMES], ambience: () => [...AMBIENCE_IDS], tracks: () => JSON.parse(JSON.stringify(TRACKS)),
+  canPlay: () => { const p = new Audio(); return { ogg: p.canPlayType('audio/ogg; codecs="opus"'), m4a: p.canPlayType('audio/mp4; codecs="mp4a.40.2"') }; },
+  /** @param {string[]} names @param {number} seed @param {{ gain?: number }} [o] */
+  async sfx(names, seed = 1, o = {}) {
+    const out = {};
+    for (const n of names) {
+      const dur = Math.min(10.5, sfxParams(n, createRng(seed)).dur + 0.3);
+      const { buf } = await offline(dur, (a) => { a.sfx(n, { gain: o.gain ?? 1 }); }, { seed });
+      out[n] = { ...stats(buf), dur: Math.round(dur * 1000) / 1000, f: features(mono(buf)) };
+    }
+    return out;
+  },
+  async ambienceBed(id, dur = 3) { const { buf } = await offline(dur, (a) => { a.ambience(id, { fade: 0.05 }); a.setCombat(1); }); return stats(buf); },
+  /**
+   * A wrap of the loop through the engine (AudioBufferSourceNode, loop = true), started exactly 2 s before the wrap.
+   * By construction the loop's first samples continue the file's tail (loop.js), so right after the wrap the engine
+   * must play what the uncut file plays at the loop point: `cont` = rms(render - file[L..]) / rms(file[L..]) over the
+   * 10 ms after the wrap (0 = the music simply continues). Controls built from the same decoded file: a hard cut
+   * (the first L samples looped, no tail) and the engine's loop with 50 ms of silence at the seam; both must fail it.
+   * `seam` (click score) is reported for the render and for the uncut file at the same moment (`srcSeam`): a click
+   * the music does not have shows as seam >> srcSeam.
+   */
+  async music(id, format = 'ogg') {
+    const T = TRACKS[id];
+    const file = T.files.find((f) => f.endsWith('.' + format));
+    const ab = await (await fetch(new URL(`../../assets/audio/music/${file}`, location.href))).arrayBuffer();
+    const dec = await new OfflineAudioContext(2, SR, SR).decodeAudioData(ab);
+    const L = Math.round(T.loop * SR), at = 2 * SR;
+    const { a, buf } = await offline(4, async (au) => { au.setCombat(1); au.music(id, { fade: 0.005, at: (L - at) / SR }); await au.whenMusicReady(); }, { format });
+    const info = a.info();
+    const x = mono(buf), src = mono(dec), st = stats(buf);
+    const W = Math.round(SR * 0.01);
+    const cont = (y, y0) => { let e = 0, r = 0; for (let i = 0; i < W; i++) { const d = y[y0 + i] - src[L + i]; e += d * d; r += src[L + i] ** 2; } return Math.sqrt(e / Math.max(r, 1e-12)); };
+    const cut = new Float32Array(4 * SR); cut.set(src.subarray(L - at, L), 0); cut.set(src.subarray(0, at), at);
+    const lc = makeLoopChannels([dec.getChannelData(0), dec.getChannelData(1)], SR, T.loop, T.xfade);
+    const loopM = mono({ numberOfChannels: 2, getChannelData: (i) => lc[i], length: L });
+    const gap = new Float32Array(4 * SR); gap.set(loopM.subarray(L - at, L), 0); gap.set(loopM.subarray(0, at - 2400), at + 2400);
+    const r2 = (v) => Math.round(v * 1000) / 1000;
+    return {
+      file, loaded: info.musicLoaded.includes(id), missing: info.musicMissing, decodedSec: r2(dec.length / SR), loopSec: r2(L / SR),
+      peak: st.peak, rms: st.rms, nan: st.nan,
+      cont: r2(cont(x, at)), cutCont: r2(cont(cut, at)), gapCont: r2(cont(gap, at)),
+      seam: r2(seamScore(x, at, SR)), srcSeam: r2(seamScore(src, L, SR)), cutSeam: r2(seamScore(cut, at, SR)), gapSeam: r2(seamScore(gap, at, SR)),
+      drop: r2(dropoutScore(x, at, SR)), gapDrop: r2(dropoutScore(gap, at + 1200, SR)),
+    };
+  },
+  /**
+   * Switch beds 1 s in with a `fade` s crossfade. The render must equal A x (1 - ramp) + B x ramp (each bed rendered
+   * alone at the same offsets): `resid` = rms(render - model) / rms(model) over the fade. The control model is a hard
+   * cut (A until 1 s, B after), which must NOT fit (`cutResid`).
+   */
+  async crossfade(idA, idB, fade = 2) {
+    const alone = async (id, delay) => { const { buf } = await offline(4, async (a) => { a.setCombat(1); a.music(id, { fade: 0.005, at: 10 - delay }); await a.whenMusicReady(); }); return mono(buf); };
+    const A = await alone(idA, 0), Bshift = await alone(idB, 0);
+    const oc = new OfflineAudioContext(2, SR * 4, SR);
+    const a = createAudio({ context: () => oc, noLimiter: true, volumes: VOL1 }); a.unlock(); a.setCombat(1);
+    a.music(idA, { fade: 0.005, at: 10 }); await a.whenMusicReady();
+    a.preload(idB);   // the game preloads the next room's bed the same way
+    const p = oc.suspend(1).then(async () => { a.music(idB, { fade, at: 10 }); await a.whenMusicReady(); oc.resume(); });
+    const bufP = oc.startRendering(); await p; const X = mono(await bufP);
+    const B = (i) => (i >= SR ? Bshift[i - SR] : 0);
+    let e = 0, ec = 0, r = 0;
+    for (let i = SR + 128; i < SR * (1 + fade) - 128; i++) {
+      const g = (i - SR) / (SR * fade), m = A[i] * (1 - g) + B(i) * g, mc = i < SR ? A[i] : B(i);
+      e += (X[i] - m) ** 2; ec += (X[i] - mc) ** 2; r += m * m;
+    }
+    return { resid: Math.round(Math.sqrt(e / r) * 1000) / 1000, cutResid: Math.round(Math.sqrt(ec / r) * 1000) / 1000, info: a.info() };
+  },
+  async duck(id) {
+    const oc = new OfflineAudioContext(2, SR * 3, SR);
+    const a = createAudio({ context: () => oc, noLimiter: true, volumes: VOL1 }); a.unlock();
+    a.music(id, { fade: 0.005, at: 20 }); await a.whenMusicReady();
+    const p = oc.suspend(1).then(() => { a.duck(0.35, 1, 0.08, 0.5); oc.resume(); });
+    const bufP = oc.startRendering(); await p; const x = mono(await bufP);
+    const r = (s0, s1) => { let s = 0; for (let i = Math.round(s0 * SR); i < Math.round(s1 * SR); i++) s += x[i] * x[i]; return Math.sqrt(s / ((s1 - s0) * SR)); };
+    return { before: r(0.3, 0.95), under: r(1.3, 1.95), ratio: Math.round((r(1.3, 1.95) / r(0.3, 0.95)) * 1000) / 1000 };
+  },
+  async combat(id) {
+    const res = {};
+    for (const v of [0, 1]) {
+      const { buf } = await offline(3, async (a) => { a.setCombat(v); a.music(id, { fade: 0.005, at: 20 }); await a.whenMusicReady(); });
+      const x = mono(buf).subarray(SR); res[v] = { centroid: Math.round(centroid(x)), rms: stats(buf).rms };
+    }
+    return res;
+  },
+  async heart(h) {
+    const { a, buf } = await offline(3, (au) => { au.setHeart(h); au.pump(2.9); });
+    const x = mono(buf), m = spectrum(x);
+    let best = 0, f = 0; for (let i = Math.floor(25 / binHz()); i < 160 / binHz(); i++) if (m[i] > best) { best = m[i]; f = i * binHz(); }
+    return { beats: a.info().heartbeats, f0: Math.round(f * 10) / 10, ...stats(buf) };
+  },
+  async telegraph(kind) {
+    const { a, buf } = await offline(1.2, (au) => { const ev = createEvents({ strict: false }); au.attach(ev); ev.emit('telegraph', 7, kind, 30); });
+    return { ...stats(buf), unknown: a.info().unknown, last: a.info().last };
+  },
+  /** the two strongest partials in 80-1500 Hz of the resolve (after the fall: from t0 s on) */
+  async interval(id, t0 = 0.4) {
+    const { buf } = await offline(1.6, (a) => { a.sfx(id); });
+    const x = mono(buf), N = 16384;
+    const seg = new Float32Array(N); seg.set(x.subarray(Math.round(t0 * SR), Math.round(t0 * SR) + N));
+    const m = spectrum(seg, 0, N, N), hz = SR / N, peaks = [];
+    for (let i = Math.floor(80 / hz); i < 1500 / hz; i++) if (m[i] > m[i - 1] && m[i] >= m[i + 1]) peaks.push([m[i], i * hz]);
+    peaks.sort((p, q) => q[0] - p[0]);
+    const [p1, p2] = peaks.slice(0, 2).map((p) => p[1]).sort((p, q) => p - q);
+    return { lo: Math.round(p1), hi: Math.round(p2), ratio: Math.round((p2 / p1) * 1000) / 1000 };
+  },
+};
+
+// ---- the jukebox -------------------------------------------------------------------------------------------------
+const audio = createAudio({ seed: 7 });
+const status = document.getElementById('status');
+const live = () => { audio.unlock(); status.textContent = JSON.stringify((({ state, music, ambience, combat, heart }) => ({ state, music, ambience, combat, heart }))(audio.info())); };
+const btn = (label, fn, parent) => { const b = document.createElement('button'); b.textContent = label; b.onclick = () => { live(); fn(b); setTimeout(live, 300); }; parent.appendChild(b); return b; };
+const mus = document.getElementById('music');
+for (const id of Object.keys(TRACKS)) btn(`${id} (${Math.round(TRACKS[id].loop)} s${TRACKS[id].bpm ? `, ${Math.round(TRACKS[id].bpm)} bpm` : ''})`, (b) => { audio.music(id); for (const c of mus.children) c.classList.toggle('on', c === b); }, mus);
+document.getElementById('stop').onclick = () => { live(); audio.music(null); };
+document.getElementById('duck').onclick = () => { live(); audio.duck(0.35, 1, 0.08, 0.9); };
+document.getElementById('combat').oninput = (e) => { live(); audio.setCombat(Number(e.target.value)); };
+document.getElementById('heart').oninput = (e) => { live(); audio.setHeart(Number(e.target.value)); };
+const amb = document.getElementById('amb');
+for (const id of AMBIENCE_IDS) btn(id, (b) => { audio.ambience(id); for (const c of amb.children) c.classList.toggle('on', c === b); }, amb);
+// sounds grouped by their first word
+const groups = new Map();
+for (const n of SFX_NAMES) { const g = n.split('_')[0]; if (!groups.has(g)) groups.set(g, []); groups.get(g).push(n); }
+const sfxEl = document.getElementById('sfx');
+for (const [g, names] of [...groups.entries()].sort()) {
+  const d = document.createElement('details'); d.open = names.length < 6; const s = document.createElement('summary'); s.textContent = `${g} (${names.length})`; d.appendChild(s);
+  const row = document.createElement('div'); row.className = 'row'; d.appendChild(row); sfxEl.appendChild(d);
+  for (const n of names) btn(n, () => audio.sfx(n), row);
+}
+window.__audioTest.ready = true;
+</script>
+</body>
+</html>

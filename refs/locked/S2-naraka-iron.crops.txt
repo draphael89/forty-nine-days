@@ -1,0 +1,18 @@
+refs/locked/S2-naraka-iron.png: 2400x1792, background #c4c4c4, 9 item(s), 566 shadow pixels ignored
+kept 19 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [1908, 109, 102, 66] [822, 129, 166, 4] [228, 133, 197, 7] [2286, 205, 66, 73] [288, 243, 85, 11] [277, 260, 154, 61] [270, 274, 13, 59] [1884, 277, 77, 62] [353, 295, 31, 20] [2178, 295, 133, 67] [282, 337, 90, 25] [192, 338, 86, 24] [354, 350, 19, 19] [815, 357, 79, 11] [1900, 788, 255, 24] [1443, 861, 76, 4] [1596, 861, 56, 4] [1074, 1221, 49, 25] [844, 1502, 41, 41]; if one is really a shadow, try --shadows all
+#1   x=41 y=110 w=512 h=378   refRect: [41, 110, 512, 378]
+#2   x=641 y=110 w=516 h=384   refRect: [641, 110, 516, 384]
+#3   x=1241 y=104 w=511 h=378   refRect: [1241, 104, 511, 378]
+#4   x=1842 y=104 w=517 h=378   refRect: [1842, 104, 517, 378]
+#5   x=48 y=649 w=505 h=500   refRect: [48, 649, 505, 500]
+#6   x=648 y=649 w=504 h=500   refRect: [648, 649, 504, 500]
+#7   x=1245 y=776 w=512 h=264   refRect: [1245, 776, 512, 264]
+#8   x=1842 y=656 w=516 h=391   refRect: [1842, 656, 516, 391]
+#9   x=48 y=1196 w=1107 h=540   refRect: [48, 1196, 1107, 540]
+annotated: refs/locked/S2-naraka-iron.crops.png
+
+# critic map (from S2-naraka-iron-c2; game grid S2-naraka-iron_game.png 224x167, strip ~10.7 src px/game px).
+# 1 riveted iron plate floor, glint on top edge | 2 iron grate floor, molten glow below | 3 slag crust, molten seams (reads partly as a top face: paint the seams on a front face only) | 4 iron-brick floor, ash in joints
+# 5 wall face: drawn as riveted plates, not the asked iron bricks (use 6's brick layout for the base wall) | 6 brick wall with glowing hot cracks + soot | 7 one-way grate catwalk on brackets, chains | 8 ceiling underside, molten drips, chains
+# 9 2x2 slag channel: side-on trough with molten river (the only candidate that is side-on; c1/c3 were top-down)
+# don't copy: 1 px dark edges (rule 2.2); detached debris chips under 3/4

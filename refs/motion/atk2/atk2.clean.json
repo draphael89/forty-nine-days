@@ -1,0 +1,371 @@
+{
+ "id": "hero.atk2",
+ "rig": "hero.v2",
+ "loop": false,
+ "poses": {
+  "atk2_0": {
+   "root": [
+    0.5,
+    -13
+   ],
+   "rot": {
+    "spine": 12,
+    "neck": -6,
+    "shoulder_n": -45.57,
+    "elbow_n": -49.33,
+    "shoulder_f": -28.51,
+    "elbow_f": -82.78,
+    "hip_n": -43.38,
+    "knee_n": 67.03,
+    "ankle_n": -23.65,
+    "hip_f": -13.91,
+    "knee_f": 61.67,
+    "ankle_f": -47.76,
+    "weapon": 13.1
+   },
+   "tr": {
+    "pole": [
+     9,
+     0
+    ],
+    "grip_f": [
+     4.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "atk2_1": {
+   "root": [
+    -0.5,
+    -12.5
+   ],
+   "rot": {
+    "spine": 16,
+    "neck": -8,
+    "shoulder_n": -26.48,
+    "elbow_n": -104.06,
+    "shoulder_f": -18.93,
+    "elbow_f": -118.7,
+    "hip_n": -50.73,
+    "knee_n": 70.94,
+    "ankle_n": -20.22,
+    "hip_f": -23.51,
+    "knee_f": 72.63,
+    "ankle_f": -49.12,
+    "weapon": 44.73
+   },
+   "tr": {
+    "pole": [
+     2,
+     0
+    ],
+    "grip_f": [
+     5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "atk2_2": {
+   "root": [
+    3,
+    -12
+   ],
+   "rot": {
+    "spine": 14,
+    "neck": -6,
+    "shoulder_n": -50.56,
+    "elbow_n": -91.75,
+    "shoulder_f": -23.12,
+    "elbow_f": -134.18,
+    "hip_n": -60,
+    "knee_n": 60.51,
+    "ankle_n": -0.51,
+    "hip_f": 8.03,
+    "knee_f": 51.32,
+    "ankle_f": -51.35,
+    "weapon": 40.31
+   },
+   "tr": {
+    "pole": [
+     7.5,
+     0
+    ],
+    "grip_f": [
+     3,
+     0
+    ],
+    "c_hf": [
+     1.5,
+     -1
+    ],
+    "c_hb": [
+     2,
+     -3
+    ],
+    "c_bk": [
+     0.5,
+     -1.2
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ],
+   "smear": true
+  },
+  "atk2_3": {
+   "root": [
+    3.5,
+    -12
+   ],
+   "rot": {
+    "spine": 8,
+    "neck": -2,
+    "shoulder_n": -104.74,
+    "elbow_n": -82.54,
+    "shoulder_f": -77.69,
+    "elbow_f": -139.91,
+    "hip_n": -59.8,
+    "knee_n": 64.3,
+    "ankle_n": -4.5,
+    "hip_f": 12.71,
+    "knee_f": 45.65,
+    "ankle_f": -50.37,
+    "weapon": 51.28
+   },
+   "tr": {
+    "pole": [
+     7,
+     0
+    ],
+    "grip_f": [
+     2.5,
+     0
+    ],
+    "c_hf": [
+     1.5,
+     -1
+    ],
+    "c_hb": [
+     2.5,
+     -3.5
+    ],
+    "c_bk": [
+     0.5,
+     -1.5
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "atk2_4": {
+   "root": [
+    3.5,
+    -12.5
+   ],
+   "rot": {
+    "neck": 2,
+    "shoulder_n": -176.1,
+    "elbow_n": -0.53,
+    "shoulder_f": -114.63,
+    "elbow_f": -154.6,
+    "hip_n": -55.11,
+    "knee_n": 57.09,
+    "ankle_n": -1.98,
+    "hip_f": 16.27,
+    "knee_f": 36.03,
+    "ankle_f": -44.3,
+    "weapon": 8.63
+   },
+   "tr": {
+    "pole": [
+     4,
+     0
+    ],
+    "grip_f": [
+     -0.5,
+     0
+    ],
+    "c_hb": [
+     1.5,
+     -2.5
+    ],
+    "c_bk": [
+     0.3,
+     -1
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5,
+    "arm_n_up": 12.3,
+    "arm_n_lo": 12.4,
+    "pole_shaft": 12.2,
+    "pole_ferrule": 12.25
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "atk2_5": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 4,
+    "shoulder_n": -23.8,
+    "elbow_n": -83.75,
+    "shoulder_f": 20.49,
+    "elbow_f": -85.66,
+    "hip_n": -29.87,
+    "knee_n": 37.98,
+    "ankle_n": -8.1,
+    "hip_f": -4.65,
+    "knee_f": 35.28,
+    "ankle_f": -30.64,
+    "weapon": -16.45
+   },
+   "tr": {
+    "grip_f": [
+     1,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 24.4,
+    "arm_f_lo": 24.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  }
+ },
+ "frames": [
+  {
+   "pose": "atk2_0",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "atk2_1",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "atk2_2",
+   "ticks": 1,
+   "ease": "step",
+   "smear": true
+  },
+  {
+   "pose": "atk2_3",
+   "ticks": 1,
+   "ease": "step"
+  },
+  {
+   "pose": "atk2_4",
+   "ticks": 5,
+   "ease": "in4"
+  },
+  {
+   "pose": "atk2_5",
+   "ticks": 8,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "sfx",
+   "id": "swing_wind"
+  },
+  {
+   "tick": 6,
+   "type": "hitbox_on",
+   "id": "atk2",
+   "box": [
+    4,
+    -59,
+    40,
+    61
+   ]
+  },
+  {
+   "tick": 6,
+   "type": "sfx",
+   "id": "swing"
+  },
+  {
+   "tick": 9,
+   "type": "hitbox_off",
+   "id": "atk2"
+  },
+  {
+   "tick": 9,
+   "type": "cancel_window_open",
+   "into": [
+    "atk3",
+    "dash",
+    "jump"
+   ]
+  }
+ ],
+ "ik": {
+  "foot_n": [
+   [
+    0,
+    20
+   ]
+  ],
+  "foot_f": [
+   [
+    0,
+    20
+   ]
+  ],
+  "hand_f": [
+   [
+    0,
+    20
+   ]
+  ]
+ },
+ "source": {
+  "authored": "hand-keyed (targets + rig IK)",
+  "ref": "S4b #9 -> #7 reversed",
+  "critique": "refs/motion/atk2/CRITIQUE.md",
+  "fixes": [
+   "smear key on the mid-arc tick, pole in front of the head",
+   "follow-through held 4 ticks",
+   "far arm z over the cloak on every strike key",
+   "weight shifts onto the front leg (root x +1)",
+   "R4-fix: front-foot lunge on the contact keys (S4b #8)"
+  ],
+  "speed": 0,
+  "vy": 0,
+  "cleaned": true
+ }
+}

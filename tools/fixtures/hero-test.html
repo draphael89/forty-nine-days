@@ -1,0 +1,151 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hero test</title>
+<style>
+  :root { --bg: #0b0a12; }
+  html, body { margin: 0; background: var(--bg); }
+  canvas { display: block; image-rendering: pixelated; width: 1280px; height: 720px; }
+</style>
+</head>
+<body>
+<canvas id="game" width="640" height="360"></canvas>
+<script type="module">
+// HERO fixture (R4, owner HERO ANIMATOR + RIGGER): the real renderer, the real hero view, nothing else.
+// Installs the HARNESS handle, so `node tools/capture.mjs --entry tools/fixtures/hero-test.html` works.
+//
+// Frame (640x360, camera fixed):
+//   lane 1 (floor y 104)  the run cycle as a WORLD-SHIFTED strip: frame f stands f x 4.67 px further
+//                         along inside its 58 px cell, so a planted foot must stay on its guide mark
+//                         (near foot: frames 0-2 on the left mark; far foot: frames 5-7 on the right mark)
+//   lane 2 (floor y 212)  the live hero through createHeroView: URL ?state=run|idle|atk1|... (controller
+//                         and combat state names); a moving state travels at its own speed and leaves a
+//                         mark where each footstep landed, so a sliding foot shows against its mark
+//   lane 3 (floor y 320)  key poses of the other clips, lit by the same lamps
+// URL: ?state=run&facing=1&view=final|albedo|normal|light|emissive  and the renderer's look flags.
+// R5: &weapon=ferry_pole|sickle_moons|millstone &mask=ox|lamp|monkey|hawk|lotus|fisher &skill=gore|stoop|... (state=skill_cast);
+//     state=sk1..sk5|sk_air|crescent|ml1|ml2|ml_air|grind|swap_strike|let_go|resurface also work (the weapon follows the state).
+// __game.goto('x', { state, facing }) switches the live lane; step(n) advances it.
+import { createRenderer } from '../../src/engine/render/renderer.js';
+import { LAYER, DEFAULT_PARALLAX } from '../../src/engine/render/layers.js';
+import { PixelBuf } from '../../src/engine/art/pixelbuf.js';
+import { MAT } from '../../src/engine/art/materials.js';
+import { PALETTE_SETS, LIGHT_RECIPES, FOG_RECIPES, paletteFor, hex } from '../../src/engine/art/palette.js';
+import { createLoop } from '../../src/engine/core/loop.js';
+import { createInput } from '../../src/engine/core/input.js';
+import { createDebugHandle, parseFlags } from '../../src/engine/core/debug.js';
+import { createHeroView, CLIP_OF } from '../../src/game/hero_view.js';
+import { HERO, HERO_CLIPS, RUN, heroStill } from '../../src/game/player/hero/index.js';
+import { FERRY_POLE, SICKLE_MOONS, MILLSTONE } from '../../src/game/combat/weapons.js';
+
+const flags = parseFlags(location.search);
+const P = PALETTE_SETS.preta;
+const W = 640, H = 360, LANES = [104, 212, 320];
+
+function paintBack() {
+  const b = new PixelBuf(W, H, MAT.BACKWALL);
+  // one flat value mass: the fixture judges the hero, not a wall
+  b.rect(0, 0, W, H, () => ({ c: P.soot[2], m: MAT.BACKWALL, h: 1 }));
+  return b;
+}
+function paintPlay() {
+  const b = new PixelBuf(W, H, MAT.STONE);
+  for (const fy of LANES) b.rect(0, fy, W, fy === 320 ? 40 : 14, (x, y) => ({ c: y === fy ? P.bone_ochre[2] : y - fy < 3 ? P.bone_ochre[1] : P.bone_ochre[0], m: MAT.STONE, h: y === fy ? 5 : 4 }));
+  return b;
+}
+
+async function boot() {
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
+  const renderer = createRenderer(canvas, { quality: flags.q });
+  if (renderer.views().includes(flags.view)) renderer.setView(flags.view);
+  const pal = paletteFor('preta');
+  renderer.prefetchPalette?.(pal); await renderer.whenLutsReady?.();
+  renderer.setPalette(pal);
+  const ambC = hex(LIGHT_RECIPES.preta.ambient.color), m = Math.max((ambC >> 16) & 255, (ambC >> 8) & 255, ambC & 255), fog = FOG_RECIPES.preta;
+  renderer.setEnv({ palette: 'preta', ambient: [((ambC >> 16) & 255) / m * 0.34, ((ambC >> 8) & 255) / m * 0.34, (ambC & 255) / m * 0.34], voidColor: P.soot[0], fogColor: hex(fog.color), fgColor: P.soot[0],
+    fogAmt: [fog.far, fog.back, fog.mid, 0.12, 0, 0, 0, 0.7], parallax: DEFAULT_PARALLAX.map((p) => [...p]), key: null });
+  renderer.setRoom([{ layer: LAYER.BACK, buf: paintBack(), x: 0, y: 0 }, { layer: LAYER.PLAY, buf: paintPlay(), x: 0, y: 0 }]);
+
+  // lane 1: the shifted strip (stills with settled cloth, baked once)
+  const CELL = 58, X0 = 34, per = RUN.speed / 60 * RUN.ticksPerFrame;
+  const strip = [];
+  for (let f = 0; f < RUN.frames; f++) strip.push({ f, region: renderer.atlas.add(`hero.strip.${f}`, heroStill('run', f * RUN.ticksPerFrame).buf), x: X0 + f * CELL + Math.round(f * per) });
+  // lane 3: key poses
+  const POSES = [['idle', 0], ['stillness', 0], ['skid', 0], ['land', 0], ['dash', 2], ['wall_slide', 0], ['atk1', 6], ['atk2', 8], ['atk3', 12], ['plunge_fall', 0], ['hurt', 0], ['death', 28], ['death', 80], ['skill_cast', 10]];
+  const poses = POSES.map(([n, t], i) => ({ n, region: renderer.atlas.add(`hero.pose.${i}`, heroStill(n, t).buf), x: 26 + i * 44 }));
+
+  // lane 2: the live hero through the real view, on a stand-in body
+  const events = { emit(type, a, b) { if (type === 'player:step') { marks[markN % marks.length] = a; markN++; steps++; } else if (type === 'x:hero-anim') { last = `${a}@${b}`; anims++; } } };
+  const marks = new Float64Array(24).fill(NaN); let markN = 0, steps = 0, anims = 0, last = '';
+  const view = createHeroView({ renderer, events, key: 'hero.live' });
+  const body = { masks: flags.mask ? [String(flags.mask), null] : [null, null], maskActive: 0, skillId: String(flags.skill ?? 'gore'), skillPhase: 0, weaponId: 'ferry_pole', state: String(flags.state ?? 'run'), stateTicks: 0, x: 60, y: LANES[1] - 28, vx: 0, vy: 0, facing: Number(flags.facing ?? 1) < 0 ? -1 : 1, grounded: true, landed: false, hp: 100, maxHp: 100, atk: 0, atkT: 0, plungePhase: 0, lastJump: 'ground', deadTicks: 0, rx: 0 };
+  const SPEED = { run: RUN.speed, dash: 432, walljump: 240, vault: 250 };
+  const AIR = new Set(['rise', 'apex', 'fall', 'walljump', 'doublejump', 'plunge', 'air_attack', 'vault', 'wallslide']);
+  const ATK = { atk1: FERRY_POLE.combo[0], atk2: FERRY_POLE.combo[1], atk3: FERRY_POLE.combo[2], air_attack: FERRY_POLE.air,
+    // R5
+    sk1: SICKLE_MOONS.combo[0], sk2: SICKLE_MOONS.combo[1], sk3: SICKLE_MOONS.combo[2], sk4: SICKLE_MOONS.combo[3], sk5: SICKLE_MOONS.combo[4], sk_air: SICKLE_MOONS.air, crescent: SICKLE_MOONS.special,
+    ml1: MILLSTONE.combo[0], ml2: MILLSTONE.combo[1], ml_air: MILLSTONE.air, grind: MILLSTONE.special,
+    swap_strike: { total: 20 }, skill_cast: { total: 34 } };
+  const WEAPON_OF = (s) => (/^sk|^crescent/.test(s) ? 'sickle_moons' : /^ml|^grind/.test(s) ? 'millstone' : String(flags.weapon ?? 'ferry_pole'));
+  AIR.add('sk_air'); AIR.add('ml_air');
+  function setState(s, facing) {
+    if (!(s in CLIP_OF)) return false;
+    body.state = s; body.weaponId = s === 'skill_cast' || s === 'swap_strike' ? String(flags.weapon ?? 'ferry_pole') : WEAPON_OF(s); body.stateTicks = 0; body.atkT = 0; body.deadTicks = 0; body.atk = ATK[s] ? 1 : 0; body.plungePhase = s === 'plunge' ? 2 : 0; body.grounded = !AIR.has(s);
+    if (facing) body.facing = Number(facing) < 0 ? -1 : 1;
+    body.x = body.facing > 0 ? 60 : 560; body.rx = 0; marks.fill(NaN); markN = 0;
+    view.reset(body, null);
+    return true;
+  }
+  setState(body.state, body.facing);
+  let simTick = 0;
+  function tick() {
+    const s = body.state, sp = SPEED[s] ?? 0;
+    body.vx = body.facing * sp; body.rx += body.vx / 60; const dx = Math.trunc(body.rx); body.rx -= dx; body.x += dx;
+    if (body.x > 600 || body.x < 20) { body.x = body.facing > 0 ? 40 : 580; marks.fill(NaN); view.reset(body, null); }
+    if (ATK[s]) { body.atkT++; if (body.atkT > ATK[s].total + 14) body.atkT = 1; }          // loop the strike with a pause
+    if (s === 'dead') body.deadTicks++;
+    view.update(body, simTick);
+    body.stateTicks++;
+    if (!HERO_CLIPS[CLIP_OF[s]].loop && !ATK[s] && body.stateTicks > HERO_CLIPS[CLIP_OF[s]].length + 20) { body.stateTicks = 0; body.deadTicks = 0; }
+  }
+
+  function draw() {
+    renderer.beginFrame({ x: 0, y: 0 }, simTick);
+    renderer.drawChunks();
+    // lane 1: guide marks (soul-cyan is the hero's; the marks are bone) then the strip
+    for (const s of strip) {
+      const cx = X0 + s.f * CELL;
+      renderer.rect(cx + Math.round(RUN.foot[0][0]) - 1, LANES[0] + 2, 3, 2, LAYER.PLAY, 200, P.bone_ochre[4], MAT.BONE, 0.4, 5);
+      renderer.rect(cx + 28 - 1, LANES[0] + 2, 3, 2, LAYER.PLAY, 200, P.bone_ochre[3], MAT.BONE, 0.2, 5);
+      renderer.sprite(s.region, s.x - HERO.buf.ax, LANES[0] - HERO.buf.ay, LAYER.ACTORS, 128);
+    }
+    // lane 2: footstep marks, then the live hero and its own light
+    for (let i = 0; i < marks.length; i++) if (!Number.isNaN(marks[i])) renderer.rect(Math.round(marks[i]) - 1, LANES[1] + 2, 3, 2, LAYER.PLAY, 200, P.bone_ochre[4], MAT.BONE, 0.4, 5);
+    view.draw(body.x + 6, body.y + 28);
+    renderer.addLight(view.heart);
+    // lane 3
+    for (const p of poses) renderer.sprite(p.region, p.x - HERO.buf.ax, LANES[2] - HERO.buf.ay, LAYER.ACTORS, 128);
+    // warm lamps over each lane (LOCK 4.2: a warm source where the action is) and a cool fill
+    for (const fy of LANES) { renderer.light(150, fy - 60, 22, 210, 0xf2662b, 1.25, 0, false); renderer.light(470, fy - 64, 22, 230, 0xffb070, 1.0, 0, false); }
+    renderer.light(320, 20, 30, 300, 0x9fb3ab, 0.5, 0, false);
+    renderer.endFrame();
+  }
+
+  const input = createInput({ target: null });
+  const loop = createLoop({ update(dt, t) { input.update(); simTick = t; tick(); }, frozen() { input.update(); }, render() { draw(); } });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({ scene: 'hero-test', state: body.state, player: { x: body.x, y: body.y, vx: body.vx, vy: 0, state: body.state, hp: body.hp, maxHp: body.maxHp, facing: body.facing, grounded: body.grounded, ...view.info() },
+    steps, anims, lastAnimEvent: last, heart: { x: Math.round(view.heart.x), y: Math.round(view.heart.y), radius: view.heart.radius, intensity: Math.round(view.heart.intensity * 100) / 100 }, stubs: {} }));
+  handle.provide.goto(async (scene, o = {}) => { setState(String(o.state ?? scene), o.facing); loop.render(); });
+  handle.provide.cheat('hp', (n) => { body.hp = Number(n); return { hp: body.hp }; });
+  window.__game = handle;
+  if (flags.paused) loop.pause(true);
+  loop.start(); loop.render();
+  handle.ready = true;
+}
+boot().catch((e) => { document.body.insertAdjacentHTML('beforeend', `<pre style="color:#f88">${String(e.stack || e)}</pre>`); console.error(e); });
+</script>
+</body>
+</html>

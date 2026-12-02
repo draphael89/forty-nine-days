@@ -1,0 +1,18 @@
+refs/locked/S2-deva.png: 2400x1792, background #cccccc, 9 item(s), 25088 shadow pixels ignored
+kept 1 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [1891, 265, 76, 47]; if one is really a shadow, try --shadows all
+#1   x=39 y=200 w=524 h=228   refRect: [39, 200, 524, 228]
+#2   x=637 y=150 w=525 h=278   refRect: [637, 150, 525, 278]
+#3   x=1237 y=200 w=526 h=211   refRect: [1237, 200, 526, 211]
+#4   x=1836 y=200 w=525 h=228   refRect: [1836, 200, 525, 228]
+#5   x=39 y=626 w=524 h=414   refRect: [39, 626, 524, 414]
+#6   x=637 y=626 w=525 h=414   refRect: [637, 626, 525, 414]
+#7   x=1237 y=632 w=526 h=414   refRect: [1237, 632, 526, 414]
+#8   x=1836 y=596 w=524 h=372   refRect: [1836, 596, 524, 372]
+#9   x=40 y=1196 w=525 h=547   refRect: [40, 1196, 525, 547]
+annotated: refs/locked/S2-deva.crops.png
+
+# critic map (from critic regen S2-deva-r3; game grid S2-deva_game.png 219x164, strip ~10.9 src px/game px).
+# 1 ivory marble floor with gold trim band | 2 same with wilting rose/lilac petals | 3 sky-pool edge: marble lip, lilac water band, reflection beneath | 4 jade-veined marble
+# 5 marble block wall, lilac joints | 6 same wall: peeling gold leaf, crack, wilting wisteria garland | 7 one-way railing in stupa-railing (vedika) form: square posts, lotus medallions, 3 crossbars, garland | 8 marble ceiling underside, garlands + gold chain ends
+# 9 2x2 pierced lotus window panel, gold trim, light through the holes
+# don't copy: detached marble chips under 1/2/4 (crop includes them); 1 px dark edges (rule 2.2)

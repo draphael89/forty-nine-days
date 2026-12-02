@@ -1,0 +1,57 @@
+{
+  "model": "openai/gpt-image-2.5/flare/text-to-image",
+  "kind": "image",
+  "request_id": "01a23474-cf83-7881-b42d-5d418b4ea553",
+  "input": {
+    "prompt": "Strict side-on 2D platformer gameplay screenshot, 16:9, true pixel art drawn on a 640x360 pixel grid and upscaled with nearest neighbour so every pixel is a hard visible square, no anti-aliasing, no blur, ordered dithering instead of smooth gradients, limited palette of about 60 colours. The far end of a flooded stone cloister at night, ankle-deep mirror water on the floor. Foreground: near-black silhouettes of hanging chains and a carved stone arch along the top edge, and a dark weapon rack in the bottom left corner. Midground play layer: a sunken stone smithy on the left with a glowing forge mouth and a wall of hanging carved masks, a small sparring pit in front of it; on the right a tall waterfall that pours downward straight into the floor and vanishes, pale and luminous. Background: the curve of a huge broken stone wheel and a low moon behind it, an upper walkway with a row of small dim alcoves, two layers of indigo haze. The hero: a small hooded wanderer about one tenth of the frame height, a narrow ink-black cloak flaring to a triangular hem, a pale bone-white mask with two glowing cyan eye slits, a long glowing cyan scarf streaming behind, a small glowing cyan heart-light showing through a gap in the cloak, pole-vaulting high over the enemy on a long dark wooden ferry pole. The enemy: the hero's own ghost, a translucent grey-blue copy of the same hooded figure with the same pole and dimmer cyan eyes, swinging up at the hero, its weapon edge rimmed in hot magenta. Lighting: a red-orange forge glow from the left throwing the two figures' long shadows across the water toward the right; cold silver moonlight and the pale waterfall lighting the right side; reflections of both figures in the water; strong warm-versus-cool contrast, readable cast shadows. Palette: night indigo #141832 #22284a #363f6b, mist silver #66708a #939cb2 #c4cad8, wet stone #1f1e24 #302e36 #47434d, forge ember #6a1c08 #b83c10 #f07020 #ffb060, mirror water #0a1220 #1c2d4a #2a4266, butter lamp #f0a93a. Quiet, eerie, intimate. No HUD, no UI, no text, no logo, no watermark.",
+    "quality": "high",
+    "image_size": {
+      "width": 3840,
+      "height": 2160
+    },
+    "output_format": "png"
+  },
+  "schema_source": "local",
+  "est_usd": 0.15,
+  "est_source": "--est",
+  "est_detail": "no entry for openai/gpt-image-2.5/flare/text-to-image in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T01:53:19.927Z",
+  "timings": {
+    "total_s": 34.223,
+    "queue_s": 0.622,
+    "inference_s": 30.098000049591064
+  },
+  "billable_units": "0.1028",
+  "completed_at": "2026-12-02T01:53:54.317Z",
+  "actual_usd": 0.1028,
+  "live_unit_price": {
+    "unit_price": 1,
+    "unit": "units"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".images[0]",
+      "url": "https://v3b.fal.media/files/b/0ab4bf68/OMvS8GCUx2Ebajw8nAdFU_a0AF1IwQ.png",
+      "content_type": "image/png",
+      "file_name": "OMvS8GCUx2Ebajw8nAdFU_a0AF1IwQ.png",
+      "width": null,
+      "height": null
+    }
+  ],
+  "out_files": [
+    "main-ref/candidates/ka5-gpt25-0.png"
+  ],
+  "output": {
+    "images": [
+      {
+        "url": "https://v3b.fal.media/files/b/0ab4bf68/OMvS8GCUx2Ebajw8nAdFU_a0AF1IwQ.png",
+        "content_type": "image/png",
+        "file_name": "OMvS8GCUx2Ebajw8nAdFU_a0AF1IwQ.png",
+        "file_size": null,
+        "width": null,
+        "height": null
+      }
+    ]
+  }
+}

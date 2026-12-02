@@ -1,0 +1,76 @@
+{
+  "model": "blackforestlabs/flux-3-max/keyframes-to-video",
+  "kind": "video",
+  "request_id": "01a234d3-b98a-7453-b217-989dda0f8241",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 70% of the frame height and stays centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the plain colour-coded mannequin (white head, grey torso, orange near arm, red near leg, light blue far arm, dark blue far leg, flat colours that never change) stands perfectly calm in a meditative stand, feet together, hands resting together in front of the belly, head slightly bowed, and only breathes slowly and deeply: the chest rises and falls gently, the shoulders lift a little and settle, the body sways very slightly. It never moves its feet and never turns.\nThe keyframes are the same calm stand; the figure breathes between them and returns exactly to that pose.\nThe limbs keep their colours and lengths. Nothing else moves.\n",
+    "keyframes": [
+      {
+        "frame_index": 0,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/M_vDzGNCZf8MpOmLG2PSF_ref-e5274fed655e.png"
+      },
+      {
+        "frame_index": 60,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/M_vDzGNCZf8MpOmLG2PSF_ref-e5274fed655e.png"
+      },
+      {
+        "frame_index": 120,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/M_vDzGNCZf8MpOmLG2PSF_ref-e5274fed655e.png"
+      }
+    ],
+    "duration": 5,
+    "aspect_ratio": "16:9",
+    "resolution": "720p",
+    "generate_audio": false,
+    "reasoning_level": "low",
+    "seed": 101
+  },
+  "schema_source": "local",
+  "est_usd": 0.56,
+  "est_source": "--est",
+  "est_detail": "no entry for blackforestlabs/flux-3-max/keyframes-to-video in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:37:00.404Z",
+  "timings": {
+    "total_s": 12.369,
+    "queue_s": 0.375,
+    "inference_s": 11.401000022888184
+  },
+  "billable_units": "10",
+  "completed_at": "2026-12-02T03:37:12.915Z",
+  "actual_usd": 0.5525,
+  "live_unit_price": {
+    "unit_price": 0.05525,
+    "unit": "seconds"
+  },
+  "seed": 101,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1d6/NNtD3e7eTPszPoHDxbrJ5_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "NNtD3e7eTPszPoHDxbrJ5_alligator.mp4",
+      "width": 1280,
+      "height": 704
+    }
+  ],
+  "out_files": [
+    "refs/video/stillness/flux3max-kf-mq-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1d6/NNtD3e7eTPszPoHDxbrJ5_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "NNtD3e7eTPszPoHDxbrJ5_alligator.mp4",
+      "file_size": 827998,
+      "width": 1280,
+      "height": 704,
+      "fps": 24,
+      "duration": 5.041666666666667,
+      "num_frames": 121
+    },
+    "seed": 101,
+    "timings": {
+      "inference": 5.980128547998902
+    }
+  }
+}
