@@ -12,8 +12,8 @@ import { hash2 } from '../core/rng.js';
 export const MAX_LIGHTS = 32;
 export const MAX_SHADOW_ROWS = 16;
 export const MAX_CANDIDATES = 256;
-/** floats in the Lights UBO: lpos[32], lcol[32], ldir[32] (vec4 each) + hdr vec4 */
-export const UBO_FLOATS = MAX_LIGHTS * 12 + 4;
+/** floats in the Lights UBO: lpos[32], lcol[32], ldir[32] (vec4 each) + hdr vec4 + lfx[32] (R4-fix: slat cookie) */
+export const UBO_FLOATS = MAX_LIGHTS * 16 + 4;
 /** ldir for a point light: no direction, cone always passes */
 export const POINT_CONE = -2;
 
@@ -63,10 +63,14 @@ export function createLightSet(cap = MAX_CANDIDATES) {
     cr: new Float32Array(cap), cg: new Float32Array(cap), cb: new Float32Array(cap),
     dx: new Float32Array(cap), dy: new Float32Array(cap), cosIn: new Float32Array(cap), cosOut: new Float32Array(cap),
     shadow: new Uint8Array(cap), score: new Float64Array(cap), used: new Uint8Array(cap),
+    /** R4-fix slat cookie per candidate: band spacing (rad, 0 = none), dark share 0..1, darkness 0..1, phase 0..1 */
+    fxS: new Float32Array(cap), fxD: new Float32Array(cap), fxK: new Float32Array(cap), fxP: new Float32Array(cap),
     /** shadow slot per candidate (-1 none), valid after assignShadows */
     slot: new Int16Array(cap),
     /** kept candidate indices in score order, valid after select */
     kept: new Int16Array(MAX_LIGHTS), nKept: 0,
+    /** R4-fix: candidates that reached the view this frame but lost their place to the cap (valid after select) */
+    dropped: 0,
 
     clear() { set.n = 0; set.nKept = 0; },
 
@@ -77,15 +81,19 @@ export function createLightSet(cap = MAX_CANDIDATES) {
      * @param {number} r @param {number} g @param {number} b linear colour x intensity
      * @param {boolean} castsShadow
      * @param {number} [dirX] @param {number} [dirY] spot direction (y down, unit) @param {number} [cosInner] @param {number} [cosOuter]
+     * @param {number} [slatSpacing] R4-fix slat cookie: the light falling BELOW it is cut into bands that fan out from the
+     *   light, `slatSpacing` rad apart (0 = none) @param {number} [slatDuty] dark share of each band 0..1
+     *   @param {number} [slatDepth] how dark 0..1 @param {number} [slatPhase] 0..1 shift of the pattern
      * @returns {number} candidate index, or -1 when full
      */
-    add(x, y, z, radius, r, g, b, castsShadow, dirX = 0, dirY = 0, cosInner = POINT_CONE, cosOuter = POINT_CONE) {
+    add(x, y, z, radius, r, g, b, castsShadow, dirX = 0, dirY = 0, cosInner = POINT_CONE, cosOuter = POINT_CONE, slatSpacing = 0, slatDuty = 0, slatDepth = 0, slatPhase = 0) {
       if (set.n >= cap) return -1;
       const i = set.n++;
       set.x[i] = Math.round(x); set.y[i] = Math.round(y); set.z[i] = z; set.r[i] = Math.max(1, Math.round(radius));
       set.cr[i] = r; set.cg[i] = g; set.cb[i] = b;
       set.dx[i] = dirX; set.dy[i] = dirY; set.cosIn[i] = cosInner; set.cosOut[i] = cosOuter;
       set.shadow[i] = castsShadow ? 1 : 0; set.slot[i] = -1;
+      set.fxS[i] = slatSpacing || 0; set.fxD[i] = slatDuty; set.fxK[i] = slatDepth; set.fxP[i] = slatPhase;
       return i;
     },
 
@@ -105,7 +113,9 @@ export function createLightSet(cap = MAX_CANDIDATES) {
         set.score[i] = ((sx - cx) * (sx - cx) + (sy - cy) * (sy - cy)) / inten;
       }
       const lim = Math.min(maxLights, MAX_LIGHTS);
-      let k = 0;
+      let k = 0, inView = 0;
+      for (let i = 0; i < set.n; i++) if (set.score[i] !== Infinity) inView++;
+      set.dropped = Math.max(0, inView - lim);
       while (k < lim) {
         let best = -1, bs = Infinity;
         for (let i = 0; i < set.n; i++) if (!set.used[i] && set.score[i] < bs) { bs = set.score[i]; best = i; }
@@ -154,18 +164,20 @@ export function createLightSet(cap = MAX_CANDIDATES) {
     /**
      * Pack the kept lights into the std140 Lights block (target space: world - cam, pixel centre).
      * Layout: lpos[i] = (x, y, z, radius); lcol[i] = (r, g, b, slot); ldir[i] = (dx, dy, cosIn, cosOut);
-     * hdr = (count, 0, 0, 0).
+     * hdr = (count, 0, 0, 0); lfx[i] = (slat spacing, dark share, darkness, phase) AFTER the header (R4-fix), so the
+     * R3 offsets of lpos / lcol / ldir / hdr are unchanged.
      * @param {Float32Array} out UBO_FLOATS long @param {number} camX @param {number} camY
      */
     pack(out, camX, camY) {
       const n = set.nKept;
       for (let k = 0; k < MAX_LIGHTS; k++) {
-        const p = k * 4, c = MAX_LIGHTS * 4 + k * 4, d = MAX_LIGHTS * 8 + k * 4;
-        if (k >= n) { out[p] = 0; out[p + 1] = 0; out[p + 2] = 0; out[p + 3] = 0; out[c] = 0; out[c + 1] = 0; out[c + 2] = 0; out[c + 3] = -1; out[d] = 0; out[d + 1] = 0; out[d + 2] = POINT_CONE; out[d + 3] = POINT_CONE; continue; }
+        const p = k * 4, c = MAX_LIGHTS * 4 + k * 4, d = MAX_LIGHTS * 8 + k * 4, f = MAX_LIGHTS * 12 + 4 + k * 4;
+        if (k >= n) { out[p] = 0; out[p + 1] = 0; out[p + 2] = 0; out[p + 3] = 0; out[c] = 0; out[c + 1] = 0; out[c + 2] = 0; out[c + 3] = -1; out[d] = 0; out[d + 1] = 0; out[d + 2] = POINT_CONE; out[d + 3] = POINT_CONE; out[f] = 0; out[f + 1] = 0; out[f + 2] = 0; out[f + 3] = 0; continue; }
         const i = set.kept[k];
         out[p] = set.x[i] - camX + 0.5; out[p + 1] = set.y[i] - camY + 0.5; out[p + 2] = set.z[i]; out[p + 3] = set.r[i];
         out[c] = set.cr[i]; out[c + 1] = set.cg[i]; out[c + 2] = set.cb[i]; out[c + 3] = set.slot[i];
         out[d] = set.dx[i]; out[d + 1] = set.dy[i]; out[d + 2] = set.cosIn[i]; out[d + 3] = set.cosOut[i];
+        out[f] = set.fxS[i]; out[f + 1] = set.fxD[i]; out[f + 2] = set.fxK[i]; out[f + 3] = set.fxP[i];
       }
       const h = MAX_LIGHTS * 12;
       out[h] = n; out[h + 1] = 0; out[h + 2] = 0; out[h + 3] = 0;

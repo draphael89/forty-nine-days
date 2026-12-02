@@ -63,18 +63,45 @@ export const TUNING = Object.freeze({
      *  fraction of the recovery has played (hit 1: recovery f6 of 10, hit 2: f7 of 12). */
     jumpCancelFrom: 0.5,
     /** forward step on the first active frame of combo hits 1 / 2 / 3, px (COMBAT choice; the
-     *  impulse is sqrt(2 * groundDecel * px), so ground friction stops it after about that far) */
-    lungePx: Object.freeze([4, 4, 8]),
+     *  impulse is sqrt(2 * groundDecel * px), so ground friction stops it after about that far).
+     *  R4-fix (fresh observer M7): 4 / 4 / 8 -> 8 / 8 / 12. The Needle-Neck stands off at 50-56 px and its
+     *  neck shoots 64; reach is LOCKED at 44 (+8 for its hurtbox = 52), so a first swing from its own
+     *  stand-off whiffed. With the step the first swing covers 60 px and the string follows the 9 px knockback. */
+    lungePx: Object.freeze([8, 8, 12]),
     /** DESIGN_LOCK player.tuning.anti_stunlock (text): "3 hits within 60 f force an eject plus i-frames".
      *  ejectMult scales the hurt knockback of the ejecting hit (COMBAT choice). */
     antiStunlock: Object.freeze({ hits: 3, withinF: 60, ejectMult: 1.6 }),
     /** DESIGN_LOCK weapons.ferry_pole.special (text): "vault 5 tiles up and forward" = 80 px each.
      *  startupF/activeF: DESIGN_LOCK player.animations weapon_special frames [6, 8] (COMBAT choice: plant on f6). */
     vault: Object.freeze({ heightPx: 80, forwardPx: 80, startupF: 6, activeF: 3 }),
-    /** DESIGN_LOCK player.animations death ticks [4,4,6,6,8,8,10,12,30]: kneel 20 f, then the dissolve */
-    deathKneelF: 20, deathF: 88,
+    /** DESIGN_LOCK player.animations death ticks [4,4,6,6,8,8,10,12,30]: the body plays its eight keys (58 f:
+     *  recoil, knees down at 20, the fold, the pole falling), then the last key's 30 f are the dissolve.
+     *  R4-fix (motion #1, CHARACTERS' request): deathKneelF 20 -> 58. It is the tick the combat FX take the body
+     *  over (the corpse snapshot + the motes); at 20 the snapshot was the upright kneel and the fold never showed. */
+    deathKneelF: 58, deathF: 88,
     /** hurtbox inside the 12 x 28 body (DESIGN_LOCK player.hurtbox_px 8 x 24): offset x, y */
     hurtbox: Object.freeze([2, 3, 8, 24]),
+
+    // ---- R4-fix (round-4 critics). None of these is in DESIGN_LOCK; the lock request is in docs/contract-requests.md.
+    /** combat-feel F1: a kept (buffered) press starts the next hit ON this recovery frame of hits 1 / 2 when
+     *  the hit LANDED (dealt damage): hit 1 plays recovery f1-3 and its f4 is hit 2's startup f1; hit 2 plays
+     *  f1-4. A whiff or a blocked hit plays the whole recovery (10 / 12). The finisher never chains.
+     *  Measured in Lantern Street, mashing every 5 ticks: contacts k6 / k27 / k56 -> k6 / k20 / k41. */
+    chainFromRecoveryF: Object.freeze([4, 5]),
+    /** combat-feel F6: camera push in px on a hit that dealt damage, along the blow (camera.kick decays at 14/s).
+     *  One kick per tick (the largest). hurt: away from the blow that hit the hero. */
+    kick: Object.freeze({ light: 2, finisher: 4, plunge: 3, hurt: 3 }),
+    /** combat-feel F15: the blow that takes the hero to 0 HP. Longer stop, harder shake, and the corpse keeps
+     *  only this share of the hurt knockback (it slid 23 px). Source: gameplay-feel / digest "player death: hitstop 12+". */
+    lethal: Object.freeze({ hitstopF: 20, trauma: 0.9, knockKeep: 0.35 }),
+    /** combat-feel F9: no new plunge for this many ticks after a pogo bounce (the bounce's rise is 16 ticks).
+     *  Measured before: dive hits 15 ticks apart (18 dmg each, 8 of them frozen) = about 2x the ground string. */
+    replungeLockF: 20,
+    /** combat-feel F8: a blocked swing (0 damage, hit.blocked) knocks a grounded attacker back this far, px */
+    blockRecoilPx: 3,
+    /** combat-feel F5: a dash pressed while an attack forbids it (noDash) is HELD, not aged, and fires on the
+     *  first frame the dash is allowed again; from then it lives this many more ticks (cooldown, no air dash left) */
+    dashHoldF: 6,
   }),
 });
 

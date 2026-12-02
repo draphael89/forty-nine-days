@@ -16,13 +16,14 @@
 // Decor marker vocabulary (type 'decor', x / y in tiles like every marker, other numbers in px):
 //   plane far0: haze { glows, curtains }
 //   plane far1 / far2: skullstack { height, w, r } · pagoda { tiers, w, tierH, roofH } · hall { w, floor }
-//                      · tower { w, height } · farstring { to, sag, n, big }      (x, y = base / start, layer px)
+//                      · tower { w, height } · farstring { to, sag, n, big, front }      (x, y = base / start, layer px)
+//   far2 only: midrow { gapK, hMin, hMax, skip } (y = floor line in layer px): the soot stall row in front of the mist
 //   back: niche { cols, rows, cap } · crate { w, h } · skulls { w, h, r } · pier { w, h } · fountain { w } · shelf { cols, rows }
 //         · rock { w, h, shape: 'pillar' | 'arch' | 'curtain', rag, archH } · hang { w, n, len } · rope { to, sag }
 //   play: stall { w, hi, lo, dir, counter, goods, swags } · bridge { w, floor, posts } · pole { base, arm }
-//         · grate { w, h } · jars { n } · table · gate { w, h, posts }
+//         · grate { w, h } · jars { n } · table { collapsed } · gate { w, h, posts } · hangplat { w, top }
 //   front: ash { w, h } · wisp { len, dir, amp, rise } · mirage { w }
-//   fg (layer px): fgpot { s, lid } · fgrope { pts } · fgquiet { w } · fgmass { w, d }
+//   fg (layer px): fgpot { s, lid, pot: 'jar' | 'round' | 'broken' | 'bowls' | 'post' } · fgrope { pts } · fgquiet { w } · fgmass { w, d }
 //   runtime (see runtime.js): string · lantern · censer
 
 import { PixelBuf } from '../../../engine/art/pixelbuf.js';
@@ -30,11 +31,11 @@ import { MAT } from '../../../engine/art/materials.js';
 import { LAYER, VIEW_W, VIEW_H, layerExtent } from '../../../engine/render/layers.js';
 import { chunkDescriptors } from '../../../engine/world/bake.js';
 import { R, UNLIT_FAR, skullPile, sootStone, wood } from './kit.js';
-import { paintHaze, skullStack, pagoda, marketHall, farString, tower, mistBank, FAR_TONES } from './far.js';
-import { caveRoof, rope, fountain, skullShelf, gateRoof, mirage, nicheWall, stall, paintTerrain, bridge, crate, pole, grate, ashDrift, jars, offeringTable, wisp, paintFg, rockMass, hangers, BONE_LIT, BONE_DIM } from './street.js';
+import { paintHaze, skullStack, pagoda, marketHall, farString, tower, mistBank, midRow, FAR_TONES } from './far.js';
+import { caveRoof, rope, fountain, skullShelf, gateRoof, mirage, nicheWall, stall, paintTerrain, bridge, crate, pole, grate, ashDrift, jars, offeringTable, ashTable, hangPlatform, wisp, paintFg, rockMass, hangers, BONE_LIT, BONE_DIM } from './street.js';
 
 /** Butter-lamp cluster light (DESIGN_LOCK palettes.preta.light.accent skull_niche_lamps: aggregated). */
-export const NICHE_LIGHT = Object.freeze({ color: 0xffb070, radius: 96, intensity: 0.42, z: 26, flicker: 0.1 });
+export const NICHE_LIGHT = Object.freeze({ color: 0xffb070, radius: 96, intensity: 0.34, z: 26, flicker: 0.1 });   // R4-fix: 0.42 -> 0.34, the recess glow carries each flame
 
 const iround = Math.round;
 
@@ -66,11 +67,14 @@ export function dressPreta(room, baked, seed) {
     else if (m.kind === 'pagoda') pagoda(plane, x, y, T, s, { tiers: m.tiers, w: m.w, tierH: m.tierH, roofH: m.roofH, over: m.over });
     else if (m.kind === 'hall') marketHall(plane, x, x + (m.w ?? 120), y, m.floor ?? plane.h, T, s, { th: m.th, lamps: m.lamps });
     else if (m.kind === 'tower') tower(plane, x, y, m.w ?? 26, m.height ?? 120, T, s);
-    else if (m.kind === 'farstring') farString(plane, x, y, m.to[0], m.to[1], m.sag ?? 10, m.n ?? 5, T, { big: m.big });
+    else if (m.kind === 'farstring' && !m.front) farString(plane, x, y, m.to[0], m.to[1], m.sag ?? 10, m.n ?? 5, T, { big: m.big });
   }
 
   const mist = haze?.mist ?? [238, 262];
   if (mist) { mistBank(far1, mist[0], FAR_TONES.mist1, FAR_TONES.crest1, seed + 211, 18); mistBank(far2, mist[1], FAR_TONES.mist2, FAR_TONES.crest2, seed + 223, 14); }
+  // the mid architecture stands in front of the mist, based at the street's floor line (R4-fix: the missing mid plane)
+  for (const m of of('midrow')) midRow(far2, iround(m.y), ms(m) ^ 0x3d1, m);
+  for (const m of D) if (m.plane === 'far2' && m.kind === 'farstring' && m.front) farString(far2, iround(m.x), iround(m.y), m.to[0], m.to[1], m.sag ?? 10, m.n ?? 5, FAR_TONES.near, { big: m.big });
 
   // ---- back plane ----------------------------------------------------------------------------------
   for (const m of of('rock')) rockMass(back, iround(m.x), iround(m.y), m.w, m.h, ms(m), m);
@@ -78,7 +82,7 @@ export function dressPreta(room, baked, seed) {
   for (const m of of('rope')) rope(back, iround(m.x), iround(m.y), m.to[0], m.to[1], m.sag ?? 8, ms(m), m);
   for (const m of of('pier')) {
     const x = iround(m.x), y = iround(m.y);
-    sootStone(back, x, y, x + m.w, y + m.h, () => true, ms(m), { m: MAT.BACKWALL, base: m.base ?? 2, bw: 22, bh: 11, h: 3 });
+    sootStone(back, x, y, x + m.w, y + m.h, () => true, ms(m), { m: MAT.BACKWALL, base: m.base ?? 2, bw: 22, bh: 11, h: 3, flat: true });
     for (let xx = x; xx < x + m.w; xx++) { back.set(xx, y, R.soot[4], MAT.BACKWALL, 5, 0); back.set(xx, y + 1, R.soot[3], MAT.BACKWALL, 5, 0); }
   }
   for (const m of of('niche')) {
@@ -109,7 +113,8 @@ export function dressPreta(room, baked, seed) {
   for (const m of of('pole')) pole(play, iround(m.x), iround(m.y), m.base, ms(m), { arm: m.arm });
   for (const m of of('grate')) grate(L, iround(m.x), iround(m.y), m.w, m.h ?? 24, ms(m));
   for (const m of of('jars')) jars(play, iround(m.x), iround(m.y), ms(m), { n: m.n });
-  for (const m of of('table')) offeringTable(play, iround(m.x), iround(m.y), ms(m), { w: m.w });
+  for (const m of of('table')) (m.collapsed ? ashTable : offeringTable)(play, iround(m.x), iround(m.y), ms(m), { w: m.w });
+  for (const m of of('hangplat')) hangPlatform(L, iround(m.x), iround(m.y), m.w ?? 64, ms(m), m);
 
   // room-edge gate posts: they also stop the grate key from leaking in sideways past the room's edge
   if (room.def.edgePosts !== false) for (const ex of [0, pxW - 4]) {
@@ -123,7 +128,7 @@ export function dressPreta(room, baked, seed) {
 
   // ---- foreground frame ----------------------------------------------------------------------------------
   paintFg(fg, seed + 707, {
-    pots: of('fgpot').map((m) => ({ x: iround(m.x), s: m.s, lid: m.lid })),
+    pots: of('fgpot').map((m) => ({ x: iround(m.x), s: m.s, lid: m.lid, kind: m.pot })),
     ropes: of('fgrope').map((m) => m.pts),
     keepOut: of('fgquiet').map((m) => [iround(m.x), iround(m.x) + m.w]),
     topMax: room.def.fgTop,

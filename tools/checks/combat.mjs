@@ -24,6 +24,10 @@ import { TEAM, HITF } from '../../src/engine/phys/hitbox.js';
 import { TUNING } from '../../src/game/player/tuning.js';
 import { createPlayerController, createPlayerBody, STATES } from '../../src/game/player/controller.js';
 import { COMBAT_STATES, PLAYER_ID } from '../../src/game/player/combat.js';
+import { createCamera } from '../../src/engine/world/camera.js';
+import { createCombatFx } from '../../src/game/fx/index.js';
+import { PixelBuf } from '../../src/engine/art/pixelbuf.js';
+import { MAT } from '../../src/engine/art/materials.js';
 import {
   createCombatKit, attachFeel, createTarget, FERRY_POLE, WEAPON_SOURCE, HITX, HEART_LIGHT, heartRadius, flashAmt, sectorBox,
 } from '../../src/game/combat/index.js';
@@ -64,7 +68,7 @@ function world(o = {}) {
     /** called between kit.submit and kit.resolve (tests add enemy boxes here) */
     inject: o.inject ?? null,
   };
-  for (const type of ['hit', 'kill', 'hitstop', 'shake', 'player:hurt', 'pickup', 'x:swing', 'x:vault', 'x:stagger', 'x:player-dead', 'x:hit-fx', 'x:recover'])
+  for (const type of ['hit', 'kill', 'hitstop', 'shake', 'kick', 'player:hurt', 'pickup', 'x:swing', 'x:vault', 'x:stagger', 'x:player-dead', 'x:hit-fx', 'x:dmg', 'x:recover'])
     events.on(type, (a, b, c, d) => w.ev.push({ type, tick: w.loop.tick, a, b, c, d }));
   w.loop = createLoop({
     update(dt, tick) {
@@ -77,10 +81,12 @@ function world(o = {}) {
       if (p.iframes > 0) p.iframes--;
       w.sim.push({ tick, boxes, x: p.x, y: p.y, vx: p.vx, vy: p.vy, state: p.state, hp: p.hp, grounded: p.grounded, dash: p.dashTicks > 0 });
     },
-    frozen(dt, tick) { input.update(); w.frozen.push(tick); },
+    frozen(dt, tick) { input.update(); w.frozen.push(tick); if (o.stepShake !== false) w.feel.frozen(); if (w.onFrozen) w.onFrozen(tick); },
     render() {}, now: () => 0, raf: () => 0, caf: () => {},
   });
-  w.feel = attachFeel({ events, loop: w.loop, camera: { shake() {}, kick() {} }, enabled: o.feel ?? true });
+  /** o.camera: a real camera (engine/world/camera.js) for the shake / kick cases; o.stepShake false = a scene that never calls feel.frozen() */
+  w.camera = o.camera ?? { shake() {}, kick() {} };
+  w.feel = attachFeel({ events, loop: w.loop, camera: w.camera, enabled: o.feel ?? true });
   /** run until `n` more SIM ticks have happened (hitstop ticks pass in between) */
   w.simTicks = (n) => { const want = w.sim.length + n; let guard = 0; while (w.sim.length < want && guard++ < 10000) w.loop.step(1); };
   w.tap = (a) => input.script.tap(a);
@@ -117,6 +123,7 @@ function firstMove(sim, from, dir = 1) {
  */
 function measureCombo(o = {}, hitsWanted = 3) {
   const w = world(o);
+  if (o.setup) o.setup(w);
   w.settle();
   const hp0 = w.dummy.hp;
   w.input.script.hold('right');
@@ -148,13 +155,19 @@ function measureCombo(o = {}, hitsWanted = 3) {
   return { w, r, startup, active, gaps: recovery, damage: hitEv.map((e) => e.c), flags: hitEv.map((e) => e.d), stops, reach, lost: hp0 - w.dummy.hp };
 }
 
-/** startup / active / recovery of all three hits from three runs (1, 2 and 3 presses), all observed from outside */
+/**
+ * startup / active / recovery of all three hits, all observed from outside. The FRAMES come from three WHIFFED runs
+ * (1, 2 and 3 presses, the dummy out of reach): R4-fix lets a hit that LANDED chain out of early recovery
+ * (TUNING.combat.chainFromRecoveryF, check `chain-on-hit`), so only a whiff plays the locked recovery in full.
+ * Damage, hitstop, flags and reach come from a string that lands.
+ */
 function frameData(o = {}) {
-  const a = measureCombo(o, 1), b = measureCombo(o, 2), c = measureCombo(o, 3);
+  const far = { ...o, dummy: { ...(o.dummy ?? {}), x: 900 } };
+  const a = measureCombo(far, 1), b = measureCombo(far, 2), w3 = measureCombo(far, 3), c = measureCombo(o, 3);
   const s1 = a.startup[0], r1 = a.gaps[0];
   const s2 = b.gaps[0] - r1, r2 = b.gaps[1];
-  const s3 = c.gaps[1] - r2, r3 = c.gaps[2];
-  return { startup: [s1, s2, s3], active: c.active, recovery: [r1, r2, r3], damage: c.damage, stops: c.stops, reach: c.reach, flags: c.flags, lost: c.lost, runs: c };
+  const s3 = w3.gaps[1] - r2, r3 = w3.gaps[2];
+  return { startup: [s1, s2, s3], active: w3.active, recovery: [r1, r2, r3], damage: c.damage, stops: c.stops, reach: c.reach, flags: c.flags, lost: c.lost, runs: c, landedGaps: c.gaps, landedActive: c.active };
 }
 
 // ---- 1. weapon data and locked constants vs DESIGN_LOCK -------------------------------------------------
@@ -204,7 +217,44 @@ let comboRun = null;
   const ctl = frameData({ weapon: off });
   if (problems.length) fail('combo-frames', problems.join('; '));
   else if (eq(ctl.startup, C.startup_f) && eq(ctl.recovery, C.recovery_f)) fail('combo-frames', 'CONTROL: a weapon with startup 4 / recovery 11 measured as 5 / 10');
-  else pass('combo-frames', `sim ticks from the hit system: startup ${m.startup} active ${m.active} recovery ${m.recovery}, damage ${m.damage} (dummy -${m.lost}), reach ${m.reach} px; control weapon measured ${ctl.startup[0]}/${ctl.active[0]}/${ctl.recovery[0]} and was caught`);
+  else pass('combo-frames', `sim ticks from the hit system (whiffed string): startup ${m.startup} active ${m.active} recovery ${m.recovery}; landed string: damage ${m.damage} (dummy -${m.lost}), reach ${m.reach} px; control weapon measured ${ctl.startup[0]}/${ctl.active[0]}/${ctl.recovery[0]} and was caught`);
+}
+
+// ---- 2b. R4-fix: a hit that LANDED chains out of early recovery; a whiff and a blocked hit do not ------------
+{
+  const problems = [], S = JW.combo.startup_f, R = JW.combo.recovery_f, CH = TUNING.combat.chainFromRecoveryF;
+  // gap between two swings' hitboxes = recovery frames played + the next startup. Landed: recovery f1 .. f(chain - 1).
+  const wantLanded = [CH[0] - 1 + S[1], CH[1] - 1 + S[2]], wantFull = [R[0] + S[1], R[1] + S[2]];
+  const landed = comboRun.landedGaps.slice(0, 2);
+  if (!eq(landed, wantLanded)) problems.push(`landed string: gaps between swings ${landed}, want ${wantLanded} (recovery cut at f${CH})`);
+  if (!eq(comboRun.landedActive, JW.combo.active_f)) problems.push(`landed string: active frames ${comboRun.landedActive}`);
+  // the finisher never chains: its recovery is the lock's even when it lands (the body walks again after 22)
+  if (comboRun.landedGaps[2] !== R[2]) problems.push(`finisher recovery after a landed hit ${comboRun.landedGaps[2]}, want ${R[2]}`);
+  // a hit that deals 0 (a target that blocks, like the Bone Broker's abacus) is not a landed hit: the full recovery plays
+  const blocked = measureCombo({ setup: (w) => { w.dummy.onHit = (hit) => { hit.damage = 0; return true; }; } }, 3).gaps.slice(0, 2);
+  if (!eq(blocked, wantFull)) problems.push(`blocked string (0 damage): gaps ${blocked}, want the full recoveries ${wantFull}`);
+  const whiff = measureCombo({ dummy: { x: 900 } }, 3).gaps.slice(0, 2);
+  if (!eq(whiff, wantFull)) problems.push(`whiffed string: gaps ${whiff}, want the full recoveries ${wantFull}`);
+  // a press that only arrives late in a landed hit's recovery starts the next hit on that very tick
+  {
+    const w = world(); w.settle(); w.tap('attack');
+    w.tapAtSim('attack', S[0] + JW.combo.active_f[0] + 6);              // seen on recovery f7 of hit 1 (sim index = frames before it)
+    w.simTicks(30);
+    const r = runs(w.sim);
+    if (r.length !== 2 || r[1].start !== S[0] + JW.combo.active_f[0] + 6 + S[1]) problems.push(`late press on recovery f7 of a landed hit: hit 2's first box at sim ${r[1]?.start}, want ${S[0] + JW.combo.active_f[0] + 6 + S[1]}`);
+  }
+  // mashed string on a dummy: press to finisher contact, in loop ticks (hitstop included)
+  let mash = -1;
+  {
+    const w = world(); w.settle();
+    for (let k = 0; k < 80 && mash < 0; k++) { if (k % 5 === 0) w.tap('attack'); w.loop.step(1); const h = w.ev.filter((e) => e.type === 'hit'); if (h.length >= 3) mash = k; }
+  }
+  if (mash < 0 || mash > 44) problems.push(`mashed string: finisher contact on loop tick ${mash} after the first press (was 56 before the chain; want 44 or less)`);
+  // control: with the chain tuned away the landed string must measure as the full recoveries
+  const off = measureCombo({ tuning: { ...TUNING, combat: { ...TUNING.combat, chainFromRecoveryF: [99, 99] } } }, 3).gaps.slice(0, 2);
+  if (problems.length) fail('chain-on-hit', problems.join('; '));
+  else if (!eq(off, wantFull)) fail('chain-on-hit', `CONTROL: with the chain tuned away the landed string measured ${off}, not ${wantFull}`);
+  else pass('chain-on-hit', `landed hits 1 / 2: the next swing's boxes ${landed} sim ticks after the last active frame (recovery f${CH[0] - 1} / f${CH[1] - 1} + startup ${S[1]} / ${S[2]}); whiffs ${whiff}, blocked ${blocked}; finisher recovery ${comboRun.landedGaps[2]}; late press chains on its own tick; mashed finisher contact on loop tick ${mash}; chain-off control measured ${off} and was caught`);
 }
 
 // ---- 3. hitstop freezes exactly N ticks per tier, one event per tick, the largest wins -------------------
@@ -500,7 +550,8 @@ let comboRun = null;
     const w = world(); w.settle(); w.tap('attack');
     let guard = 0; while (!w.ev.some((e) => e.type === 'hit') && guard++ < 60) w.loop.step(1);
     w.tap('attack'); w.simTicks(40);                                        // seen on the first frozen tick
-    const r = runs(w.sim), S = JW.combo, end1 = S.startup_f[0] + S.active_f[0] + S.recovery_f[0];
+    // the hit landed, so hit 2 chains from recovery f(chain) (R4-fix): its startup f1 is that frame
+    const r = runs(w.sim), S = JW.combo, end1 = S.startup_f[0] + S.active_f[0] + TUNING.combat.chainFromRecoveryF[0] - 1;
     if (r.length !== 2 || r[1].start !== end1 + S.startup_f[1]) problems.push(`press during hitstop: ${r.length} swings, hit 2 at sim ${r[1]?.start} (want ${end1 + S.startup_f[1]})`);
   }
   if (problems.length) fail('crit-determinism', problems.join('; '));
@@ -522,6 +573,288 @@ let comboRun = null;
   }
   if (problems.length) fail('arc-geometry', problems.join('; '));
   else pass('arc-geometry', `c1 c2 c3 air: every active frame's box is its swept sector's bounds, far edge ${FERRY_POLE.reach} px, clipped at the floor`);
+}
+
+// ==== R4-fix (round-4 critics): feel during the stop, the lethal blow, the pogo lock, flash stamps, numbers ============
+
+// ---- 12. kick: one directional camera push per hit tick; shake and kick step THROUGH the hitstop ------------------
+{
+  const problems = [], KK = TUNING.combat.kick;
+  const cam = () => { const c = createCamera(); c.setBounds(0, 0, 4000, 2000); c.snapTo(2000, 1000); return c; };
+  /** the finisher on the dummy with a real camera; returns the view offset on every loop tick from the hit on */
+  const finisher = (o = {}) => {
+    const camera = cam(), w = world({ camera, ...o });
+    w.p.comboNext = 2; w.p.comboIdle = 0; w.settle(); w.tap('attack');
+    const base = { x: camera.x, y: camera.y }, seen = [];
+    let hitTick = -1;
+    for (let k = 0; k < 40; k++) {
+      w.loop.step(1);
+      if (hitTick < 0) { const h = w.ev.find((e) => e.type === 'hit'); if (h) hitTick = h.tick; }
+      if (hitTick >= 0) { const v = camera.view(1); seen.push({ frozen: w.frozen.includes(w.loop.tick - 1), dx: v.x - base.x, dy: v.y - base.y }); }
+    }
+    return { w, seen, hitTick, kicks: w.ev.filter((e) => e.type === 'kick') };
+  };
+  const a = finisher();
+  const stop = a.seen.filter((f) => f.frozen);
+  if (a.kicks.length !== 1 || a.kicks[0].a !== KK.finisher || a.kicks[0].b !== 0) problems.push(`finisher: kick events ${JSON.stringify(a.kicks.map((k) => [k.a, k.b]))}, want one [${KK.finisher}, 0] (facing right)`);
+  if (a.kicks[0] && a.kicks[0].tick !== a.hitTick) problems.push('the kick was not emitted on the hit tick');
+  if (stop.length !== JT.hitstop_f.finisher) problems.push(`finisher froze ${stop.length} ticks in this rig`);
+  const distinct = new Set(stop.map((f) => `${f.dx},${f.dy}`)).size;
+  if (distinct < 3) problems.push(`view offset over the ${stop.length} frozen ticks took ${distinct} value(s): ${stop.map((f) => `${f.dx},${f.dy}`).join(' ')} (want it to move: shake re-rolls and the kick decays)`);
+  if (!(a.seen[0].dx >= 2)) problems.push(`impact frame offset x ${a.seen[0].dx}, want the push along the blow (>= 2 px)`);
+  if (!(Math.abs(stop[stop.length - 1].dx) < Math.abs(a.seen[0].dx))) problems.push('the kick did not decay during the stop');
+  // light hit: 2 px, no shake; a hit to the LEFT pushes left
+  {
+    const camera = cam(), w = world({ camera, dummy: { x: 200 - 40 } });
+    w.p.facing = -1; w.settle(); w.input.script.hold('left'); w.simTicks(1); w.input.script.release('left'); w.tap('attack'); w.simTicks(12);
+    const k = w.ev.filter((e) => e.type === 'kick');
+    if (k.length !== 1 || k[0].a !== -KK.light || k[0].b !== 0) problems.push(`light hit facing left: kicks ${JSON.stringify(k.map((e) => [e.a, e.b]))}, want one [${-KK.light}, 0]`);
+    if (w.ev.some((e) => e.type === 'shake')) problems.push('a light hit shook the camera (shake_trauma.light is 0)');
+  }
+  // plunge: a direct dive hit kicks DOWN; two targets hit on one tick give ONE kick
+  {
+    const camera = cam(), w = world({ camera, dummy: { hp: 1000 } }); w.settle();
+    w.p.y -= 70; w.p.prevY = w.p.y; w.p.grounded = false; w.dummy.x = w.p.x - 2;
+    w.input.script.hold('down'); w.tap('attack'); w.simTicks(20);
+    const k = w.ev.filter((e) => e.type === 'kick');
+    if (!k[0] || k[0].a !== 0 || k[0].b !== KK.plunge) problems.push(`plunge direct hit: kick ${JSON.stringify(k[0] && [k[0].a, k[0].b])}, want [0, ${KK.plunge}]`);
+  }
+  {
+    const w = world({ camera: cam() }); w.kit.addTarget(createTarget({ id: 101, x: 226, y: FEET, hp: 1000, joss: null }));
+    w.settle(); w.tap('attack'); w.simTicks(12);
+    const hitTick = w.ev.find((e) => e.type === 'hit')?.tick;
+    const n = w.ev.filter((e) => e.type === 'hit' && e.tick === hitTick).length, k = w.ev.filter((e) => e.type === 'kick' && e.tick === hitTick).length;
+    if (n !== 2 || k !== 1) problems.push(`two targets on one tick: ${n} hits, ${k} kick event(s) (want 2 and 1)`);
+  }
+  // being hurt: pushed away from the blow, and the 8 frozen ticks shake
+  {
+    const camera = cam(), w = world({ camera }); w.settle();
+    w.kit.hurtPlayer(w.p, 10, w.p.x + 40, w.p.y);
+    const k = w.ev.find((e) => e.type === 'kick');
+    if (!k || k.a !== -KK.hurt) problems.push(`hurt from the right: kick ${k && k.a}, want ${-KK.hurt}`);
+    const offs = []; w.onFrozen = () => { const v = camera.view(1); offs.push(`${Math.round(v.x - camera.x)},${Math.round(v.y - camera.y)}`); };
+    w.simTicks(1);
+    if (new Set(offs).size < 4) problems.push(`hurt stop: view offsets ${offs.join(' ')} (want the shake to run through the ${offs.length} frozen ticks)`);
+  }
+  // control: a scene that never calls feel.frozen() holds one offset for the whole stop (the round-4 finding)
+  const ctl = finisher({ stepShake: false }), ctlStop = ctl.seen.filter((f) => f.frozen);
+  const ctlDistinct = new Set(ctlStop.map((f) => `${f.dx},${f.dy}`)).size;
+  if (problems.length) fail('kick-and-stop-shake', problems.join('; '));
+  else if (ctlDistinct !== 1) fail('kick-and-stop-shake', `CONTROL: without feel.frozen() the view still moved during the stop (${ctlDistinct} offsets)`);
+  else pass('kick-and-stop-shake', `finisher: one kick [${KK.finisher}, 0] on the hit tick, view offset over the ${stop.length} frozen ticks ${stop.map((f) => `${f.dx},${f.dy}`).join(' ')}; light ${KK.light} px (left hit pushes left, no shake); plunge [0, ${KK.plunge}]; two targets = one kick; hurt pushes ${KK.hurt} px away and shakes through its stop; no-frozen-step control held ${ctlStop[0].dx},${ctlStop[0].dy} for all ${ctlStop.length} ticks and was caught`);
+}
+
+// ---- 13. the lethal blow: a 20 f stop, 0.9 trauma, the body keeps a third of the knockback -------------------------
+{
+  const problems = [], L = TUNING.combat.lethal;
+  const die = (o = {}) => {
+    const w = world({ dummy: null, ...o }); w.settle();
+    const x0 = w.p.x;
+    w.kit.hurtPlayer(w.p, 500, w.p.x + 40, w.p.y);
+    const stopEv = w.ev.filter((e) => e.type === 'hitstop'), shakeEv = w.ev.filter((e) => e.type === 'shake');
+    w.simTicks(60);
+    return { stop: stopEv.map((e) => e.a), shake: shakeEv.map((e) => e.a), frozen: w.frozen.length, slid: Math.abs(w.p.x - x0), dead: w.p.dead, events: w.ev.filter((e) => e.type === 'x:player-dead').length };
+  };
+  const d = die();
+  if (!eq(d.stop, [L.hitstopF]) || !eq(d.shake, [L.trauma])) problems.push(`lethal hit asked for stop ${d.stop} shake ${d.shake}, want one ${L.hitstopF} and one ${L.trauma}`);
+  if (d.frozen !== L.hitstopF) problems.push(`lethal hit froze ${d.frozen} ticks`);
+  if (!d.dead || d.events !== 1) problems.push(`dead ${d.dead}, x:player-dead x${d.events}`);
+  if (!(d.slid <= 9)) problems.push(`the corpse slid ${d.slid} px (was 23; want 9 or less)`);
+  // a hit that does not kill keeps the hurt tier (8 / 0.7: check 8 asserts it); control: knockKeep 1 slides the old distance
+  const ctl = die({ tuning: { ...TUNING, combat: { ...TUNING.combat, lethal: { ...L, knockKeep: 1 } } } });
+  if (problems.length) fail('lethal-blow', problems.join('; '));
+  else if (ctl.slid <= 9) fail('lethal-blow', `CONTROL: with the full knockback the corpse slid only ${ctl.slid} px`);
+  else pass('lethal-blow', `the killing hit: ${d.frozen} frozen ticks (hurt tier ${JT.hitstop_f.player_hurt}), trauma ${d.shake[0]} (hurt ${JT.shake_trauma.player_hurt}), corpse slides ${d.slid} px; full-knockback control slid ${ctl.slid} px and was caught`);
+}
+
+// ---- 14. pogo: no new plunge for replungeLockF ticks after a bounce; the kept press dives when the lock ends -------
+{
+  const problems = [], LOCKF = TUNING.combat.replungeLockF;
+  /** plunge onto a planted dummy, hold down and mash attack every 2 loop ticks; returns the loop ticks between direct hits */
+  const pogo = (o = {}) => {
+    const w = world({ dummy: { hp: 100000, knockMult: 0 }, ...o }); w.settle();
+    w.p.y -= 60; w.p.prevY = w.p.y; w.p.grounded = false; w.dummy.x = w.p.x - 2; w.dummy.prevX = w.dummy.x;
+    w.input.script.hold('down');
+    for (let k = 0; k < 260; k++) { if (k % 2 === 0) w.tap('attack'); w.loop.step(1); }
+    const dives = w.ev.filter((e) => e.type === 'hit' && (e.d & HITX.PLUNGE) && !(e.d & HITX.SHOCK));
+    const gaps = dives.slice(1).map((e, i) => e.tick - dives[i].tick);
+    // sim ticks from each bounce to the next dive's hover start (state 'plunge' again)
+    const simAt = (tick) => w.sim.findIndex((s) => s.tick === tick);
+    const relock = dives.slice(0, -1).map((e) => { const i = simAt(e.tick); let j = i + 1; while (j < w.sim.length && w.sim[j].state !== 'plunge') j++; return j - i; });
+    return { n: dives.length, gaps, relock, dmg: dives.reduce((a, e) => a + e.c, 0), ticks: 260 };
+  };
+  const a = pogo();
+  if (a.n < 4) problems.push(`the mashed pogo chained only ${a.n} dives in 260 ticks (the kept press should re-dive after every lock)`);
+  if (a.relock.some((r) => r !== LOCKF)) problems.push(`sim ticks from a bounce to the next hover ${a.relock} (want ${LOCKF}: the kept press dives on the lock's last tick)`);
+  const dps = a.dmg / (a.ticks / 60), string = (10 + 10 + 18) / ((40 + 22) / 60);
+  if (!(dps < string)) problems.push(`pogo ${dps.toFixed(1)} dmg/s is not under the ground string's ${string.toFixed(1)}`);
+  // control: with the lock tuned away the dives come back at the round-4 rate (15 loop ticks apart)
+  const ctl = pogo({ tuning: { ...TUNING, combat: { ...TUNING.combat, replungeLockF: 0 } } });
+  if (problems.length) fail('pogo-lock', problems.join('; '));
+  else if (!(ctl.gaps[0] <= 16) || ctl.n <= a.n) fail('pogo-lock', `CONTROL: with the lock off the dives were ${ctl.gaps.slice(0, 4)} ticks apart (${ctl.n} dives)`);
+  else pass('pogo-lock', `mashed pogo on a planted target: ${a.n} dives in ${a.ticks} ticks, ${a.gaps[0]} loop ticks apart (${LOCKF}-tick lock, then the kept press dives) = ${dps.toFixed(1)} dmg/s against the string's ${string.toFixed(1)}; lock-off control: ${ctl.n} dives ${ctl.gaps[0]} ticks apart (${(ctl.dmg / (ctl.ticks / 60)).toFixed(1)} dmg/s) and was caught`);
+}
+
+// ---- 15. flash stamps and the blink: what a DRAW sees (the loop counts the tick up before it renders) ----------------
+{
+  const problems = [];
+  // the hero: hurt during update tick T; the frames drawn after tick T, T+1, ... read loop.tick T+1, T+2, ...
+  const w = world({ dummy: null }); w.settle();
+  const T0 = w.loop.tick;                                  // the next update's tick
+  w.inject = (ww) => { if (ww.loop.tick === T0) ww.kit.hurtPlayer(ww.p, 10, ww.p.x + 40, ww.p.y); };
+  const drawn = [], blink = [];
+  for (let k = 0; k < 90; k++) {
+    w.loop.step(1);
+    const lt = w.loop.tick;                                 // what a draw after this tick reads
+    drawn.push({ white: lt >= w.p.hurtTick && lt - w.p.hurtTick < 2, rim: w.kit.playerFlash(w.p, lt) === 1 });
+    blink.push({ hidden: w.kit.heroBlink(w.p), lock: w.p.hurtLock > 0, ifr: w.p.iframes });
+  }
+  const run = (key) => { let n = 0; while (drawn[n] && drawn[n][key]) n++; return n; };
+  if (run('white') !== 2) problems.push(`a 2-tick window on hurtTick shows on ${run('white')} drawn tick(s) from the hit frame on (want 2)`);
+  if (run('rim') !== JT.hit_flash.player_red_rim_f) problems.push(`kit.playerFlash is on for ${run('rim')} drawn ticks (want ${JT.hit_flash.player_red_rim_f})`);
+  // blink: never during the knockback lock, at most 2 hidden ticks in a row, 2 on / 2 off through the i-frames
+  let worst = 0, cur = 0, hiddenInLock = 0, hiddenTotal = 0, ifr = 0;
+  for (const b of blink) { if (b.ifr > 0) ifr++; if (b.hidden) { cur++; hiddenTotal++; if (b.lock) hiddenInLock++; } else cur = 0; if (cur > worst) worst = cur; }
+  if (worst !== 2) problems.push(`longest run of hidden ticks ${worst} (want 2 = blink_every_f ${JT.hurt_iframes.blink_every_f} / 2)`);
+  if (hiddenInLock) problems.push(`hidden on ${hiddenInLock} tick(s) of the knockback lock`);
+  if (hiddenTotal < 16) problems.push(`hidden on only ${hiddenTotal} of ${ifr} i-frame ticks`);
+  if (w.kit.heroBlink({ ...w.p, iframes: 6, hurtLock: 0, dead: true })) problems.push('a dead body blinks');
+  // a kit target: its flash is white on exactly the 2 frames drawn after the hit
+  {
+    const w2 = world(); w2.settle(); w2.tap('attack');
+    let guard = 0; while (!w2.ev.some((e) => e.type === 'hit') && guard++ < 60) w2.loop.step(1);
+    const f = [0, 1, 2, 3].map((k) => w2.kit.flash(w2.dummy, w2.loop.tick + k));
+    if (f[0] !== 1 || f[1] !== 1 || f[2] >= 1) problems.push(`target flash on the frames drawn after the hit: ${f} (want 1, 1, then the tint)`);
+  }
+  // control: the round-4 stamp (the update tick itself) shows one frame fewer
+  const old = { white: 0, rim: 0 };
+  for (let lt = T0 + 1; lt < T0 + 8; lt++) { if (lt - T0 < 2) old.white++; if (lt - T0 < JT.hit_flash.player_red_rim_f) old.rim++; }
+  if (problems.length) fail('flash-stamps-blink', problems.join('; '));
+  else if (old.white !== 1 || old.rim !== JT.hit_flash.player_red_rim_f - 1) fail('flash-stamps-blink', `CONTROL: stamping the update tick would show ${old.white} / ${old.rim} frames`);
+  else pass('flash-stamps-blink', `hurtTick = the first DRAWN tick: a 2-tick window shows 2 frames and the ${JT.hit_flash.player_red_rim_f} f rim ${run('rim')} (stamped with the update tick: ${old.white} and ${old.rim}, the round-4 finding); blink hides at most ${worst} ticks in a row (${hiddenTotal} of ${ifr} i-frame ticks), never in the knockback lock; target flash 1, 1, then tint`);
+}
+
+// ---- 16. a blocked swing: the target's stop is honoured, the string ends, nothing else fires -----------------------
+{
+  const problems = [];
+  const block = (flag) => {
+    const w = world();
+    w.dummy.onHit = (hit) => { hit.damage = 0; hit.hitstop = 2; if (flag) hit.blocked = true; return true; };
+    w.settle(); w.tap('attack'); w.simTicks(8);
+    const frozen = w.frozen.length, blocks = w.kit.stats.blocks, recoil = 200 - 6 + TUNING.combat.lungePx[0] - w.p.x;
+    w.tap('attack'); w.simTicks(40);
+    const r = runs(w.sim);
+    return { frozen, hits: w.ev.filter((e) => e.type === 'hit').length, kicks: w.ev.filter((e) => e.type === 'kick').length, second: r[1] ? r[1].start : -1, blocks, recoil };
+  };
+  const a = block(true), S = JW.combo.startup_f, A = JW.combo.active_f, R = JW.combo.recovery_f;
+  if (a.frozen !== 2 || a.blocks !== 1) problems.push(`blocked swing: ${a.frozen} frozen ticks, ${a.blocks} block(s) counted (want 2 and 1)`);
+  if (a.hits || a.kicks) problems.push(`a blocked swing emitted ${a.hits} hit / ${a.kicks} kick event(s)`);
+  // the kept press starts hit ONE again (startup 5) after the whole recovery
+  if (a.second !== S[0] + A[0] + R[0] + S[0]) problems.push(`after a block the next swing's first box is at sim ${a.second}, want ${S[0] + A[0] + R[0] + S[0]} (hit 1 again, full recovery)`);
+  // control: 0 damage WITHOUT the blocked flag (an elite ward, i-frames) is ignored as before: no stop, the string goes on
+  const ctl = block(false);
+  if (problems.length) fail('blocked-swing', problems.join('; '));
+  else if (ctl.frozen !== 0 || ctl.second !== S[0] + A[0] + R[0] + S[1]) fail('blocked-swing', `CONTROL: an unflagged 0-damage hit froze ${ctl.frozen} ticks, next swing at ${ctl.second}`);
+  else pass('blocked-swing', `hit.blocked: the target's 2-tick stop runs, no hit / kick event, the next press is hit 1 after the full recovery (first box at sim ${a.second}); unflagged 0-damage control: no stop, hit 2 at sim ${ctl.second}`);
+}
+
+// ---- 16b. a dash pressed while an attack forbids it is held and fires on the first cancellable frame (combat-feel F5) ----
+{
+  const problems = [], S = JW.combo.startup_f, A = JW.combo.active_f;
+  /** the finisher (whiffed); dash pressed so it is seen on sim index `at`; returns the sim index the dash starts on (-1 never) */
+  const run = (at, o = {}) => {
+    const w = world({ dummy: null, ...o }); w.p.comboNext = 2; w.p.comboIdle = 0; w.settle();
+    w.tap('attack'); w.simTicks(at); w.tap('dash'); w.simTicks(40);
+    return { dash: w.sim.findIndex((s) => s.dash), swings: runs(w.sim).length, active: runs(w.sim)[0]?.len ?? 0 };
+  };
+  const rec1 = S[2] + A[2];                                 // sim index of the finisher's recovery f1
+  for (const at of [2, 4, 7, 9, 12]) {                      // startup f3, f5, f8, active f1, f4
+    const r = run(at);
+    if (r.dash !== rec1 || r.swings !== 1 || r.active !== A[2]) problems.push(`dash pressed on finisher tick ${at + 1}: dash at sim ${r.dash} (want recovery f1 = ${rec1}), ${r.swings} swing, ${r.active} active frames`);
+  }
+  // startup f1-2 still cancel at once (the lock's rule), and a held press does not outlive a hurt
+  { const r = run(1); if (r.dash !== 1 || r.swings !== 0) problems.push(`dash on startup f2: dash at ${r.dash}, ${r.swings} swing(s)`); }
+  {
+    const w = world({ dummy: null }); w.p.comboNext = 2; w.p.comboIdle = 0; w.settle();
+    w.tap('attack'); w.simTicks(4); w.tap('dash'); w.simTicks(2); w.kit.hurtPlayer(w.p, 5, w.p.x + 40, w.p.y); w.simTicks(40);
+    if (w.sim.some((s) => s.dash)) problems.push('a dash held through an attack fired after the hero was hit out of it');
+  }
+  // control: with the hold tuned away the round-4 behaviour returns (the press dies in the 6 f buffer)
+  const ctl = run(4, { tuning: { ...TUNING, combat: { ...TUNING.combat, dashHoldF: -1 } } });
+  if (problems.length) fail('dash-hold', problems.join('; '));
+  else if (ctl.dash !== -1) fail('dash-hold', `CONTROL: with the hold off a dash pressed on finisher tick 5 still came out (sim ${ctl.dash})`);
+  else pass('dash-hold', `a dash pressed on finisher ticks 3, 5, 8, 10 or 13 starts on recovery f1 (sim ${rec1}); startup f2 still cancels at once; a hurt drops the held press; hold-off control never dashed and was caught`);
+}
+
+// ---- 17. combat FX: damage numbers, the hurt spray, the i-frame dim --------------------------------------------------
+{
+  const problems = [];
+  /** a renderer that records what the FX submit */
+  const fakeRenderer = () => { const calls = { sprites: [], rects: 0, lights: 0 }; let n = 0; return { calls, atlas: { add: (name, buf) => ({ name, w: buf.w, h: buf.h, id: n++ }) }, sprite(reg, x, y, layer, z) { calls.sprites.push({ name: reg.name, x, y, z }); }, rect() { calls.rects++; }, light() { calls.lights++; } }; };
+  const digitsDrawn = (r) => r.calls.sprites.filter((c) => /^fx\.num/.test(c.name));
+  const mk = (seed = 7) => {
+    const w = world({ seed });
+    const fx = createCombatFx({ events: w.events, seed, land: false, dash: false });
+    const hero = new PixelBuf(64, 48, MAT.ACTOR); for (let y = 12; y < 44; y++) for (let x = 26; x < 38; x++) hero.set(x, y, 0x1a1626, MAT.ACTOR, 4, 0);
+    fx.setHero(() => hero, 32, 44); fx.enter({ seed });
+    const upd = w.loop;                                     // fx.tick runs after kit.resolve on sim ticks only (as in play.js)
+    w.fxTick = () => fx.tick(w.p, w.loop.tick - 1);
+    return { w, fx, hero, upd };
+  };
+  // (a) one number per hit, the hit's damage, rising 12 px over 30 loop ticks and gone after
+  {
+    const { w, fx } = mk(); w.settle(); w.tap('attack');
+    let guard = 0; while (!w.ev.some((e) => e.type === 'x:dmg') && guard++ < 60) { w.loop.step(1); w.fxTick(); }
+    const ev = w.ev.find((e) => e.type === 'x:dmg'), nums = fx.numbers();
+    if (!ev || ev.c !== 10 || nums.length !== 1 || nums[0].value !== 10 || nums[0].crit) problems.push(`first hit: x:dmg ${JSON.stringify(ev && [ev.a, ev.b, ev.c])}, numbers ${JSON.stringify(nums)}`);
+    if (ev && (Math.abs(ev.a - (w.dummy.x + w.dummy.w / 2)) > 1 || ev.b !== Math.round(w.dummy.y))) problems.push(`the number is not anchored on the struck body's top centre: ${ev.a},${ev.b} vs ${w.dummy.x + w.dummy.w / 2},${w.dummy.y}`);
+    const born = w.loop.tick - 1, ys = [];
+    for (const age of [1, 10, 30, 33, 34]) { const r = fakeRenderer(); fx.draw(r, born + age, w.p); const d = digitsDrawn(r); ys.push(d.length ? d[0].y : null); if (age === 1 && (d.length !== 2 || d[0].name !== 'fx.num.1' || d[1].name !== 'fx.num.0' || d[1].x - d[0].x !== 4)) problems.push(`"10" drew ${JSON.stringify(d)}`); }
+    if (ys[0] === null || ys[2] === null || ys[0] - ys[2] < 11 || ys[0] - ys[2] > 12 || !(ys[1] < ys[0]) || ys[4] !== null) problems.push(`rise by age 1 / 10 / 30 / 33 / 34: ${ys} (want about 12 px up by 30, gone at 34)`);
+  }
+  // (b) the finisher adds a second number (not merged: it lands more than 6 ticks later); a crit is drawn in wrath
+  {
+    const { w, fx } = mk(); w.settle();
+    for (let k = 0; k < 60; k++) { if (k % 5 === 0) w.tap('attack'); const n0 = w.sim.length; w.loop.step(1); if (w.sim.length > n0) w.fxTick(); }
+    const vals = w.ev.filter((e) => e.type === 'x:dmg').map((e) => e.c);
+    if (!eq(vals.slice(0, 3), [10, 10, 18]) || fx.stats.numbers < 3) problems.push(`string numbers ${vals}, fx made ${fx.stats.numbers}`);
+    const c = mk(); c.w.kit.critChance = 1; c.w.settle(); c.w.tap('attack');
+    let guard = 0; while (!c.w.ev.some((e) => e.type === 'x:dmg') && guard++ < 60) { c.w.loop.step(1); c.w.fxTick(); }
+    const r = fakeRenderer(); c.fx.draw(r, c.w.loop.tick, c.w.p);
+    const d = digitsDrawn(r);
+    if (c.fx.numbers()[0]?.value !== 20 || !c.fx.numbers()[0]?.crit || !d.every((q) => /^fx\.numCrit/.test(q.name)) || d.length !== 2) problems.push(`crit number: ${JSON.stringify(c.fx.numbers())} drew ${d.map((q) => q.name)}`);
+  }
+  // (c) two bodies struck on one tick, 4 px apart: the numbers merge into one sum
+  {
+    const { w, fx } = mk(); w.kit.addTarget(createTarget({ id: 101, x: 228, y: FEET, hp: 1000, joss: null }));
+    w.settle(); w.tap('attack'); w.simTicks(8); w.fxTick();
+    const n = fx.numbers();
+    if (w.ev.filter((e) => e.type === 'x:dmg').length !== 2 || n.length !== 1 || n[0].value !== 20) problems.push(`two bodies on one tick: ${JSON.stringify(n)} (want one number, 20)`);
+  }
+  // (d) hurt: the spray flies away from the blow; (e) i-frames: the dimmed copy sits behind the sprite, half its pixels
+  {
+    const { w, fx } = mk(); w.settle();
+    const p0 = fx.info().particles;
+    w.kit.hurtPlayer(w.p, 10, w.p.x + 40, w.p.y); fx.tick(w.p, w.loop.tick);
+    if (fx.info().particles - p0 !== 10 || fx.stats.hurts !== 1) problems.push(`hurt spray: ${fx.info().particles - p0} particles`);
+    if (fx.info().dim) problems.push('the dim copy is drawn during the knockback lock (the hurt pose is never hidden)');
+    w.simTicks(JT.hurt_input_lock.value + 2); fx.tick(w.p, w.loop.tick);
+    const r = fakeRenderer(); fx.draw(r, w.loop.tick, w.p);
+    const dimS = r.calls.sprites.find((c) => c.name === 'fx.dim');
+    if (!fx.info().dim || !dimS || !(dimS.z < 128)) problems.push(`i-frames after the lock: dim ${fx.info().dim}, sprite ${JSON.stringify(dimS)} (want it behind the hero's z 128)`);
+    if (dimS && (dimS.x !== w.p.x + 6 - 32 || dimS.y !== w.p.y + 28 - 44)) problems.push('the dim copy is not on the hero');
+    w.p.iframes = 0; fx.tick(w.p, w.loop.tick + 1);
+    if (fx.info().dim) problems.push('the dim copy outlived the i-frames');
+    const P = await import('../../src/game/fx/paint.js');
+    const src = new PixelBuf(16, 16, MAT.ACTOR); for (let y = 2; y < 14; y++) for (let x = 3; x < 13; x++) src.set(x, y, 0x1a1626, MAT.ACTOR, 4, 0);
+    const dst = P.dimInto(new PixelBuf(16, 16, MAT.ACTOR), src);
+    let a = 0, b = 0, alien = 0; for (let i = 0; i < 256; i++) { if (src.color[i * 4 + 3]) a++; if (dst.color[i * 4 + 3]) { b++; if (!src.color[i * 4 + 3]) alien++; } }
+    if (b * 2 !== a || alien) problems.push(`dimInto kept ${b} of ${a} pixels, ${alien} outside the silhouette (want exactly half, none outside)`);
+  }
+  // control: an FX runtime that never entered a room draws no number
+  { const ev = createEvents(), fx = createCombatFx({ events: ev, seed: 1 }); ev.emit('x:dmg', 10, 10, 10, 0); if (fx.numbers().length) problems.push('CONTROL: an inactive FX runtime made a number'); }
+  if (problems.length) fail('fx-numbers-hurt-dim', problems.join('; '));
+  else pass('fx-numbers-hurt-dim', 'a hit raises its damage as a 3x5 number from the struck body (12 px in 30 loop ticks, gone at 34), crits in wrath, two bodies on one tick merge, the string reads 10 / 10 / 18; a hurt sprays 10 chips; the i-frame dim copy sits behind the sprite after the knockback lock, exactly half the silhouette; an inactive runtime draws nothing (control)');
 }
 
 // ---- optional: FX contact sheets (looked at, never asserted on) ------------------------------------------------------

@@ -677,6 +677,184 @@
     "vy": 0,
     "cleaned": true
    }
+  },
+  "double_jump": {
+   "id": "hero.double_jump",
+   "rig": "hero.v2",
+   "loop": false,
+   "poses": {
+    "double_jump_0": {
+     "root": [
+      0,
+      -15
+     ],
+     "rot": {
+      "spine": 18,
+      "neck": 8,
+      "head": 10,
+      "shoulder_n": 2.33,
+      "elbow_n": -119.41,
+      "shoulder_f": 50,
+      "elbow_f": -70,
+      "hip_n": -77.93,
+      "knee_n": 108.35,
+      "ankle_n": -16.43,
+      "hip_f": -59.84,
+      "knee_f": 98.28,
+      "ankle_f": -8.44,
+      "weapon": -62.92
+     }
+    },
+    "double_jump_1": {
+     "root": [
+      -6.89,
+      -20.78
+     ],
+     "rot": {
+      "root": 80,
+      "spine": 26,
+      "neck": 8,
+      "head": 10,
+      "shoulder_n": -68.68,
+      "elbow_n": -0.53,
+      "shoulder_f": 50,
+      "elbow_f": -70,
+      "hip_n": -41.63,
+      "knee_n": 0.43,
+      "ankle_n": 51.2,
+      "hip_f": -35.04,
+      "knee_f": 0.43,
+      "ankle_f": 60.61,
+      "weapon": -118.79
+     },
+     "hide": [
+      "mask"
+     ]
+    },
+    "double_jump_2": {
+     "root": [
+      0,
+      -29
+     ],
+     "rot": {
+      "root": 180,
+      "spine": 26,
+      "neck": 8,
+      "head": 10,
+      "shoulder_n": -31.5,
+      "elbow_n": -0.53,
+      "shoulder_f": 50,
+      "elbow_f": -70,
+      "hip_n": -10.14,
+      "knee_n": 0.43,
+      "ankle_n": 19.71,
+      "hip_f": -5.66,
+      "knee_f": 0.43,
+      "ankle_f": 31.22,
+      "weapon": -155.98
+     }
+    },
+    "double_jump_3": {
+     "root": [
+      6.89,
+      -20.78
+     ],
+     "rot": {
+      "root": 280,
+      "spine": 26,
+      "neck": 8,
+      "head": 10,
+      "shoulder_n": 3.12,
+      "elbow_n": -0.53,
+      "shoulder_f": 50,
+      "elbow_f": -70,
+      "hip_n": -12.78,
+      "knee_n": 57.68,
+      "ankle_n": -34.91,
+      "hip_f": 8.85,
+      "knee_f": 24.2,
+      "ankle_f": -7.04,
+      "weapon": 169.41
+     },
+     "hide": [
+      "mask"
+     ]
+    },
+    "double_jump_4": {
+     "root": [
+      0,
+      -15
+     ],
+     "rot": {
+      "spine": 6,
+      "neck": -2,
+      "shoulder_n": -30.03,
+      "elbow_n": -87.62,
+      "shoulder_f": -140,
+      "elbow_f": -10,
+      "hip_n": -69.78,
+      "knee_n": 99.48,
+      "ankle_n": -9.7,
+      "hip_f": -48.65,
+      "knee_f": 83.05,
+      "ankle_f": 5.6,
+      "weapon": -62.35
+     },
+     "tr": {
+      "c_hf": [
+       3.5,
+       -1
+      ],
+      "c_hb": [
+       2.5,
+       -2.5
+      ]
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "double_jump_0",
+     "ticks": 2,
+     "ease": "step"
+    },
+    {
+     "pose": "double_jump_1",
+     "ticks": 2,
+     "ease": "step"
+    },
+    {
+     "pose": "double_jump_2",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "double_jump_3",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "double_jump_4",
+     "ticks": 3,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "ring"
+    }
+   ],
+   "ik": {},
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "DESIGN_LOCK double_jump (flip + ring)",
+    "critique": null,
+    "fixes": [],
+    "speed": 140,
+    "vy": -200,
+    "cleaned": true
+   }
   }
  },
  "source": {

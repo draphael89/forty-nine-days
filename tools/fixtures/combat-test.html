@@ -254,7 +254,8 @@ try {
     followTg.facing = player.facing; followTg.grounded = player.grounded; followTg.landed = player.landed; followTg.idle = player.state === 'idle';
     camera.follow(followTg);
   }
-  function frozen() { player.prevX = player.x; player.prevY = player.y; camera.px = camera.x; camera.py = camera.y; }
+  // R4-fix: feel.frozen() steps the camera's shake clock and kick decay, so the shake runs THROUGH the stop (combat-feel F6)
+  function frozen() { player.prevX = player.x; player.prevY = player.y; camera.px = camera.x; camera.py = camera.y; feel.frozen(); }
 
   /** @type {any} */ let boxes = null;
   const U = { ink: rampAt('ui.panel_ink', 0), dim: rampAt('ui.panel_ink', 3), mid: rampAt('ui.panel_text', 0), hi: rampAt('ui.panel_text', 2), pearl: rampAt('ui.pickup_pearl', 1), red: rampAt('ui.hp_red', 1), red2: rampAt('ui.hp_red', 2), grey: rampAt('ui.fading_grey', 1), cyan: rampAt('hero.soul_cyan', 2), cyan0: rampAt('hero.soul_cyan', 0), yellow: rampAt('ui.light_earth_yellow', 2) };
@@ -269,9 +270,9 @@ try {
     renderer.light(350, FLOOR_Y - 150, 40, 300, rampAt('ui.light_wind_white', 1), 0.8, 0, false);                          // neutral sky fill through the break (keeps lit albedo on its own ramp)
     dummy.draw(renderer, loop.tick, alpha, kit.flash);
     const px = Math.round(player.prevX + (player.x - player.prevX) * alpha), py = Math.round(player.prevY + (player.y - player.prevY) * alpha);
-    const blink = !player.dead && player.iframes > 0 && player.hurtLock === 0 && ((player.iframes >> 2) & 1) === 1;
+    const blink = kit.heroBlink(player);          // R4-fix: 2 on / 2 off (the FX draw the dimmed copy behind the sprite)
     if (!fx.heroHidden() && !blink) {
-      if (hero) hero.draw(px + 6, py + 28);
+      if (hero) hero.draw(px + 6, py + 28, loop.tick);
       else renderer.sprite(standIn, px + 6 - 7, py + 28 - 29, LAYER.ACTORS, 128, player.facing < 0, U.red2, kit.playerFlash(player, loop.tick) * 0.7);
     }
     fx.draw(renderer, loop.tick, player);

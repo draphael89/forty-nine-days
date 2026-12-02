@@ -18,6 +18,7 @@
 //   grip                 px from the near hand to the far-hand socket along the pole (default -7 = toward the butt)
 //   z, tr, emis, hide, show, smear   passed through to the pose JSON
 //   two                  true = show the far glove on the pole (implied by hf: 'pole')
+//   rootRot              degrees the whole figure turns about the pelvis (+ = a forward roll), applied after the IK
 
 import { createRig, createPose, poseFromJSON, poseToJSON } from '../../../engine/anim/rig.js';
 import { HERO } from './rig.js';
@@ -56,6 +57,9 @@ export function key(k) {
   if (k.hf === 'pole') {
     for (let it = 0; it < 2; it++) { rig.rawFK(p); rig.solveIK(p, { hand_f: [rig.rx[ji.grip_f], rig.ry[ji.grip_f], 1, NaN, 1, k.bf ?? 0] }); }
   }
+  // R4-fix: rootRot turns the whole solved figure about its pelvis (the double jump's tuck-flip). Applied after
+  // the IK, so targets are written for the upright figure.
+  if (k.rootRot) p.rot[ji.root] = k.rootRot;
   const out = poseToJSON(rig, p);
   if (k.z) out.z = { ...k.z };
   if (k.emis) out.emis = { ...k.emis };

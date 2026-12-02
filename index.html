@@ -6,7 +6,9 @@
 <title>Forty-Nine Days</title>
 <style>
   html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
-  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  /* object-fit: when the window is smaller than one 640x360 frame the renderer keeps a 640x360 backing store and
+     the page shrinks it to fit, whole frame visible (R4-fix); otherwise the backing store matches the element */
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; object-fit: contain; }
   #boot-error {
     position: fixed; inset: 0; margin: 0; padding: 32px; box-sizing: border-box;
     background: #07070c; color: #efeaf5; font: 14px/1.5 ui-monospace, Menlo, monospace;

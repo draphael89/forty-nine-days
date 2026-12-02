@@ -15,6 +15,9 @@
 // - part flags: `thin` (1 px parts survive the orphan cleanup), `noOutline` (no outer outline is
 //   grown from this part: streamers, thin weapons), `hidden`.
 // - rig.rawFK(pose): unquantised joint positions into rig.rx / rig.ry (IK targets at runtime).
+// R4-fix: part flag `rimTop: idx`: a pixel of the part that sits directly under the OUTER outline takes ramp
+//   step idx (the lit top edge of a dark figure: LOCK 6.4's cool rim, painted, so it holds in any room).
+//   pose.z never changes it. rasterize's `o.noRim` leaves it out (the checks' negative control).
 //
 // - Skeleton: joints with a parent, an offset in the parent's frame and a rest angle. Angles are
 //   DEGREES, 0 = forward (+x when facing right), 90 = down (y-down). A pose stores per-joint
@@ -202,11 +205,11 @@ export function createRig(def, opts = {}) {
     rawW: new Float64Array(J), qW: new Float64Array(J), qStep: new Int32Array(J), qInit: new Uint8Array(J),
     jx: new Float64Array(J), jy: new Float64Array(J), sx: new Float64Array(J), sy: new Float64Array(J),
     rx: new Float64Array(J), ry: new Float64Array(J), rw: new Float64Array(J),
-    lagWX, lagWY, hasLag: lagWX.some((v) => v !== 0) || lagWY.some((v) => v !== 0),
+    lagWX, lagWY, hasLag: lagWX.some((v) => v !== 0) || lagWY.some((v) => v !== 0), hasRim: def.parts.some((p) => p.rimTop != null),
     facing: 1, quant, hyst,
     // secondary
-    chain: def.chain ? createChain({ n: def.chain.n, seg: def.chain.seg, seed: opts.seed ?? 1, gravity: def.chain.gravity ?? 300, damping: def.chain.damping ?? 0.9, wind: def.chain.wind ?? 80, wave: def.chain.wave, wavePeriod: def.chain.wavePeriod, waveLen: def.chain.waveLen, maxBend: def.chain.maxBend, iters: def.chain.iters }) : null,
-    chainLive: false, wax: 0, way: 0, pwax: NaN, pway: NaN, pvy0: NaN, tick: 0,
+    chain: def.chain ? createChain({ n: def.chain.n, seg: def.chain.seg, seed: opts.seed ?? 1, gravity: def.chain.gravity ?? 300, damping: def.chain.damping ?? 0.9, wind: def.chain.wind ?? 80, wave: def.chain.wave, wavePeriod: def.chain.wavePeriod, waveLen: def.chain.waveLen, maxBend: def.chain.maxBend, iters: def.chain.iters, taut: def.chain.taut, lift: def.chain.lift }) : null,
+    chainLive: false, wax: 0, way: 0, pwax: NaN, pway: NaN, pvy0: NaN, tick: 0, chainLift: 1, chainDrift: 1,   // R4-fix: per-state scarf buoyancy / drift scales (the puppet sets them)
     hem: createSpring(5, 0.5), hurt: createSpring(6, 0.45),
     // world-space lag springs (px): x follows -vx, y follows -vy of the anchor; hem.x mirrors lagW.x into rig space
     lagW: createSpring(LG.hz ?? 5, LG.zeta ?? 0.5), lift: createSpring(LG.hzY ?? 4, LG.zetaY ?? 0.45),
@@ -301,7 +304,7 @@ function sampleClipInto(rig, clip, tick, out) {
   const f = clip.frames[k];
   if (!f.ease || f.ease === 'step' || (!clip.loop && k === n - 1)) return copyPose(poses[k], out);
   const u = (tick - clip.starts[k]) / f.ticks;
-  const e = f.ease === 'in2' ? u * u : f.ease === 'out2' ? 1 - (1 - u) * (1 - u) : u;
+  const e = f.ease === 'in2' ? u * u : f.ease === 'out2' ? 1 - (1 - u) * (1 - u) : f.ease === 'in4' ? u * u * u * u : u;
   return blendPose(poses[k], poses[(k + 1) % n], Math.max(0, Math.min(1, e)), out);
 }
 
@@ -323,6 +326,9 @@ function applyLayers(rig, pose, o) {
     const s = Math.sin((tick / 144) * 2 * Math.PI);             // 2.4 s at 60 Hz
     r[ji.chest] += 2 * s * bw; r[ji.neck] -= 1 * s * bw;
     pose.root[1] += (s > 0.6 ? 1 : 0) * bw;                       // 1 px chest drop at the bottom of the breath
+    // R4-fix (motion critic 10): the breath shows on the head. It settles 1 px into the shoulders on the out-breath
+    // (before and after the chest drop), so an idle figure changes about 60 px four times per breath instead of 0-18.
+    if (s > 0.2 && bw >= 0.5) pose.tr[ji.neck * 2] -= 1;
   }
   const lw = o.lean ?? 1;
   if (lw > 0 && o.vx) {
@@ -406,11 +412,12 @@ function stepSecondary(rig, dt, anchorX, anchorY) {
   springStep(rig.lagW, dt); springStep(rig.lift, dt); springStep(rig.hurt, dt);
   rig.hem.x = rig.lagW.x * rig.facing * rig.lagScale; rig.hem.v = rig.lagW.v * rig.facing; rig.hem.target = rig.lagW.target * rig.facing;
   if (ch && rig.chain) {
+    rig.chain.lift = (ch.lift ?? 0) * rig.chainLift;
     const s = rig.jointIndex[ch.socket], a = rig.qW[s] * D2R;
     const lx = rig.jx[s] + ch.off[0] * Math.cos(a) - ch.off[1] * Math.sin(a), ly = rig.jy[s] + ch.off[0] * Math.sin(a) + ch.off[1] * Math.cos(a);
     const sx = anchorX + rig.facing * lx, sy = anchorY + ly;
     if (!rig.chainLive) { resetChain(rig.chain, sx, sy, -rig.facing, 0.6); rig.chainLive = true; }
-    if (ch.drift) rig.chain.driftX = -rig.facing * ch.drift;
+    if (ch.drift) rig.chain.driftX = -rig.facing * ch.drift * rig.chainDrift;
     stepChain(rig.chain, dt, sx, sy, rig.tick);
   }
   rig.tick++;
@@ -525,6 +532,12 @@ function rasterize_(rig, pose, buf, o) {
   cleanupMask(rig, buf);
   const oc = o?.outline === false ? -1 : (o?.outline ?? rig.def.outline ?? HERO_OUTLINE);
   if (oc >= 0) outlineOuter(rig, buf, oc);
+  if (oc >= 0 && rig.hasRim && !o?.noRim) rimTop(rig, buf, ramps);
+  // R4-fix: the hurt rim (DESIGN_LOCK hit_flash.player_red_rim_f): the OUTLINE turns to o.rim (an emissive colour)
+  if (o?.rim) {
+    const rc = o.rim, C = buf.color;
+    for (let i = 0; i < buf.w * buf.h; i++) if (rig.partId[i] === 255) { C[i * 4] = (rc >> 16) & 255; C[i * 4 + 1] = (rc >> 8) & 255; C[i * 4 + 2] = rc & 255; buf.data[i * 4 + 1] = 150; }
+  }
   if (flash > 0) {
     const fe = Math.round(160 * Math.min(1, flash));
     for (let i = 0; i < buf.w * buf.h; i++) {
@@ -643,6 +656,19 @@ function cleanupMask(rig, buf) {
       for (let k = 0; k < 4; k++) { C[t + k] = C[s + k]; buf.data[t + k] = buf.data[s + k]; }
       buf.hf[y * w + x] = buf.hf[y * w + x - 1]; rig.partId[y * w + x] = rig.partId[y * w + x - 1];
     }
+  }
+}
+
+/** R4-fix: the lit top edge. A `rimTop` part's pixel directly under an outer-outline pixel takes the part's rim step. */
+function rimTop(rig, buf, ramps) {
+  const { w, h } = buf, pid = rig.partId, parts = rig._parts, C = buf.color;
+  for (let y = 1; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x, id = pid[i];
+    if (!id || id === 255 || pid[i - w] !== 255) continue;
+    const p = parts[id - 1];
+    if (p.rimTop == null) continue;
+    const cols = ramps && ramps[p.name] ? ramps[p.name] : p.colors, c = cols[Math.min(cols.length - 1, p.rimTop)];
+    C[i * 4] = (c >> 16) & 255; C[i * 4 + 1] = (c >> 8) & 255; C[i * 4 + 2] = c & 255;
   }
 }
 

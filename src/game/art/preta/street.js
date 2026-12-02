@@ -17,7 +17,7 @@
 
 import { MAT } from '../../../engine/art/materials.js';
 import { fbm } from '../../../engine/core/rng.js';
-import { R, at, clampi, r01, patch, skull, skullPile, wood, sootStone } from './kit.js';
+import { R, UNLIT_FAR, at, clampi, r01, patch, skull, skullPile, wood, sootStone } from './kit.js';
 
 const T16 = 16;
 export const BONE_LIT = Object.freeze({ d: R.soot[1], s: R.bone[1], b: R.bone[2], l: R.bone[3] });
@@ -36,6 +36,8 @@ export const CLOTH_RUST = Object.freeze([R.soot[2], R.bone[0], R.bone[1], R.lamp
 export function nicheWall(b, x, y, cols, rows, seed, o = {}) {
   const CW = o.cw ?? 24, CH = o.ch ?? 28, lamps = [];
   const W = cols * CW + 2, H = rows * CH + 3;
+  // the wall's one unlit block (2 x 2, or 1 x 2 on a narrow wall), placed by the seed
+  const dbw = cols >= 3 && o.variants !== false ? 2 : 0, dbh = rows >= 3 ? 2 : 0, dbc = dbw ? Math.floor(r01(seed + 7, 1, 1) * (cols - dbw + 1)) : -9, dbr = dbh ? Math.floor(r01(seed + 7, 2, 2) * (rows - dbh + 1)) : -9;
   // frame mass
   for (let yy = 0; yy < H; yy++) for (let xx = 0; xx < W; xx++) {
     const top = yy < 2, t = top ? (yy === 0 ? 4 : 2) : 2 + Math.max(0, patch(seed + 1, x + xx, y + yy, 34, 0.72, 0.1));
@@ -43,7 +45,12 @@ export function nicheWall(b, x, y, cols, rows, seed, o = {}) {
   }
   for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
     const x0 = x + 1 + c * CW, y0 = y + 2 + r * CH, cs = (seed + c * 131 + r * 977) >>> 0;
-    const lit = !(o.dark?.(c, r)) && r01(cs, 1, 2) > (o.unlit ?? 0.1);
+    // R4-fix (style-preta / blind-ab "identical cells, no calm zone"): about 28% of the cells are variants (an empty
+    // niche with a pinch of ash, a guttered lamp that gives no light, a jawless skull turned away, a cracked arch)
+    // and one block of the wall has gone dark altogether
+    const vk = o.variants === false ? 1 : r01(cs, 9, 9), inBlock = c >= dbc && c < dbc + dbw && r >= dbr && r < dbr + dbh;
+    const variant = vk < 0.09 ? 'empty' : vk < 0.17 ? 'guttered' : vk < 0.23 ? 'jawless' : vk < 0.29 ? 'cracked' : 'full';
+    const lit = !(o.dark?.(c, r)) && !inBlock && variant !== 'empty' && variant !== 'guttered' && r01(cs, 1, 2) > (o.unlit ?? 0.1);
     const ox0 = 3, ox1 = CW - 3, oy0 = 3, oy1 = CH - 4, rad = (ox1 - ox0) / 2, acx = CW / 2, acy = oy0 + rad;
     const fx = Math.floor(CW / 2), fy = oy1 - 4;
     for (let ly = 0; ly < CH; ly++) for (let lx = 0; lx < CW; lx++) {
@@ -59,16 +66,28 @@ export function nicheWall(b, x, y, cols, rows, seed, o = {}) {
       const d = Math.hypot(lx + 0.5 - (fx + 0.5), (ly + 0.5 - fy) * 1.15);
       let c0, e = 0;
       if (lit) {
-        if (d < 2.6) { c0 = R.rust[2]; e = 110; } else if (d < 5.2) { c0 = R.rust[1]; e = 60; } else if (d < 8.6) { c0 = R.rust[0]; e = 26; } else c0 = d < 12 ? R.soot[1] : R.soot[0];
+        // the flame lights its own recess more than the wall face (the aggregated wall light is lower now)
+        if (d < 2.6) { c0 = R.rust[3]; e = 140; } else if (d < 5.2) { c0 = R.rust[2]; e = 90; } else if (d < 8.6) { c0 = R.rust[1]; e = 44; } else { c0 = d < 12 ? R.rust[0] : R.soot[1]; e = d < 12 ? 16 : 0; }
       } else c0 = d < 9 ? R.soot[1] : R.soot[0];
       b.set(px, py, c0, MAT.BACKWALL, 1, e);
     }
     // the skull, set back in the niche, lit from the lamp below
     const sk = lit ? { d: R.soot[0], s: R.soot[2], b: R.soot[3], l: R.soot[4] } : { d: R.soot[0], s: R.soot[1], b: R.soot[2], l: R.soot[3] };
-    skull(b, x0 + fx + (r01(cs, 3, 4) < 0.3 ? -1 : 0), y0 + oy1 - 13, 5, sk, { m: MAT.BACKWALL, h: 2, e: lit ? 0.1 : 0, turn: r01(cs, 5, 6) < 0.3 ? -1 : r01(cs, 5, 6) > 0.7 ? 1 : 0 });
+    if (variant === 'empty') {
+      for (let k = -3; k <= 3; k++) for (let j = 0; j < 2 - (Math.abs(k) > 1 ? 1 : 0); j++) b.set(x0 + fx + k, y0 + oy1 - 1 - j, j ? R.iron[2] : R.iron[1], MAT.BACKWALL, 2, 0);   // a pinch of ash where the skull was
+      continue;
+    }
+    if (variant === 'jawless') skull(b, x0 + fx + 2, y0 + oy1 - 11, 5, sk, { m: MAT.BACKWALL, h: 2, e: lit ? 0.1 : 0, turn: 1, jaw: false });
+    else skull(b, x0 + fx + (r01(cs, 3, 4) < 0.3 ? -1 : 0), y0 + oy1 - 13, 5, sk, { m: MAT.BACKWALL, h: 2, e: lit ? 0.1 : 0, turn: r01(cs, 5, 6) < 0.3 ? -1 : r01(cs, 5, 6) > 0.7 ? 1 : 0 });
+    if (variant === 'cracked') {                                             // a crack running up out of the arch into the frame, and a chip out of the sill
+      let kx = x0 + Math.floor(acx) + (r01(cs, 6, 6) > 0.5 ? 3 : -4);
+      for (let k = 0; k < 9; k++) { b.set(kx, y0 + oy0 + 2 - k, R.soot[0], MAT.BACKWALL, 1, 0); if (k % 3 === 2) kx += r01(cs, 7, k) > 0.5 ? 1 : -1; }
+      b.set(x0 + ox0 + 2, y0 + oy1, R.soot[1], MAT.BACKWALL, 3, 0); b.set(x0 + ox0 + 3, y0 + oy1, R.soot[1], MAT.BACKWALL, 3, 0);
+    }
     // butter lamp: a small cup and a 3 px flame
     for (let k = -2; k <= 2; k++) b.set(x0 + fx + k, y0 + oy1 - 2, lit ? (k < 0 ? R.rust[3] : R.rust[2]) : R.soot[3], MAT.BACKWALL, 3, lit ? 50 : 0);
     for (let k = -1; k <= 1; k++) b.set(x0 + fx + k, y0 + oy1 - 1, lit ? R.rust[1] : R.soot[2], MAT.BACKWALL, 3, lit ? 30 : 0);
+    if (variant === 'guttered') b.set(x0 + fx, y0 + oy1 - 3, R.soot[1], MAT.BACKWALL, 3, 0);                  // the dead wick
     if (lit) {
       b.set(x0 + fx, y0 + oy1 - 3, R.verm[4], MAT.FLAME, 4, 255, 0, 0);
       b.set(x0 + fx, y0 + oy1 - 4, R.verm[4], MAT.FLAME, 4, 255, 0, 0);
@@ -102,29 +121,45 @@ export function stall(L, x, floorY, w, seed, o = {}) {
       back.set(xx, yy, joint ? R.soot[0] : at(R.soot, pt > 0.8 ? 2 : 1), MAT.BACKWALL, joint ? 1 : 2, 0);
     }
   }
-  // shelf with goods
-  const shelfY = floorY - counter - Math.round((Math.min(hi, lo) - counter) * 0.5);
-  if (Math.min(hi, lo) - counter > 34) {
-    for (let xx = x + 5; xx < x + w - 5; xx++) { back.set(xx, shelfY, R.wood[3], MAT.BACKWALL, 4, 0); back.set(xx, shelfY + 1, R.wood[2], MAT.BACKWALL, 4, 0); back.set(xx, shelfY + 2, JOINT, MAT.BACKWALL, 3, 0); }
-    goodsRow(back, x + 8, x + w - 8, shelfY, seed + 21, { m: MAT.BACKWALL, h: 3, dim: true, kinds: o.goods ?? 'mixed' });
-  }
-  // hanging bundles (dried offerings) from a rail under the awning: a few clusters, not a fringe
-  for (let xx = x + 10; xx < x + w - 10; xx += 6 + Math.floor(r01(seed + 31, xx, 0) * 10)) {
-    const k = r01(seed + 32, xx, 0), top = Math.round(topAt(xx)) + 6, len = 9 + Math.floor(k * 13);
-    if (k < 0.22) continue;
-    for (let yy = 0; yy < 3; yy++) back.set(xx + 1, top + yy, R.soot[4], MAT.BACKWALL, 3, 0);
-    const tone = k > 0.62 ? R.bone : R.rust;
-    for (let yy = 3; yy < len; yy++) {
-      const wv = yy < 5 || yy > len - 3 ? 1 : 2;
-      for (let dx = 1 - wv; dx <= wv; dx++) back.set(xx + dx, top + yy, at(tone, dx <= 0 ? 2 : 1), MAT.BACKWALL, 4, 0);
+  // shelves with goods. R4-fix (style-preta "stocked like a grid"): each shelf line is broken once, by a board
+  // that has dropped at one end or by a cloth draped over its edge, and the goods come in groups (goodsRow)
+  const span = Math.min(hi, lo) - counter;
+  const shelfY = floorY - counter - Math.round(span * 0.5);
+  const shelf = (sy, sd, kinds) => {
+    const sagX = x + 12 + Math.floor(r01(sd, 1, 0) * Math.max(1, w - 60)), sagW = 24, sagOn = r01(sd, 2, 0) > 0.45;
+    const dy = (xx) => (sagOn && xx >= sagX && xx < sagX + sagW ? Math.round(((xx - sagX) / sagW) * 4) : 0);
+    for (let xx = x + 5; xx < x + w - 5; xx++) {
+      if (sagOn && xx >= sagX + sagW && xx < sagX + sagW + 3) continue;                    // the gap where the board came away
+      const yy = sy + dy(xx);
+      back.set(xx, yy, R.wood[3], MAT.BACKWALL, 4, 0); back.set(xx, yy + 1, R.wood[2], MAT.BACKWALL, 4, 0); back.set(xx, yy + 2, JOINT, MAT.BACKWALL, 3, 0);
     }
+    if (sagOn) { goodsRow(back, x + 8, sagX - 3, sy, sd + 3, { m: MAT.BACKWALL, h: 3, dim: true, kinds }); goodsRow(back, sagX + sagW + 6, x + w - 8, sy, sd + 4, { m: MAT.BACKWALL, h: 3, dim: true, kinds }); }
+    else goodsRow(back, x + 8, x + w - 8, sy, sd + 3, { m: MAT.BACKWALL, h: 3, dim: true, kinds });
+    // a cloth draped over the shelf edge: three flat steps, a ragged hem
+    const dx0 = sagOn ? (sagX > x + w / 2 ? x + 10 + Math.floor(r01(sd, 5, 0) * 20) : x + w - 30 - Math.floor(r01(sd, 5, 0) * 20)) : x + 12 + Math.floor(r01(sd, 5, 0) * Math.max(1, w - 40));
+    const dw = 10 + Math.floor(r01(sd, 6, 0) * 6), dl = 8 + Math.floor(r01(sd, 7, 0) * 6);
+    for (let i = 0; i < dw; i++) {
+      const len = dl - (i % 4 === 1 ? 2 : 0) - (i === 0 || i === dw - 1 ? 2 : 0) + (i % 5 === 3 ? 1 : 0);
+      for (let k = -1; k < len; k++) back.set(dx0 + i, sy + k, at(CLOTH_RUST, k < 1 ? 3 : i < 2 ? 2 : i >= dw - 3 || k >= len - 2 ? 0 : 1), MAT.BACKWALL, 5, 0);
+    }
+  };
+  if (span > 34) shelf(shelfY, seed + 21, o.goods ?? 'mixed');
+  // hanging row under the awning rail: strips, tags, bead strings and a few bundles, 6-14 px long, every 5-9 px,
+  // in two shades (the master's stalls are fringed with them; they also break the plank back)
+  // (the rail hangs below the awning's hem: anything tied higher is hidden behind the cloth)
+  const railAt = (xx) => Math.round(topAt(xx)) + (o.drop ?? 14) + 11;
+  if (span > 44) for (let xx = x + 5; xx < x + w - 5; xx++) { back.set(xx, railAt(xx), R.wood[3], MAT.BACKWALL, 4, 0); back.set(xx, railAt(xx) + 1, R.soot[2], MAT.BACKWALL, 3, 0); }
+  if (span > 44) for (let xx = x + 8, hi2 = 0; xx < x + w - 8; xx += 5 + Math.floor(r01(seed + 31, xx, 0) * 5), hi2++) {
+    const k = r01(seed + 32, xx, 0), top = railAt(xx) + 1, len = 6 + Math.floor(r01(seed + 33, xx, 0) * 9);
+    if (k < 0.14) continue;
+    const dark = r01(seed + 34, xx, 0) > 0.5, kind = k < 0.42 ? 0 : k < 0.62 ? 1 : k < 0.82 ? 2 : 3;
+    if (kind === 0) for (let yy = 0; yy < len; yy++) back.set(xx, top + yy, dark ? R.bone[0] : R.bone[1], MAT.BACKWALL, 3, 0);                     // strip
+    else if (kind === 1) { for (let yy = 0; yy < len - 4; yy++) back.set(xx, top + yy, R.soot[4], MAT.BACKWALL, 3, 0); for (let yy = len - 4; yy < len; yy++) for (let d2 = -1; d2 <= 1; d2++) back.set(xx + d2, top + yy, at(dark ? R.rust : R.bone, d2 < 0 ? 2 : 1), MAT.BACKWALL, 4, 0); }   // tag
+    else if (kind === 2) for (let yy = 0; yy < len; yy++) { if (yy % 3 === 2) continue; back.set(xx, top + yy, yy % 3 === 0 ? (dark ? R.rust[2] : R.bone[2]) : R.soot[3], MAT.BACKWALL, 3, 0); }   // bead string
+    else { for (let yy = 0; yy < 3; yy++) back.set(xx, top + yy, R.soot[4], MAT.BACKWALL, 3, 0); const tone = dark ? R.rust : R.bone, bl = len + 5; for (let yy = 3; yy < bl; yy++) { const wv = yy < 5 || yy > bl - 3 ? 1 : 2; for (let d2 = 1 - wv; d2 <= wv; d2++) back.set(xx + d2, top + yy, at(tone, d2 <= 0 ? 2 : 1), MAT.BACKWALL, 4, 0); } }   // bundle
   }
-  // tall stalls get a second shelf and sacks leaning under the counter line (density: 1 detail per 4 px near the lights)
-  if (Math.min(hi, lo) - counter > 70) {
-    const s2 = shelfY - Math.round((Math.min(hi, lo) - counter) * 0.26);
-    for (let xx = x + 5; xx < x + w - 5; xx++) { back.set(xx, s2, R.wood[3], MAT.BACKWALL, 4, 0); back.set(xx, s2 + 1, R.wood[2], MAT.BACKWALL, 4, 0); back.set(xx, s2 + 2, JOINT, MAT.BACKWALL, 3, 0); }
-    goodsRow(back, x + 8, x + w - 8, s2, seed + 71, { m: MAT.BACKWALL, h: 3, dim: true, kinds: 'bowls' });
-  }
+  // tall stalls get a second shelf (density: 1 detail per 4 px near the lights)
+  if (span > 70) shelf(shelfY - Math.round(span * 0.26), seed + 71, 'bowls');
   if (o.backOnly) return;
   // posts
   const posts = o.posts ?? [4, w - 9];
@@ -143,35 +178,61 @@ export function stall(L, x, floorY, w, seed, o = {}) {
       for (let yy = cy + 3; yy < floorY - short; yy++) play.set(xx, yy, joint ? JOINT : at(R.wood, (pt > 0.75 ? 2 : 1) + ((yy - cy) < 7 ? 1 : 0)), MAT.WOOD, joint ? 3 : 5, 0);
     }
     for (let xx = x - 2; xx < x + w + 2; xx++) { play.set(xx, cy, R.bone[2], MAT.WOOD, 8, 0); play.set(xx, cy + 1, R.wood[3], MAT.WOOD, 8, 0); play.set(xx, cy + 2, JOINT, MAT.WOOD, 6, 0); }
-    goodsRow(play, x + 6, x + w - 6, cy, seed + 51, { m: MAT.BONE, h: 7, kinds: o.goods ?? 'mixed' });
+    // one heaped cluster of skulls 30-40 px wide in two shade steps (S3-preta #5), the rest of the counter in groups
+    const hw = Math.min(w - 20, 30 + Math.floor(r01(seed + 52, 1, 0) * 11)), hx = x + 8 + Math.floor(r01(seed + 53, 1, 0) * Math.max(1, w - hw - 16));
+    if (w >= 70) {
+      skullPile(play, hx, hx + hw, cy, 15 + Math.floor(r01(seed + 54, 1, 0) * 7), 5, BONE_LIT, seed + 55, { m: MAT.BONE, h: 7, back: BONE_DIM });
+      goodsRow(play, x + 6, hx - 5, cy, seed + 51, { m: MAT.BONE, h: 7, kinds: o.goods === 'skulls' ? 'mixed' : (o.goods ?? 'mixed') });
+      goodsRow(play, hx + hw + 5, x + w - 6, cy, seed + 56, { m: MAT.BONE, h: 7, kinds: o.goods === 'skulls' ? 'bowls' : (o.goods ?? 'mixed') });
+    } else goodsRow(play, x + 6, x + w - 6, cy, seed + 51, { m: MAT.BONE, h: 7, kinds: o.goods ?? 'mixed' });
   }
   awning(play, x - over, x + w + over, topAt, seed + 61, { cloth, swags: o.swags ?? Math.max(1, Math.round(w / 90)), drop: o.drop ?? 14 });
 }
 
-/** Bowls of ash, skull heaps and jars along a board top at y (S3-preta #6/#7/#10 vocabulary). */
+/**
+ * Goods along a board top at y (S3-preta #6/#7/#10 vocabulary). R4-fix (style-preta, blind-ab "a small kit of
+ * stamps"): items come in GROUPS of 3 / 1 / 2 with a gap after each group, and each kind has variants (ash bowl,
+ * empty bowl, stacked bowls; tall jar, squat pot, bottle; a rolled cloth, a small box, a candle stub), so no
+ * shelf repeats one bowl at one spacing.
+ */
 export function goodsRow(b, x0, x1, y, seed, o = {}) {
-  const m = o.m ?? MAT.BONE, h = o.h ?? 6, kinds = o.kinds ?? 'mixed';
-  const TB = o.dim ? BONE_DIM : BONE_LIT;
-  let x = x0;
+  const m = o.m ?? MAT.BONE, h = o.h ?? 6, kinds = o.kinds ?? 'mixed', dim = !!o.dim;
+  const TB = dim ? BONE_DIM : BONE_LIT, RU = (t) => at(R.rust, t - (dim ? 1 : 0)), ash = dim ? R.smoke[1] : R.smoke[3];
+  const bowl = (x, v) => {
+    for (let yy = 0; yy < 4; yy++) { const half = 4 - yy; for (let xx = -half; xx <= half; xx++) b.set(x + 5 + xx, y - 4 + yy, dim ? at(R.wood, 1 + (xx < -1 ? 1 : 0)) : RU(2 + (xx < -1 ? 1 : 0) - (yy === 3 ? 1 : 0)), m, h, 0); }
+    if (v === 0) for (let xx = -3; xx <= 3; xx++) { const hh = 3 - Math.abs(xx); for (let yy = 0; yy < Math.max(1, hh); yy++) b.set(x + 5 + xx, y - 5 - yy, yy === Math.max(1, hh) - 1 && xx < 1 ? at(R.smoke, dim ? 2 : 4) : ash, m, h + 1, 0); }
+    else if (v === 2) for (let yy = 0; yy < 3; yy++) { const half = 4 - yy; for (let xx = -half; xx <= half; xx++) b.set(x + 5 + xx, y - 7 + yy, dim ? at(R.wood, 1 + (xx < -1 ? 1 : 0)) : RU(2 + (xx < -1 ? 1 : 0) - (yy === 2 ? 1 : 0)), m, h + 1, 0); }
+    return 10;
+  };
+  const jar = (x, v, k) => {
+    if (v === 2) { for (let yy = 0; yy < 12; yy++) { const half = yy < 5 ? 0 : 1; for (let xx = -half; xx <= half + (yy >= 5 ? 1 : 0); xx++) b.set(x + 2 + xx, y - 12 + yy, yy === 0 ? R.soot[4] : at(R.smoke, (dim ? 0 : 1) + (xx <= 0 ? 1 : 0)), m, h + 1, 0); } return 6; }   // bottle
+    const jh = v === 1 ? 7 : 9 + Math.floor(k * 4), fat = v === 1 ? 4.6 : 2.4;
+    for (let yy = 0; yy < jh; yy++) { const u = yy / (jh - 1), half = yy < 2 ? 2 : Math.round(2 + fat * Math.sin(Math.PI * Math.min(1, u * 1.05))); for (let xx = -half; xx <= half; xx++) b.set(x + 6 + xx, y - jh + yy, RU(2 + (xx <= -half + 1 ? 1 : xx >= half ? -1 : 0)), m, h + 2 - Math.abs(xx) * 0.5, 0); }
+    return v === 1 ? 14 : 11;
+  };
+  const misc = (x, v) => {
+    if (v === 0) { for (let yy = 0; yy < 5; yy++) for (let xx = 0; xx < 12; xx++) { if ((yy === 0 || yy === 4) && (xx === 0 || xx === 11)) continue; b.set(x + xx, y - 5 + yy, at(CLOTH_RUST, xx === 3 || xx === 8 ? 0 : yy === 0 ? 3 : yy > 2 ? 1 : 2), m, h + 1, 0); } return 13; }   // rolled cloth
+    if (v === 1) { for (let yy = 0; yy < 7; yy++) for (let xx = 0; xx < 9; xx++) b.set(x + xx, y - 7 + yy, yy === 0 ? R.wood[3] : xx === 0 || xx === 8 ? R.wood[1] : R.wood[2], m, h + 1, 0); return 10; }   // box
+    for (let yy = 0; yy < 5; yy++) { b.set(x + 1, y - 5 + yy, TB.b, m, h, 0); b.set(x + 2, y - 5 + yy, TB.s, m, h, 0); } b.set(x + 1, y - 6, R.soot[1], m, h, 0); return 5;   // a dead candle stub
+  };
+  let x = x0, gi = Math.floor(r01(seed, x0, 5) * 3);
   while (x < x1 - 6) {
-    const k = r01(seed, x, 7), kind = kinds === 'skulls' ? (k < 0.68 ? 0 : k < 0.86 ? 2 : 1) : kinds === 'bowls' ? (k < 0.75 ? 1 : 2) : k < 0.42 ? 0 : k < 0.8 ? 1 : 2;
+    const k = r01(seed, x, 7), kind = kinds === 'skulls' ? (k < 0.62 ? 0 : k < 0.82 ? 2 : 1) : kinds === 'bowls' ? (k < 0.5 ? 1 : k < 0.8 ? 2 : 3) : k < 0.3 ? 0 : k < 0.58 ? 1 : k < 0.84 ? 2 : 3;
     if (kind === 0) {
-      const wv = Math.min(x1 - x, 20 + Math.floor(r01(seed, x, 8) * 26));
-      const hr = r01(seed, x, 9), rr = (o.dim ? 4 : 5) + (hr > 0.6 ? 1 : 0);
-      skullPile(b, x, x + wv, y, 7 + Math.floor(hr * 13), rr, TB, seed + x, { m, h, back: o.dim ? { ...BONE_DIM, l: R.bone[1] } : BONE_DIM });
-      x += wv + 6 + Math.floor(r01(seed, x, 11) * 14);
-    } else if (kind === 1) {
-      // bowl with an ash heap
-      const bw = 9, ash = o.dim ? R.smoke[1] : R.smoke[3];
-      for (let yy = 0; yy < 4; yy++) { const half = 4 - yy; for (let xx = -half; xx <= half; xx++) b.set(x + 5 + xx, y - 4 + yy, o.dim ? at(R.wood, 1 + (xx < -1 ? 1 : 0)) : at(R.rust, 2 + (xx < -1 ? 1 : 0) - (yy === 3 ? 1 : 0)), m, h, 0); }
-      for (let xx = -3; xx <= 3; xx++) { const hh = 3 - Math.abs(xx); for (let yy = 0; yy < Math.max(1, hh); yy++) b.set(x + 5 + xx, y - 5 - yy, yy === Math.max(1, hh) - 1 && xx < 1 ? at(R.smoke, o.dim ? 2 : 4) : ash, m, h + 1, 0); }
-      x += bw + 4;
+      const wv = Math.min(x1 - x, 18 + Math.floor(r01(seed, x, 8) * 22));
+      if (wv < 12) break;
+      const hr = r01(seed, x, 9), rr = (dim ? 4 : 5) + (hr > 0.6 ? 1 : 0);
+      skullPile(b, x, x + wv, y, 7 + Math.floor(hr * 13), rr, TB, seed + x, { m, h, back: dim ? { ...BONE_DIM, l: R.bone[1] } : BONE_DIM });
+      x += wv;
     } else {
-      // a jar
-      const jh = 9 + Math.floor(r01(seed, x, 10) * 4);
-      for (let yy = 0; yy < jh; yy++) { const u = yy / (jh - 1), half = yy < 2 ? 2 : Math.round(2 + 2.4 * Math.sin(Math.PI * Math.min(1, u * 1.05))); for (let xx = -half; xx <= half; xx++) b.set(x + 4 + xx, y - jh + yy, at(R.rust, (o.dim ? 1 : 2) + (xx <= -half + 1 ? 1 : xx >= half ? -1 : 0)), m, h + 2 - Math.abs(xx) * 0.5, 0); }
-      x += 12;
+      const n = [3, 1, 2][gi % 3];
+      for (let c = 0; c < n && x < x1 - 8; c++) {
+        const v = Math.floor(r01(seed, x, 12 + c) * 3);
+        x += (kind === 1 ? bowl(x, v) : kind === 2 ? jar(x, v, r01(seed, x, 10)) : misc(x, v)) + (c < n - 1 ? 1 : 0);
+      }
     }
+    x += 8 + Math.floor(r01(seed, x, 11) * 12);                          // the gap after a group
+    gi++;
   }
 }
 
@@ -181,18 +242,21 @@ export function goodsRow(b, x0, x1, y, seed, o = {}) {
  */
 export function awning(b, x0, x1, topAt, seed, o = {}) {
   const cloth = o.cloth ?? CLOTH_RUST, swags = o.swags ?? 1, drop = o.drop ?? 14, w = x1 - x0;
+  // tears (S3-preta #5): V notches 3-5 px deep cut into the hem every 20-40 px, and one or two holes in the body
+  const notch = (x) => { const cell = Math.floor((x - x0) / 28), cx = cell * 28 + 8 + Math.floor(r01(seed + 3, cell, 0) * 14), nw = 2 + Math.floor(r01(seed + 4, cell, 0) * 2), d = Math.abs(x - x0 - cx); return r01(seed + 5, cell, 0) > 0.25 && d <= nw ? Math.round((3 + Math.floor(r01(seed + 6, cell, 0) * 3)) * (1 - d / (nw + 1))) : 0; };
+  const holeX = x0 + Math.round(w * (0.25 + 0.5 * r01(seed + 7, 0, 0)));
   for (let x = x0; x < x1; x++) {
     const u = (x - x0) / w, top = Math.round(topAt(x));
     const ph = (swags * u) % 1, sw = Math.sin(Math.PI * ph);            // one scallop per swag, tied at the ends
-    const torn = fbm(seed >>> 0, x, 0, 11, 2);
     const sc = Math.abs(Math.sin((x - x0) * 0.26));                      // small scallops along the hem (a valance)
-    const len = Math.round(7 + drop * (0.4 + 0.6 * sw) + 3 * sc) - (torn > 0.72 ? 4 : 0) + (torn < 0.22 ? 2 : 0);
-    // flat-stepped cloth: lit top band, body, shaded hem; one soft fold shadow on the down-light side of each tie
-    const fold = ph < 0.09 || ph > 0.93;
+    const len = Math.max(4, Math.round(7 + drop * (0.4 + 0.6 * sw) + 2 * sc) - notch(x));
+    // flat-stepped cloth (LOCK flaw 7): a lit top band, the body, a shaded hem; fold lines only at the ties.
+    // No lighter "belly" block: under the lanterns it snapped to a rectangular dither patch (R4 critic)
+    const fold = ph < 0.05 || ph > 0.96;
     for (let y = 0; y < len; y++) {
+      if (Math.abs(x - holeX) < 3 - Math.abs(y - 9) * 0.8 && len > 14) continue;                      // a small tear in the body
       let t = y < 1 ? 3 : y < 4 ? 2 : y >= len - 3 ? 0 : 1;
       if (fold && y >= 1) t = Math.max(0, t - 1);
-      else if (ph > 0.32 && ph < 0.56 && y >= 4 && y < len - 4) t = 2;     // the belly of the swag catches the light
       b.set(x, top + y, at(cloth, clampi(t, 0, 3)), MAT.CLOTH, fold ? 5 : 7, 0);
     }
     b.set(x, top - 1, R.lamplit[1], MAT.WOOD, 7, 0);                      // the lit pole the cloth hangs from
@@ -221,10 +285,8 @@ export function paintTerrain(play, room, seed) {
     const top = topOf[ty * w + tx], floorish = top > 0;            // a run that starts at row 0 is ceiling
     let bot = ty; while (solid(tx, bot + 1)) bot++;
     const y0 = ty * T16, x0 = tx * T16;
-    sootStone(play, x0, y0, x0 + T16, y0 + T16, () => true, seed, {
-      base: floorish ? 3 : 2, bw: 30, bh: 14,
-      depth: (x, y) => (floorish ? clampi((y - top * T16 - 14) * 10, 0, 460) / 460 : clampi(((bot + 1) * T16 - y - 10) * 10, 0, 400) / 400),
-    });
+    if (floorish) courseStone(play, x0, y0, x0 + T16, y0 + T16, seed, top * T16, !solid(tx - 1, ty), !solid(tx + 1, ty));
+    else sootStone(play, x0, y0, x0 + T16, y0 + T16, () => true, seed, { base: 2, bw: 30, bh: 14, depth: (x, y) => clampi(((bot + 1) * T16 - y - 10) * 10, 0, 400) / 400 });
   }
   // tops
   for (let tx = 0; tx < w; tx++) for (let ty = 1; ty < h; ty++) {
@@ -267,6 +329,47 @@ export function paintTerrain(play, room, seed) {
   }
 }
 
+/**
+ * Masonry under a floor top, on pier and retaining-wall faces (R4-fix: style-preta "60 px dead black band",
+ * "flat black slabs", "dither patches inside single stones"; blind-ab "letterbox"). The old soot mass crushed to
+ * ink 14 px under every floor. This one stays readable all the way down: big dressed courses on incense_smoke
+ * 1 with a small self-light (the cool bounce off the haze; the hub's water uses the same device), calibrated so a
+ * face in full shade lands near smoke 0 (#1a2326, luma 32) and under a lantern pool near smoke 1 (#2b3a3d): the two
+ * values the R4 critic asked for, instead of ink or of single stones snapping to rectangular dither patches. Joints fall to ink, a chipped top edge per
+ * stone and a string course every 48 px break the faces, weep holes with a stain every ~48 px, and a 1 px smoke
+ * rim on any side that faces the haze. Lantern pools warm it from above.
+ */
+export function courseStone(b, x0, y0, x1, y1, seed, topY, rimL = false, rimR = false) {
+  const BH = 14, BW = 34, E = 28, m = MAT.STONE;
+  for (let y = y0; y < y1; y++) {
+    const d = y - topY, row = Math.floor(d / BH), ly = ((d % BH) + BH) % BH, off = Math.floor(r01(seed + 1, row, 3) * BW);
+    for (let x = x0; x < x1; x++) {
+      const bx = Math.floor((x + off) / BW), lx = (x + off) - bx * BW, id = r01(seed + 2, bx, row);
+      const joint = lx === 0 || ly === 0, band = d % 48 === 46 || d % 48 === 47;
+      let c = R.smoke[1], e = E, hh = 4;
+      if (b.h - y <= 24) { c = joint ? R.soot[0] : R.soot[1]; e = 0; hh = joint ? 2 : 3; }                 // the last courses of the room fall to ink (the foreground sill stands on them)
+      else if (band) { c = d % 48 === 46 ? R.smoke[2] : R.soot[1]; hh = d % 48 === 46 ? 6 : 3; }            // string course: lit lip, shadow under it
+      else if (joint) { c = R.soot[1]; e = 0; hh = 2; }
+      else if (ly === 1 && id > 0.35 && lx > 2 + Math.floor(id * 9) && lx < BW - 3 - Math.floor(id * 6)) c = R.smoke[2];   // chipped lit top edge (never the whole stone)
+      else if (id < 0.12) { c = R.soot[2]; e = 0; }                                                          // a few darker, warmer stones
+      // weep hole: a 3 x 5 slot with a short stain under it
+      const wx = ((x % 48) + 48) % 48, wy = ((d % 48) + 48) % 48, wk = r01(seed + 3, Math.floor(x / 48), Math.floor(d / 48));
+      if (wk > 0.66 && d > 16) {
+        const hx = 6 + Math.floor(wk * 34);
+        const hy = 16 + Math.floor(wk * 97) % 3 * BH;                                               // on one of three courses, never a ruled row
+        if (wx >= hx && wx < hx + 3 && wy >= hy && wy < hy + 5) { c = R.soot[0]; e = 0; hh = 1; }
+        else if (wx === hx + 1 && wy >= hy + 5 && wy < hy + 8 + Math.floor(wk * 10)) { c = R.soot[1]; e = 0; }
+      }
+      b.set(x, y, c, m, hh, e);
+    }
+  }
+  for (let y = y0; y < y1; y++) {
+    // the grate key falls down-left: the right flank is the lit one
+    if (rimR) { b.set(x1 - 1, y, R.smoke[2], m, 5, E + 20); b.set(x1 - 2, y, R.smoke[1], m, 5, E + 20); }
+    if (rimL) b.set(x0, y, R.soot[1], m, 3, 0);
+  }
+}
+
 /** Edge-on plank boardwalk cap on a floor top (S2-preta #3, but edge-on: LOCK 5.1): lip, beam face, shadow line, joists. */
 export function boardwalk(b, x0, y0, w, seed) {
   for (let x = x0; x < x0 + w; x++) {
@@ -279,11 +382,7 @@ export function boardwalk(b, x0, y0, w, seed) {
     b.set(x, y0 + 11, R.soot[2], MAT.WOOD, 5, 0);
     b.set(x, y0 + 12, R.soot[1], MAT.WOOD, 4, 0);
     if ((x + off) % seg === 3 || (x + off) % seg === seg - 3) { b.set(x, y0 + 5, R.soot[2], MAT.WOOD, 6, 0); b.set(x, y0 + 6, R.soot[2], MAT.WOOD, 6, 0); }   // nail heads
-    // two stone plinth courses under the beam: big dressed blocks, a lit top edge, the lower course a step darker
-    for (let c = 0; c < 2; c++) {
-      const bs = c ? 46 : 58, bo = ((seed >>> 9) + c * 23) % bs, bj = (x + bo) % bs === 0, bk = Math.floor((x + bo) / bs), bt = r01(seed + 6 + c, bk, 2), yb = 13 + c * 14;
-      for (let y = yb; y < yb + 14; y++) b.set(x, y0 + y, bj ? R.soot[1] : y === yb ? at(R.soot, 4 - c) : at(R.soot, (bt > 0.7 ? 4 : 3) - c - (y > yb + 10 ? 1 : 0)), MAT.STONE, bj || y === yb + 13 ? 3 : 5, 0);
-    }
+    // (R4-fix) the stone under the beam is courseStone's: cool readable courses instead of two warm ones that dithered
     // joist ends poking through the plinth
     const j = (x + off * 3) % 84;
     if (j < 6) for (let y = 13; y < 20; y++) b.set(x, y0 + y, j === 0 ? R.wood[3] : j === 5 ? R.soot[1] : y === 13 ? R.wood[3] : R.wood[1], MAT.WOOD, 7, 0);
@@ -445,9 +544,15 @@ export function grate(L, x, y, w, h, seed) {
     const lip = (yy >= h && xx >= -1 && xx <= w) || ((xx === -1 || xx === w) && yy < h);
     back.set(x + xx, y + yy, lip ? R.soot[4] : at(R.soot, 2 + (fbm(seed + 3 >>> 0, x + xx, y + yy, 22, 2) > 0.6 ? 1 : 0)), MAT.BACKWALL, lip ? 6 : 4, 0);
   }
+  // The opening is painted at its FINAL value on the incense_smoke ramp with an unlit material, on the PLAY plane
+  // (R4-fix, style-preta blocker). As a back-plane emitter at 210 it left the light pass far above 1 and snapped to
+  // #ffffff and to the hero's #7ff6ff (LOCK 3.2, 3.5); unlit on the back plane the composite still added the shaft
+  // on top (back-plane pixels are "air") and it snapped to the hero's mask bone. Play-plane pixels take no shaft, so
+  // the opening tops out at smoke 4 (#9fb3ab) exactly; the shaft and its landing patch carry the brightness.
   for (let yy = 0; yy < h; yy++) for (let xx = 0; xx < w; xx++) {
-    const n = fbm(seed >>> 0, x + xx, y + yy, 9, 2);
-    back.set(x + xx, y + yy, yy < h - 3 ? (n > 0.55 ? R.silver[4] : R.smoke[4]) : R.smoke[3], MAT.LAMP, 0, yy < h - 3 ? 210 : 120, 0, 0);
+    const n = fbm(seed >>> 0, x + xx, y + yy * 2, 13, 2);
+    const c = yy >= h - 3 ? R.smoke[2] : n > 0.5 ? R.smoke[4] : R.smoke[3];
+    play.set(x + xx, y + yy, c, UNLIT_FAR, 0, 0, 0, 0);
   }
   // Bars: only a short stub of each bar is an occluder. A full-height vertical bar under a slanted key
   // shadows 7 of every 9 beam columns and closes the shaft; 3 px stubs leave slats of light between them.
@@ -520,35 +625,64 @@ export function rope(b, x0, y0, x1, y1, sag, seed, o = {}) {
 // ---- court furniture (Mirage Fountain Court / Incense Garden; S1-preta-miragefountain) ---------------------------
 
 /**
- * A dry tiered fountain drawn strictly side-on (LOCK 5.1): a stepped base slab, a stem, a wide bowl, a
- * stem, a small top bowl. Flat stepped silhouette, neutral soot / lamplit stone so the grate key cools it
- * and the lanterns warm it. BACK plane (actors pass in front).
+ * A dry tiered fountain drawn strictly side-on (LOCK 5.1), 80-96 px tall (R4-fix, style-preta: the old one was a
+ * 45-60 px stair pile with no basins; S1-preta-miragefountain shows tiered basins about twice the hero). A stepped
+ * plinth, then three basins of falling width, each a curved bowl under an OVERHANGING lip with a 1-2 px lit rim,
+ * carried on waisted stems; cracks, a broken lip and ash heaped in the basins. Neutral soot / lamplit stone, so the
+ * grate key cools it and the lanterns warm it. BACK plane (actors pass in front).
+ * @param {{ w?: number, h?: number }} [o] w: plinth width, h: total height
  */
 export function fountain(b, cx, floorY, seed, o = {}) {
-  const w = o.w ?? 100, S = [R.soot[2], R.soot[3], R.soot[4], R.lamplit[0], R.lamplit[1]];
-  const slab = (x0, x1, y0, y1, flare) => {
-    for (let y = y0; y < y1; y++) {
-      const t = (y - y0) / Math.max(1, y1 - y0 - 1), ins = Math.round(flare * (flare > 0 ? t : 1 - t) * (flare > 0 ? 1 : -1));
-      for (let x = x0 + ins; x < x1 - ins; x++) {
-        const u = (x - x0) / (x1 - x0), edge = y === y0;
-        let tone = edge ? 4 : 2 + (u < 0.22 ? 1 : u > 0.8 ? -1 : 0) - (y >= y1 - 2 ? 1 : 0);
-        if (!edge && fbm(seed >>> 0, x, y, 30, 2) > 0.66) tone--;
-        b.set(x, y, S[clampi(tone, 0, 4)], MAT.BACKWALL, 4 + (edge ? 1 : 0), 0);
-      }
+  const w = o.w ?? 100, H = o.h ?? 88, S = [R.soot[2], R.soot[3], R.soot[4], R.lamplit[0], R.lamplit[1]], r = Math.round, hw = w / 2;
+  const px = (x, y, t, hh = 4) => b.set(x, y, S[clampi(t, 0, 4)], MAT.BACKWALL, hh, 0);
+  const block = (x0, x1, y0, y1) => {                                      // a dressed slab: lit top edge, lit left, shaded right and foot
+    for (let y = y0; y < y1; y++) for (let x = x0; x < x1; x++) {
+      const u = (x - x0) / Math.max(1, x1 - x0 - 1);
+      let t = y === y0 ? 4 : 2 + (u < 0.18 ? 1 : u > 0.82 ? -1 : 0) - (y >= y1 - 2 ? 1 : 0);
+      if (y !== y0 && fbm(seed >>> 0, x, y, 30, 2) > 0.68) t--;
+      px(x, y, t, y === y0 ? 5 : 4);
     }
   };
-  const hw = w / 2, r = Math.round;
-  slab(r(cx - hw), r(cx + hw), floorY - 9, floorY, 0);                               // base slab
-  slab(r(cx - hw * 0.86), r(cx + hw * 0.86), floorY - 20, floorY - 9, 0);            // carved base tier
-  for (let k = 0; k < 6; k++) {                                                        // carved lozenges on the tier (large, sparse)
-    const lx = r(cx - hw * 0.7 + k * (hw * 1.4 / 5));
-    for (let d = -3; d <= 3; d++) for (let e = -(3 - Math.abs(d)); e <= 3 - Math.abs(d); e++) if (Math.abs(d) + Math.abs(e) === 3) b.set(lx + d, floorY - 14 + e, S[1], MAT.BACKWALL, 3, 0);
+  // basin: a lip (widest, 3 px: lit rim, body, shadow) over a bowl that curves in to the stem
+  const basin = (hwB, yLip, depth, brokenAt) => {
+    for (let x = r(cx - hwB); x <= r(cx + hwB); x++) {
+      if (brokenAt !== undefined && Math.abs(x - brokenAt) < 4 - Math.abs(((x + 64) % 3) - 1)) continue;   // a bite out of the lip
+      const u = (x - (cx - hwB)) / (2 * hwB);
+      px(x, yLip, 4, 7); px(x, yLip + 1, u < 0.2 ? 4 : u > 0.85 ? 2 : 3, 7); px(x, yLip + 2, 1, 5);
+    }
+    for (let k = 0; k < depth; k++) {
+      const t = (k + 1) / depth, half = (hwB - 3) * Math.sqrt(Math.max(0, 1 - t * t * 0.92));
+      for (let x = r(cx - half); x <= r(cx + half); x++) { const u = (x - (cx - half)) / Math.max(1, 2 * half); px(x, yLip + 3 + k, k === 0 ? 1 : u < 0.2 ? 3 : u > 0.75 ? 1 : 2, 5 - t * 2); }
+    }
+    return yLip + 3 + depth;
+  };
+  const stem = (hwS, y0, y1) => { for (let y = y0; y < y1; y++) { const t = (y - y0) / Math.max(1, y1 - y0 - 1), half = hwS * (0.72 + 0.28 * Math.abs(2 * t - 1)); for (let x = r(cx - half); x <= r(cx + half); x++) px(x, y, x < cx - half * 0.3 ? 3 : x > cx + half * 0.4 ? 1 : 2, 5); } };
+  // ash on iron 2 at most: iron 3 under the grate's landing patch snapped to #ffffff (tools/checks/envframe.mjs)
+  const ashIn = (hwB, yLip, k) => { for (let i = -r(hwB * 0.55); i <= r(hwB * 0.55); i++) { const hh = r(k * Math.max(0, 1 - Math.abs(i) / (hwB * 0.6)) ** 0.7 + r01(seed + 9, i, yLip) * 0.8); for (let j = 1; j <= hh; j++) b.set(cx + i + r(hwB * 0.12), yLip - j, j === hh ? R.iron[2] : R.iron[1], MAT.BACKWALL, 5, 0); } };
+  // plinth: two steps and a carved drum
+  block(r(cx - hw), r(cx + hw), floorY - 7, floorY);
+  block(r(cx - hw * 0.84), r(cx + hw * 0.84), floorY - 18, floorY - 7);
+  for (let k = 0; k < 5; k++) {                                              // carved lozenges on the drum (large, sparse)
+    const lx = r(cx - hw * 0.62 + k * (hw * 1.24 / 4));
+    for (let d = -3; d <= 3; d++) for (let e = -(3 - Math.abs(d)); e <= 3 - Math.abs(d); e++) if (Math.abs(d) + Math.abs(e) === 3) px(lx + d, floorY - 12 + e, 1, 3);
   }
-  slab(r(cx - hw * 0.16), r(cx + hw * 0.16), floorY - 30, floorY - 20, 0);            // stem
-  slab(r(cx - hw * 0.62), r(cx + hw * 0.62), floorY - 41, floorY - 30, -7);           // wide bowl (flares up)
-  slab(r(cx - hw * 0.1), r(cx + hw * 0.1), floorY - 49, floorY - 41, 0);              // stem
-  slab(r(cx - hw * 0.3), r(cx + hw * 0.3), floorY - 56, floorY - 49, -4);             // top bowl
-  slab(r(cx - hw * 0.07), r(cx + hw * 0.07), floorY - 61, floorY - 56, 0);            // finial
+  const y3 = floorY - H;                                                    // top of the finial
+  const yA = floorY - Math.round(H * 0.5), yB = floorY - Math.round(H * 0.74), yC = floorY - Math.round(H * 0.92);
+  stem(hw * 0.17, yA + 3 + 9, floorY - 18);
+  basin(hw * 0.74, yA, 9, r01(seed, 2, 2) > 0.4 ? r(cx + hw * (0.3 + 0.3 * r01(seed, 3, 3))) : undefined);
+  stem(hw * 0.11, yB + 3 + 6, yA);
+  basin(hw * 0.46, yB, 6);
+  stem(hw * 0.07, yC + 3 + 4, yB);
+  basin(hw * 0.24, yC, 4);
+  for (let y = y3; y < yC; y++) { const half = y < y3 + 2 ? 0 : y < y3 + 5 ? 2 : 1; for (let x = -half; x <= half; x++) px(cx + x, y, x < 0 ? 4 : 2, 6); }
+  ashIn(hw * 0.74, yA, 5); ashIn(hw * 0.46, yB, 3);
+  // cracks: one long one down the drum and plinth, a short one on the big basin
+  let kx = r(cx - hw * 0.3 + hw * 0.5 * r01(seed, 4, 4));
+  for (let y = floorY - 18; y < floorY; y++) { px(kx, y, 0, 2); if ((y & 3) === 1) kx += r01(seed, 5, y) > 0.5 ? 1 : -1; }
+  kx = r(cx - hw * 0.4);
+  for (let y = yA + 3; y < yA + 9; y++) { px(kx, y, 0, 2); if (y & 1) kx++; }
+  // dry stains under the lips where the water once ran
+  for (const sx of [r(cx - hw * 0.6), r(cx + hw * 0.52), r(cx - hw * 0.36)]) for (let k = 0; k < 5 + (sx & 3); k++) if (b.covered(sx, yA + 3 + k)) px(sx, yA + 3 + k, 0, 3);
 }
 
 /**
@@ -600,14 +734,35 @@ export function gateRoof(play, x, floorY, w, seed, o = {}) {
   for (let k = -3; k <= 3; k++) play.set(Math.round(cx) + k, top - 1 - (3 - Math.abs(k)), R.lamplit[0], MAT.WOOD, 7, 0);
 }
 
-/** A mirage-pool strip on a floor line: flat shimmer runs broken by 1 px ripple gaps (FRONT plane, faint emitter). */
+/**
+ * A mirage-pool strip on a floor line: 1 px dashes of pearl and incense_smoke 4 broken by ripple gaps (FRONT plane).
+ * R4-fix: it was painted on mirage_silver (blue-violet); the critic asked for a shimmer that cannot read as the hero's
+ * cyan: pearl #fff6e0 cores (the pickup pearl, a lit non-white) on smoke dashes, a second broken row under the crest.
+ */
 export function mirage(b, x0, x1, floorY, seed) {
+  const pearl = 0xfff6e0;
   for (let x = x0; x < x1; x++) {
     const u = (x - x0) / (x1 - x0), env = Math.sin(Math.PI * u);
     const n = fbm(seed >>> 0, x, 0, 14, 2);
-    if (n > 0.3 + 0.25 * (1 - env)) b.set(x, floorY - 1, n > 0.62 ? R.silver[3] : R.silver[2], MAT.LAMP, 1, n > 0.62 ? 110 : 70, 0, 0);
-    if (env > 0.5 && fbm(seed + 1 >>> 0, x, 3, 9, 1) > 0.62) b.set(x, floorY - 2, R.silver[2], MAT.LAMP, 1, 60, 0, 0);
+    if (n > 0.3 + 0.25 * (1 - env)) b.set(x, floorY - 1, n > 0.64 && env > 0.4 ? pearl : n > 0.5 ? R.smoke[4] : R.smoke[3], UNLIT_FAR, 1, 0, 0, 0);
+    if (env > 0.5 && fbm(seed + 1 >>> 0, x, 3, 9, 1) > 0.62) b.set(x, floorY - 2, R.smoke[3], UNLIT_FAR, 1, 0, 0, 0);
+    if (env > 0.3 && fbm(seed + 2 >>> 0, x, 7, 11, 1) > 0.66) b.set(x, floorY + 1, R.smoke[2], UNLIT_FAR, 1, 0, 0, 0);
   }
+}
+
+/**
+ * A plank platform hung from the roof on two ropes (R4-fix, blind-ab "no traversal visible"): the one-way plank
+ * itself is paintTerrain's; this adds the ropes up to `top`, their knots under the deck and a rag on one of them.
+ */
+export function hangPlatform(L, x, y, w, seed, o = {}) {
+  const top = o.top ?? 10;
+  for (const rx of [x + 4, x + w - 5]) {
+    for (let yy = top; yy < y + 9; yy++) L.back.set(rx, yy, (yy & 7) === 7 ? R.soot[2] : R.soot[4], MAT.ROPE, 3, 0);
+    for (let k = -1; k <= 1; k++) { L.play.set(rx + k, y + 5, R.soot[4], MAT.ROPE, 6, 0); L.play.set(rx + k, y + 6, R.soot[2], MAT.ROPE, 6, 0); }
+  }
+  const rg = x + w - 5, ry = Math.round(top + (y - top) * 0.45);
+  for (let k = 0; k < 9; k++) for (let d = 1; d <= (k < 6 ? 3 : 2) - (k % 4 === 3 ? 1 : 0); d++) L.back.set(rg + d, ry + k, at(CLOTH_RUST, d === 1 ? 2 : 1), MAT.ROPE, 3, 0);
+  void seed;
 }
 
 // ---- small things --------------------------------------------------------------------------------------
@@ -654,6 +809,26 @@ export function offeringTable(b, x, floorY, seed, o = {}) {
 }
 
 /**
+ * An offering table collapsed to ash (S3-preta #7): the top has dropped at one end onto a broken leg, the food is a
+ * grey ash heap that has slid to the low side, one bowl lies upturned on the boards. PLAY plane, non-colliding.
+ */
+export function ashTable(b, x, floorY, seed, o = {}) {
+  const w = o.w ?? 28, dir = r01(seed, 1, 1) > 0.5 ? 1 : -1, hiX = dir > 0 ? x : x + w, loX = dir > 0 ? x + w : x;
+  for (let i = 0; i <= w; i++) {
+    const xx = x + i, u = Math.abs(xx - hiX) / w, yy = floorY - 12 + Math.round(u * 9);
+    b.set(xx, yy, R.bone[2], MAT.WOOD, 7, 0); b.set(xx, yy + 1, R.wood[2], MAT.WOOD, 7, 0); b.set(xx, yy + 2, R.soot[2], MAT.WOOD, 6, 0);
+  }
+  for (let yy = floorY - 9; yy < floorY; yy++) { b.set(hiX + dir * 2, yy, R.wood[2], MAT.WOOD, 6, 0); b.set(hiX + dir * 3, yy, R.wood[1], MAT.WOOD, 6, 0); }   // the standing leg
+  for (let i = 0; i < 9; i++) { b.set(loX + dir * (2 + i), floorY - 1 - (i < 2 ? 1 : 0), R.wood[2], MAT.WOOD, 5, 0); b.set(loX + dir * (2 + i), floorY - 2 - (i < 2 ? 1 : 0), i % 4 === 3 ? R.wood[1] : R.wood[3], MAT.WOOD, 5, 0); }   // the broken leg, lying
+  // the ash heap on the low side
+  const ax = loX - dir * 8;
+  for (let i = -8; i <= 8; i++) { const hh = Math.round(6 * Math.max(0, 1 - Math.abs(i) / 8.5) ** 0.8 + r01(seed + 3, i, 0)); for (let k = 0; k < hh; k++) b.set(ax + i, floorY - 1 - k, k === hh - 1 || i < -2 ? R.iron[2] : R.iron[1], MAT.EARTH, 3 + k, 0); }
+  // an upturned bowl
+  const bx = hiX + dir * 12;
+  for (let yy = 0; yy < 4; yy++) { const half = 1 + yy; for (let xx = -half; xx <= half; xx++) b.set(bx + xx, floorY - 4 + yy, at(R.rust, 2 + (xx < 0 ? 1 : 0) - (yy === 0 ? 0 : xx > half - 2 ? 1 : 0)), MAT.EARTH, 5, 0); }
+}
+
+/**
  * A baked incense wisp on the FRONT plane: a thin curling ribbon of MOTE pixels, so it takes the colour
  * of every light it crosses (the realm's signature, WORLD_BIBLE §6.1). Broken into runs, never a haze.
  */
@@ -682,7 +857,7 @@ export function paintFg(b, seed, o = {}) {
   const quiet = (x) => (o.keepOut ?? []).some(([a, c]) => x >= a && x <= c);
   // top: hanging rock masses (deep at chosen places) with teeth of varied length under them
   const topMax = o.topMax ?? 30, masses = o.masses ?? [];
-  const body = (xx) => { let d = 5; for (const m of masses) { const u = (xx - m.x) / m.w; d += m.d * Math.exp(-u * u * 2.2); } return d + 5 * fbm(seed + 9 >>> 0, xx, 0, 40, 2); };
+  const body = (xx) => { let d = 7; for (const m of masses) { const u = (xx - m.x) / m.w; d += m.d * Math.exp(-u * u * 2.2); } return d + 5 * fbm(seed + 9 >>> 0, xx, 0, 40, 2); };
   let x = -4;
   while (x < w) {
     const tw = 5 + Math.floor(r01(seed + 1, x, 0) * 12), env = fbm(seed + 2 >>> 0, x, 0, 120, 2);
@@ -696,20 +871,56 @@ export function paintFg(b, seed, o = {}) {
     if (k > 0.82 && !quiet(x)) for (let y = 0; y < bd + len + 6 + Math.floor(k * 18); y++) put(x + (tw >> 1), y);   // a drip thread
     x += tw - 1;
   }
-  // bottom: pots and jars
-  for (const p of o.pots ?? []) {
-    const s = p.s ?? 1, ph = Math.round((34 + r01(seed + 5, p.x, 0) * 14) * s), pw = Math.round(ph * 0.52);
-    for (let yy = 0; yy < ph + 6; yy++) {
-      const u = yy / ph;
-      let half;
-      if (u < 0.1) half = pw * 0.42; else if (u < 0.2) half = pw * 0.3; else half = pw * (0.45 + 0.55 * Math.sin(Math.PI * Math.min(1, (u - 0.2) * 1.05)));
-      if (yy >= ph) half = pw * 0.8;
-      for (let xx = -Math.round(half); xx <= Math.round(half); xx++) put(p.x + xx, h - ph - 12 + yy);
+  // top: a few LONG teeth (30-50 px) so the top frame is irregular like S2-preta #8 and the master (R4-fix);
+  // they stay above y ~60, clear of every play lane (the highest one-way is at world y 128)
+  for (let i = 0, tx = 70 + Math.floor(r01(seed + 21, 0, 0) * 60); tx < w; i++, tx += 130 + Math.floor(r01(seed + 22, i, 0) * 90)) {
+    if (quiet(tx)) continue;
+    const len = 30 + Math.floor(r01(seed + 23, i, 0) * 21), rw = 9 + Math.floor(r01(seed + 24, i, 0) * 7), bend = (r01(seed + 25, i, 0) - 0.5) * 7, y0 = Math.floor(body(tx)) - 2;
+    for (let y = 0; y < len; y++) {
+      const t = y / len, half = (rw / 2) * Math.pow(1 - t, 0.85) + (y < 4 ? (4 - y) * 1.5 : 0), cx = tx + bend * t * t;
+      for (let x = Math.round(cx - half); x <= Math.round(cx + half - 0.5); x++) put(x, y0 + y);
     }
-    if (p.lid) for (let xx = -3; xx <= 3; xx++) { put(p.x + xx, h - ph - 14); put(p.x + (xx >> 1), h - ph - 16); }
+    if (r01(seed + 26, i, 0) > 0.5) { const rl = 10 + Math.floor(r01(seed + 27, i, 0) * 16), rx = Math.round(tx + bend); for (let y = 0; y < rl; y++) put(rx, y0 + len + y); put(rx - 1, y0 + len + rl); put(rx + 1, y0 + len + rl); put(rx, y0 + len + rl + 1); }
   }
-  // bottom: a low uneven sill, so the pots stand on something
-  for (let xx = 0; xx < w; xx++) { const l = 8 + Math.round(6 * fbm(seed + 6 >>> 0, xx, 0, 60, 2)); for (let y = h - l; y < h; y++) put(xx, y); }
+  // bottom: a LOW uneven sill (R4-fix: the band was ~60 px of ink with black pots on it; LOCK 5.3) ...
+  const sill = (xx) => 9 + Math.round(4 * fbm(seed + 6 >>> 0, xx, 0, 46, 2)) + (fbm(seed + 16 >>> 0, xx, 0, 9, 1) > 0.66 ? 2 : 0);
+  for (let xx = 0; xx < w; xx++) { const l = sill(xx); for (let y = h - l; y < h; y++) put(xx, y); }
+  // ... and a varied line of things standing on it: tall jars, squat round pots, broken pots with a shard,
+  // bowl stacks, a leaning post. Shapes differ so the line never reads as a row of stamps (blind-ab)
+  const KINDS = ['jar', 'round', 'broken', 'round', 'bowls', 'jar', 'post', 'round'];
+  for (const p of o.pots ?? []) {
+    const s = p.s ?? 1, kind = p.kind ?? KINDS[Math.floor(r01(seed + 5, p.x, 1) * KINDS.length)], by = h - 8;
+    if (kind === 'jar') {
+      const ph = Math.round((22 + r01(seed + 5, p.x, 0) * 9) * s), pw = Math.round(ph * 0.5);
+      for (let yy = 0; yy < ph; yy++) {
+        const u = yy / ph, half = u < 0.08 ? pw * 0.44 : u < 0.2 ? pw * 0.28 : pw * (0.4 + 0.6 * Math.sin(Math.PI * Math.min(1, (u - 0.2) * 1.1)) ** 0.8);
+        for (let xx = -Math.round(half); xx <= Math.round(half); xx++) put(p.x + xx, by - ph + yy);
+      }
+      if (p.lid) for (let xx = -2; xx <= 2; xx++) { put(p.x + xx, by - ph - 1); if (Math.abs(xx) < 2) put(p.x + xx, by - ph - 2); }
+    } else if (kind === 'round' || kind === 'broken') {
+      const r = Math.round((8 + r01(seed + 5, p.x, 2) * 4) * s), cy = by - r;
+      for (let yy = -r; yy <= r; yy++) for (let xx = -r - 1; xx <= r + 1; xx++) {
+        if ((xx / (r + 1.2)) ** 2 + (yy / r) ** 2 > 1) continue;
+        if (kind === 'broken' && yy < -r * 0.15 + Math.abs(((xx + r) % 7) - 3) * 1.6 - 2) continue;       // jagged break line
+        put(p.x + xx, cy + yy);
+      }
+      if (kind === 'round') { const nw = Math.max(2, Math.round(r * 0.42)); for (let k = 1; k <= 3; k++) for (let xx = -nw - (k === 3 ? 1 : 0); xx <= nw + (k === 3 ? 1 : 0); xx++) put(p.x + xx, cy - r - k + 1); if (p.lid) { put(p.x, cy - r - 4); put(p.x - 1, cy - r - 3); put(p.x + 1, cy - r - 3); } }
+      else for (let k = 0; k < 5; k++) for (let xx = 0; xx <= 6 - k; xx++) put(p.x + r + 5 + xx + (k >> 1), by - k);   // the shard lying beside it
+    } else if (kind === 'heap') {
+      // a rubble mound of skulls: a broad low mass with round bumps along its crest (frame corners)
+      const hwd = Math.round(46 * s), hh = Math.round(20 * s);
+      for (let xx = -hwd; xx <= hwd; xx++) { const t = xx / hwd, top = hh * Math.pow(Math.max(0, 1 - t * t), 0.7) + 3 * fbm(seed + 31 >>> 0, p.x + xx, 0, 9, 1); for (let yy = 0; yy < top; yy++) put(p.x + xx, by + 3 - yy); }
+      for (let k = -3; k <= 3; k++) { const bx = p.x + Math.round(k * hwd * 0.27 + (r01(seed + 32, p.x, k) - 0.5) * 6), t = (bx - p.x) / hwd, cy = by + 3 - Math.round(hh * Math.pow(Math.max(0, 1 - t * t), 0.7)) - 1, rr = 4 + Math.floor(r01(seed + 33, p.x, k) * 3); for (let yy = -rr; yy <= rr; yy++) for (let xx = -rr; xx <= rr; xx++) if (xx * xx + yy * yy <= rr * rr + 1) put(bx + xx, cy + yy); }
+    } else if (kind === 'bowls') {
+      for (let k = 0; k < 3; k++) { const bw = Math.round((9 - k * 2) * s), y1 = by - k * 4; for (let yy = 0; yy < 4; yy++) for (let xx = -bw + (3 - yy); xx <= bw - (3 - yy); xx++) put(p.x + xx + (k === 2 ? 1 : 0), y1 - 3 + (3 - yy) - 0); }
+    } else {
+      // a leaning post with a peg and a rag: the one tall thing in the line
+      const ph = Math.round((44 + r01(seed + 5, p.x, 3) * 16) * s), lean = (r01(seed + 5, p.x, 4) > 0.5 ? 1 : -1) * (5 + Math.floor(r01(seed + 5, p.x, 5) * 4));
+      for (let yy = 0; yy < ph; yy++) { const cx = p.x + Math.round(lean * (1 - yy / ph)); for (let xx = -1; xx <= 2; xx++) put(cx + xx, by - ph + yy); }
+      const px0 = p.x + lean, py0 = by - ph + 7; for (let xx = -4; xx <= 5; xx++) put(px0 + xx, py0); put(px0 - 4, py0 + 1);
+      for (let k = 0; k < 9; k++) { put(px0 + 5, py0 + 1 + k); if (k > 1 && k < 7) put(px0 + 6, py0 + 1 + k); if (k > 3 && k < 6) put(px0 + 7, py0 + 1 + k); }
+    }
+  }
   // ropes: a sagging line between posts with knots and a few hanging ends
   for (const rp of o.ropes ?? []) {
     for (let i = 0; i + 1 < rp.length; i++) {
@@ -717,9 +928,16 @@ export function paintFg(b, seed, o = {}) {
       for (let k = 0; k <= n; k++) {
         const u = k / n, xx = Math.round(ax + (bx - ax) * u), yy = Math.round(ay + (by - ay) * u + sag * 4 * u * (1 - u));
         put(xx, yy); put(xx, yy + 1);
-        if (k % 37 === 18) { put(xx, yy + 2); put(xx + 1, yy + 2); for (let dd = 0; dd < 6 + (k % 5); dd++) put(xx, yy + 3 + dd); }
+        // charms: a tassel, a bone, a tag in turn (3-4 per span), so the rope carries the master's hanging matter
+        if (k % 31 === 15) {
+          const kind = Math.floor(k / 31) % 3;
+          put(xx, yy + 2); put(xx + 1, yy + 2);
+          if (kind === 0) { for (let dd = 0; dd < 4; dd++) put(xx, yy + 3 + dd); for (let dd = 0; dd < 4; dd++) for (let e2 = -1; e2 <= 1; e2++) put(xx + e2, yy + 7 + dd); put(xx - 1, yy + 11); put(xx + 1, yy + 12); }
+          else if (kind === 1) { for (let dd = 0; dd < 3; dd++) put(xx, yy + 3 + dd); for (let dd = 0; dd < 7; dd++) { put(xx, yy + 6 + dd); if (dd === 0 || dd === 6) { put(xx - 1, yy + 6 + dd); put(xx + 1, yy + 6 + dd); } } }
+          else { for (let dd = 0; dd < 2; dd++) put(xx, yy + 3 + dd); for (let dd = 0; dd < 6; dd++) for (let e2 = 0; e2 <= 4 - Math.max(0, dd - 2); e2++) put(xx - 2 + e2 + (dd > 2 ? (dd - 2) >> 1 : 0), yy + 5 + dd); }
+        }
       }
     }
-    for (const [px, py] of rp) for (let yy = py - 6; yy < h; yy++) for (let xx = -2; xx <= 2; xx++) put(px + xx, yy);
+    for (const [px, py] of rp) { for (let yy = py - 5; yy < h; yy++) for (let xx = -1; xx <= 2; xx++) put(px + xx, yy); for (let xx = -3; xx <= 4; xx++) put(px + xx, py - 2); }
   }
 }

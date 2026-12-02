@@ -27,14 +27,17 @@ export const R = Object.freeze({
 /**
  * Far-plane ramps. The far planes are painted at final values, so the hub turns the composite's
  * saturation squash off for itself (env.look.sat = 1, RENDER R4); depth is in the paint instead:
- *   SKY bands   top -> horizon: night_indigo 1, 2, 3, then mist 1 (the only saturated far colours: night)
+ *   SKY bands   top -> horizon: night_indigo 1, 2, then mist 0 and mist 1 (R4-fix: the lower sky leaves the indigo ramp)
  *   FD (darks)  wet_stone 0, 1, implement_iron 0, 1 (luma 18 30 36 66): low-chroma architecture
  *   mist_silver 0-4 (luma 47 75 111 157 202): haze, peaks, the Wheel's lit edges, water sheen
  * If env.look is ignored the squash only touches the three indigo sky bands (measured with
  * out/hub/snaptable.mjs: FD and mist steps survive it and snap clean).
  */
 export const FD = Object.freeze([R.stone[0], R.stone[1], R.iron[0], R.iron[1]]);
-export const SKY = Object.freeze([R.sky[1], R.sky[2], R.sky[3], R.mist[1]]);
+// R4-fix (style-hub P5, forwarded by ENGINE-SHELL): the third band is mist_silver 0, not night_indigo 3. The sky was twice
+// as saturated as the play wall (mean OKLab chroma 0.056 against 0.026); the far planes are exact palette steps, so only
+// a repaint can pull it toward the mist.
+export const SKY = Object.freeze([R.sky[1], R.sky[2], R.mist[0], R.mist[1]]);
 
 /** The only world material with the UNLIT flag today (contract request: MAT.SKY). Far planes use it. */
 export const UNLIT_FAR = MAT.FG_SILHOUETTE;
@@ -42,15 +45,19 @@ export const UNLIT_FAR = MAT.FG_SILHOUETTE;
 // ---- room geometry (px unless noted). hub_room.js builds its tile grid from the same numbers. ----
 export const G = Object.freeze({
   W: 88, H: 34, PXW: 88 * 16, PXH: 34 * 16,
-  FLOOR: 30 * 16,          // walkway top (world y 480)
-  POOL: 31 * 16,           // flooded Shore floor (one tile lower)
-  WATER_Y: 492,            // mirror-water surface line (4 px over the Shore floor: ankle deep)
-  SHORE_X1: 14 * 16,       // the Shore pool ends, the quay walkway starts
+  FLOOR: 30 * 16,          // walkway top (world y 480). R4-fix: the Shore is on the same level (the one-tile kerb at x 224
+                           // stopped a player holding Right dead, fresh-observer); it is wet flagstones under a film now
+  WATER_Y: 492,            // mirror-water surface line (under the quay's 12 px face)
+  SHORE_X1: 14 * 16,       // the Shore of Waking ends, the dry quay starts
   CLO_X0: 21 * 16, CLO_X1: 45 * 16,    // Lamp Cloister niche wall
   DECK: 23 * 16,           // cloister gallery deck (one-way)
   ROOF: 18 * 16,           // gallery roof line
   COURT_X0: 46 * 16, COURT_X1: 76 * 16,
   GATE_X0: 78 * 16,        // Descent Gate structure
+  // Smithy Under the Stair (R4-fix, style-hub C3 / X1): six one-way treads rising to the gate wall, then along the wall
+  // the mask rows, Kaal at his anvil, the forge (64 px, 28 px mouth) and the Descent arch with the waterfall in it
+  STAIR_C0: 72, STAIR_N: 6,                      // tread i: tile column 72 + i, top at FLOOR - 16 * (i + 1)
+  RACK_X: 1196, KAAL_X: 1288, ANVIL_X: 1304, FORGE_X: 1344, FORGE_W: 56, FORGE_H: 64, ARCH_X: 88 * 16 - 22,
   // pennant strings (world px): Shore ruin -> cloister eave, cloister roof -> gate tower
   STRINGS: Object.freeze([Object.freeze([150, 376, 322, 262, 12]), Object.freeze([520, 246, 1264, 236, 16])]),
   // the two mood-shot framings (camera top-left)
@@ -58,7 +65,7 @@ export const G = Object.freeze({
   // parallax (WORLD_BIBLE §10: sky 0.1, far 0.25, mid 0.5)
   K0: 0.1, K1: 0.25, K2: 0.5, KFG: 1.3,
   // the Wheel (FAR1 layer space): 6 spokes, 12 rim segments (D10)
-  WHEEL_R: 132, WHEEL_SPOKES: 6, WHEEL_SEGS: 12,
+  WHEEL_R: 110, WHEEL_SPOKES: 6, WHEEL_SEGS: 12,   // R4-fix (style-hub D2): 220 px across (was 264: it crowded the moon)
 });
 
 export const clampi = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
@@ -94,3 +101,7 @@ export function catenary(x0, y0, x1, y1, sag, plot) {
 }
 /** y of the same parabola at parameter t. */
 export const catY = (y0, y1, sag, t) => y0 + (y1 - y0) * t + sag * 4 * t * (1 - t);
+
+/** 4 x 4 ordered Bayer threshold (0..1) at a layer position: world-anchored dither bands (LOCK 1.5). */
+const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
+export const bayer = (x, y) => (BAYER4[(y & 3) * 4 + (x & 3)] + 0.5) / 16;

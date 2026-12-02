@@ -16,7 +16,7 @@ import { oklab } from '../../src/engine/core/math.js';
 import ford, { HUB_LINES, HUB_NPCS } from '../../src/game/rooms/hub/hub_room.js';
 import { createHubRuntime } from '../../src/game/rooms/hub/hub_hooks.js';
 import { paintWheel } from '../../src/game/art/hub/far.js';
-import { nicheList } from '../../src/game/art/hub/struct.js';
+import { nicheList, nicheFlame } from '../../src/game/art/hub/struct.js';
 import { HUB_ART } from '../../src/game/art/hub/props.js';
 import { G } from '../../src/game/art/hub/kit.js';
 import { encodePng } from '../png.mjs';
@@ -51,6 +51,28 @@ const { room, baked } = dress(ford, SEED);
   if (ctl.doorsReached.descent && !ctl.errors.length) problems.push('CONTROL PASSED: a walled-off Descent Gate was still "reachable"');
   if (problems.length) fail('hub-room', problems.join('; '));
   else pass('hub-room', `${room.w}x${room.h} tiles, ${room.markers.length} markers, gate + gallery reachable; walled control rejected`);
+}
+
+// ---- 1b. one floor from the Shore to the Descent (R4-fix, fresh-observer: a one-tile kerb stopped the walk) ----
+{
+  // what blocks a hero walking the floor: a solid tile in the three rows his body crosses, or a floor top that is not row 30
+  const blocks = (def) => {
+    const r = parseRoom(def), out = [];
+    for (let x = 2; x < r.w; x++) {
+      for (let y = 27; y <= 29; y++) if (r.map.kindAt(x, y) === 1) out.push(`solid tile at ${x},${y} in the walk`);
+      if (r.map.kindAt(x, 30) !== 1) out.push(`no floor at ${x},30`);
+    }
+    return out;
+  };
+  const now = blocks(ford);
+  // control: the R4 layout (Shore floor on row 31 for x < 14, so the quay's first tile is a 16 px kerb in the walk)
+  const old = blocks({ ...ford, tiles: ford.tiles.map((row, y) => (y === 30 ? '#'.repeat(2) + '.'.repeat(12) + row.slice(14) : y === 31 ? '#'.repeat(14) + row.slice(14) : row)) });
+  // control 2: a solid riser where the smithy stair's first tread is (16 px solid steps would be the kerb again)
+  const riser = blocks({ ...ford, tiles: ford.tiles.map((row, y) => (y === 29 ? row.slice(0, G.STAIR_C0) + '#' + row.slice(G.STAIR_C0 + 1) : row)) });
+  if (!old.length) fail('hub-flat-walk', 'CONTROL PASSED: the old Shore (floor on row 31, kerb at tile 14) was accepted');
+  else if (!riser.length) fail('hub-flat-walk', 'CONTROL PASSED: a solid stair riser on row 29 was accepted');
+  else if (now.length) fail('hub-flat-walk', now.slice(0, 4).join('; '));
+  else pass('hub-flat-walk', `row 30 is floor from tile 2 to ${ford.tiles[0].length - 1} and rows 27-29 hold no solid tile (the stair is one-way); old-kerb control fails with ${old.length} problems, solid-riser control with ${riser.length}`);
 }
 
 // ---- 2. the bake is deterministic and seeded --------------------------------------------------------
@@ -197,7 +219,7 @@ const share = (top, f) => { let n = 0; for (let i = 0; i < top.length; i++) if (
 {
   const run = (seed, ticks) => {
     let h = 0x811c9dc5, calls = 0, sig = '', last = null, changes = 0; const mistX = [];
-    const n0 = nicheList(seed).find((n) => n.lit), f0x = n0.x + 10, f0y = n0.y + 16;        // the first lit niche's flame
+    const n0 = nicheList(seed).find((n) => n.lit), [f0x, f0y] = nicheFlame(n0);            // the first lit niche's flame (R4-fix: read from the painter, the niche cell changed size)
     const mix = (...v) => { for (const q of v) { h ^= (q | 0) & 0xffff; h = Math.imul(h, 0x01000193); } calls++; };
     const regions = new Map();
     const r = {

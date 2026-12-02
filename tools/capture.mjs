@@ -18,6 +18,11 @@
 //   goto:<scene>?k=v&k=v    call __game.goto(scene, {k: v, ...}) then step 2 ticks
 //   eval:<js>               evaluate JS in the page (no commas inside; use ; instead)
 // A final shot labelled "end" is always taken.
+// Title (R4-fix): the title menu reads input from its FIRST tick, so a script may start with "tap:jump" on
+// scene=title (the 18-tick lead-in that silently dropped a first-step press is gone; "wait:20,tap:jump" still works).
+// Stress (R4-fix): "eval:__game.cheat('spawn';'needle_neck';8)" is not valid (no commas inside eval); use
+// "eval:__game.cheat(...['spawn'].concat(['needle_neck'];[8]))" or drive tools/cdp.mjs directly. info().render.lightsDropped
+// counts in-view lights that lost their place to the 32 / 16 cap.
 // --strict: page errors (exceptions, console errors/warnings) make the run exit 1.
 
 import { mkdirSync, writeFileSync } from 'node:fs';

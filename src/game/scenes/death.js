@@ -66,7 +66,7 @@ export function createDeathScene(sh) {
     return renderer.atlas.add('ui.death.reflection', b);
   })();
 
-  let t = 0, reborn = false, info = { killer: 'the dark', realm: 'hub', day: 1, room: '' }, from = /** @type {any} */ (null), line = '', killerIdx = 2;
+  let t = 0, reborn = false, info = { killer: 'the dark', realm: 'hub', day: 1, room: '' }, from = /** @type {any} */ (null), line = '', killerIdx = 2, summary = '';
 
   const scene = {
     name: 'death',
@@ -76,6 +76,8 @@ export function createDeathScene(sh) {
       info = { killer: opts.killer ?? 'the dark', realm: opts.realm ?? 'hub', day: Number(opts.day ?? 1), room: opts.room ?? '' };
       from = opts.from ? sh.manager.get(opts.from) : null;
       line = killerLine(info.killer);
+      // R4-fix (fresh-observer): the cause stays on screen through the six lights, with the day the soul reached
+      summary = `Day ${Math.max(1, Math.min(49, info.day | 0))} of 49.`;
       const lid = REALM_TO_LIGHT[info.realm] ?? 'human';
       killerIdx = Math.max(0, REALM_LIGHTS.findIndex((L) => L.id === lid));
       sh.audio.ambience('silence');
@@ -115,6 +117,8 @@ export function createDeathScene(sh) {
           const pulse = isK && ((tb >> 3) % 3) !== 0;
           renderer.hud.sprite(pulse ? discs[i].bright : discs[i].dull, x, y, false, 0xffffff);
         }
+        ui.print(line, 320, 34, 'body', U.text, -1, -1, 1, -1, 'stone');
+        ui.print(summary, 320, 48, 'small', U.dim, -1, -1, 1, -1, 'stone');
         if (tb > 20) ui.print('The lights of the six realms.', 320, 300, 'body', U.dim, -1, -1, 1, -1, 'stone');
         return;
       }

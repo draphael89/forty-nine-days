@@ -115,3 +115,32 @@ Headless browser rules: only Playwright's `chrome-headless-shell` (never the sys
 broad `pkill`; `tools/cdp.mjs` kills only the browser it started. Critics capture with `nohud=1` (or pass
 `--hud-a samsara` to tools/review/compare.mjs) before measuring a frame: the HUD moves the brightest cell, the corner
 numbers and p95.
+
+## R4-fix additions (ENGINE-SHELL fixer)
+
+**URL flags:** `day=<n>` now reaches the room scene at boot (it was dropped in main.js). Look keys added (lower-cased in the
+URL like every look key): `herohi herolo herorimk` (the hero's light clamp and rim; `herohi=0&herorimk=0` is the R4 look),
+`cyanguard` (0 lets environment pixels snap to the reserved soul-cyan steps again), `bloomfar` (1 = the old additive halo over
+far planes), `barsoft`, `poolk`, `waterfar waterfarscale waterfarskip waterrefmax watershadowk`.
+
+**Cheats:** `spawn <type> [n] [x] [y]` puts n enemies (`needle_neck | lantern_moth | bone_broker`) round a point (default 60 px
+ahead of the hero), for stress and light-cap tests; returns `{ spawned, alive }`.
+
+**info():** `run.hp` and `run.fading` are live (mirrored every tick, not only at doors). `shell.play.leaving` is true from the
+tick a door fires until the next room is entered (the hero cannot be hit then). `shell.play.labels` = ticks the one-time HUD
+labels have left. `shell.menu.items` lists the pause menu's items while it is open. `shell.failed / lastError` appear after a
+scene failed to enter (the manager fell back to the hub). `render.lightsDropped` = in-view lights that lost their place to the
+tier's cap this frame; the order is `lights.js select()`: squared distance from the view centre over summed intensity, ties by
+insertion order, so far, dim lights at the frame's edge go first. `render.shrunk` is true while the window is smaller than
+640x360 (the frame is then shrunk to fit instead of cropped).
+
+**Title:** input is live from the first tick; `tap:jump` as a capture script's first step starts the journey. Esc does not
+pause on the title.
+
+**Days:** a door turns the day only into a room the run has not entered yet; with the slice's three rooms the counter ends at 4.
+Day 49 is the cap (`DAY_LAST`); there is no ending behind it yet.
+
+**Death:** the death is counted and saved on the tick hp reaches 0 (`info().shell.save.deaths`), 88 ticks before the death scene.
+
+**Gate:** `node tools/checks/r4fix.mjs` (also run by `tools/check.mjs`). **Blind A/B hand-off:** `tools/review/blind-kit.mjs`
+(tools/review/README.md §3).

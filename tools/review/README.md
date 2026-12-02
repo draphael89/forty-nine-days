@@ -139,3 +139,17 @@ Flags: `--cell WxH` (64x64), `--scale` (3), `--below` (px shown under the feet, 
 `node tools/checks/tools.mjs` checks every number above on synthetic frames, each with a control that must
 fail (a flat frame for the corner test, a moved lamp for the brightest cell, the unmasked HUD, the camera
 left in for the strip, and so on).
+
+## 3. Blind A/B: one agent builds, another judges (R4-fix)
+
+A blind A/B where the judge also built the pairs is not blind (round-4 blind-ab report: "the judge built the pairs
+and knew the key"). `tools/review/blind-kit.mjs` makes the split mechanical:
+
+```sh
+node tools/review/blind-kit.mjs make --a ours.png --b ref.png --private out/ab/private --judge out/ab/judge
+# hand a SECOND agent out/ab/judge (pair images + files.txt only) and one question; collect its answers
+node tools/review/blind-kit.mjs score --private out/ab/private --answers answers.json
+```
+
+The orchestrator (or the builder) keeps `--private`; the judge never sees `key.json` or the source paths.
+Treat a win as real only when both left/right orders agree.

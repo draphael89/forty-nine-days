@@ -106,13 +106,17 @@ export function createSettingsPanel(sh) {
 
 /**
  * Pause overlay (drawn while the loop is paused; driven by DOM key commands).
- * @param {{ ui: any, settingsPanel: ReturnType<typeof createSettingsPanel>, onResume: () => void, onQuit: () => void, sfx: (n: string) => void }} sh
+ * @param {{ ui: any, settingsPanel: ReturnType<typeof createSettingsPanel>, onResume: () => void, onQuit: () => void, sfx: (n: string) => void, canQuit?: () => boolean }} sh
+ *   canQuit (R4-fix): false hides 'Give up this life' (the dive, the death screens: there is no life to give up there)
  */
 export function createPauseMenu(sh) {
-  const items = ['Resume', 'Options', 'Give up this life'];
+  const FULL = ['Resume', 'Options', 'Give up this life'], SHORT = ['Resume', 'Options'];
+  let items = FULL;
   const m = {
     open: false, sel: 0, frames: 0,
-    show() { m.open = true; m.sel = 0; m.frames = 0; sh.settingsPanel.open = false; },
+    show() { m.open = true; m.sel = 0; m.frames = 0; sh.settingsPanel.open = false; items = !sh.canQuit || sh.canQuit() ? FULL : SHORT; },
+    /** the items shown (harness) */
+    items: () => items.slice(),
     hide() { m.open = false; sh.settingsPanel.open = false; },
     /** true when a sub-panel is open (Esc goes back instead of resuming) */
     nested: () => m.open && sh.settingsPanel.open,
@@ -126,7 +130,7 @@ export function createPauseMenu(sh) {
         sh.sfx('ui_select');
         if (m.sel === 0) sh.onResume();
         else if (m.sel === 1) { sh.settingsPanel.open = true; sh.settingsPanel.sel = 0; }
-        else sh.onQuit();
+        else if (items === FULL) sh.onQuit();
       }
     },
     /** @param {number} _alpha */
@@ -137,7 +141,7 @@ export function createPauseMenu(sh) {
       ui.veil(9);
       if (sh.settingsPanel.open) { sh.settingsPanel.draw(m.frames); return; }
       ui.print('PAUSED', 320, 110, 'display', 0, -1, -1, 1, -1, 'stone');
-      ui.panel(244, 138, 152, 62, 'plate');
+      ui.panel(244, 138, 152, items.length === 3 ? 62 : 46, 'plate');
       ui.menu(items, 320, 148, m.sel, 1, m.frames, 0, 16);
       let kx = 236;
       kx += ui.keycap('Esc', kx, 330) + 4; ui.print('resume', kx, 331, 'small', U.dim, U.ink0, -1, 0, -1, 'stone'); kx += 32;

@@ -22,6 +22,12 @@ export const LOOK_DEFAULTS = Object.freeze({
   specK: 1.0,           // specular multiplier (x material spec)
   falloff: 0,           // 0 'even' (1-d²/r²)², 1 'focused' (1-d/r)²
   bounceK: 0.3,         // R3 FIXER (review F5): intensity share of a torch's ground-bounce light (bake.js); no verdict
+  poolK: 1.0,           // R4-fix: intensity multiplier on kind 'pool' lights (the floor pool under a lantern); no verdict
+  // -- the hero's own pixels (R4-fix, LOCK 6.4; instances tagged IF.HERO; no blind verdict yet) --
+  heroLo: 0.75,         // least light (max channel) the hero's PALE paint takes: the bone mask survives a dark room
+  heroHi: 0.36,         // most light the hero's DARK paint takes: the ink cloak snaps to hero_ink steps 0-1 under any
+                        // lantern, so it stays the darkest shape in the frame (0 = no clamp, the check's control)
+  heroRimK: 1.0,        // strength of the 1 px rim on the side facing the room's cool light (0 = off, the check's control)
   // -- shadows (no blind verdict yet) --
   skin: 3,              // px of a wall's own lit face that never self-shadows (rendering.md §4.1: 3-4)
   soak: 20,             // point lights: solid pixels past the skin fade to dark over this many px (Emberwick soak 28)
@@ -44,11 +50,15 @@ export const LOOK_DEFAULTS = Object.freeze({
   dustDensity: 0.004,   // share of air pixels that hold a mote
   bloomK: 0.35,         // DESIGN_LOCK renderer_limits.bloom_k_default (deva 0.5 via setEnv)
   bloomThreshold: 0.9,  // lit brightness above which the bright-pass extracts
+  bloomFar: 0.25,       // R4-fix: share of a halo ADDED as its own colour over far planes / open air; the rest lifts the
+                        // backdrop along the backdrop's hue (1 = the old additive halo: the check's control). No verdict
   glowK: 0.8,           // albedo x emissive fed into the bloom extract
   sat: [0.45, 0.6, 0.8],// saturation kept on far layers 0,1,2 (squash before fog)
   fogGrad: 0.35,        // fog colour lighter by this much at the horizon band
   horizon: 0.55,        // horizon band height as a share of the view (camera mid-room)
   fogAnchor: 1,         // R3 FIXER: 1 = band fixed in each layer's world px (no crawl), 0 = old screen-space band
+  cyanGuard: 1,         // R4-fix (LOCK 3.2): 1 = environment pixels never snap to the three reserved soul-cyan steps
+                        // (actors, effects in front of them and water keep them); 0 = off (the check's control)
   vignette: 0,          // R3 FIXER (review F2): was 0.22. A pre-snap screen-space vignette draws a crawling
                         // palette-edge ellipse; 0 until a post-snap ramp step-down exists (rendering.md §6.3)
   gradeK: 0.12,         // per-realm gain toward the key light colour
@@ -57,7 +67,12 @@ export const LOOK_DEFAULTS = Object.freeze({
   ambientK: 1.0,        // multiplier on the room's ambient colour (no blind verdict yet)
   fogK: 1.0,            // multiplier on every layer's fog amount (no blind verdict yet)
   // -- shaft landing: where a sun beam meets its first occluder (R4, LOCK 4.4; no blind verdict yet) --
-  landK: 2.0,           // extra beam light on the landing patch, x the shaft colour (no blind verdict yet)
+  landK: 0.9,           // extra beam light on the landing patch, x the shaft colour. R4-fix (style-preta, blind-ab): was 2.0,
+                        // which lit the patch to cream between black bar shadows ("hazard tape"); 0.9 is a two-step
+                        // lift of the material under it (no blind verdict yet)
+  barSoft: 0,           // R4-fix: share of the sun's shadow taken from a 17 px wide average across the beam. 0 = hard
+                        // bar shadows (default, the CPU twin in shading.js); the preta rooms set 0.6 so a grate's bars
+                        // band the landing patch softly instead of striping it black and cream (no blind verdict yet)
   landDepth: 10,        // px the patch glows into the solid it lands on (no blind verdict yet)
   landReach: 26,        // px before the hit in which back wall / actors inside the beam brighten (no blind verdict yet)
   landBands: 3,         // patch fall-off posterised to this many flat levels; 0 = smooth (no blind verdict yet)
@@ -79,6 +94,13 @@ export const LOOK_DEFAULTS = Object.freeze({
   rippleSpeed: 0.3,     // ring radius growth in px per tick (no blind verdict yet)
   rippleLife: 84,       // ticks a ripple lives (no blind verdict yet)
   waterAnchor: 1,       // 1 = wobble anchored to world px; 0 = screen px (crawls on pans: the check's control)
+  // R4-fix (style-hub L2 / L5; no blind verdict yet). The far-plane mirror is OFF by default: a room turns it on.
+  waterFar: 0,          // strength of the far planes (sky, far silhouettes) mirrored in water; 0 = off
+  waterFarScale: 4,     // scene rows per px of water depth for that mirror (a far plane lies flattened)
+  waterFarSkip: 0,      // px above the waterline where that mirror starts (what the near bank hides)
+  waterRefMax: 1.0,     // reflections are clamped to this (lit units) BEFORE darkening, so an emitter's HDR core never
+                        // reflects at source value (LOCK 4.8); 0 = no clamp (the check's control)
+  waterShadowK: 0.8,    // darkness of cast-shadow bands across water (renderer.waterShadow); 0 = off
   // -- heat shimmer (R4, rendering.md §5.6; no blind verdict yet) --
   shimmerK: 1.0,        // multiplier on every shimmer region's strength; 0 = off (no blind verdict yet)
   shimmerHold: 4,       // ticks a shimmer pattern is held (15 Hz; no blind verdict yet)

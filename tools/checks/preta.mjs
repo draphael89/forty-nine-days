@@ -44,8 +44,9 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
   const need = ['needle_neck', 'lantern_moth', 'bone_broker'];
   const seen = new Set(PRETA_SET.flatMap((id) => parsed[id].enemies.map((e) => e.enemy)));
   for (const n of need) if (!seen.has(n)) errs.push(`no ${n} spawn marker in the set`);
-  // control: Lantern Street with its boardwalk removed (no floor: the east door cannot be reached)
-  const broken = { ...PRETA_ROOMS.lantern_street, id: 'broken', tiles: PRETA_ROOMS.lantern_street.tiles.map((r, i) => (i >= 18 ? r.slice(0, 20) + '.'.repeat(40) + r.slice(60) : r)) };
+  // control: Lantern Street with its boardwalk AND every platform over it removed between columns 20 and 60 (no floor:
+  // the east door cannot be reached). R4-fix: the hanging plank closed the chain of one-ways across the old floor-only pit.
+  const broken = { ...PRETA_ROOMS.lantern_street, id: 'broken', tiles: PRETA_ROOMS.lantern_street.tiles.map((r) => r.slice(0, 20) + '.'.repeat(40) + r.slice(60)) };
   const ctl = validateRoom(parseRoom(broken)).errors;
   // control: a dangling door target
   const dangling = { ...parsed, ash_stair: parseRoom({ ...PRETA_ROOMS.ash_stair, markers: PRETA_ROOMS.ash_stair.markers.map((m) => (m.type === 'door' && m.id === 'east' ? { ...m, to: { room: 'nowhere', door: 'x' } } : m)) }) };

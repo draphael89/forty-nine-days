@@ -81,19 +81,26 @@ export const ROOM = Object.freeze({
  * weight: L / M / H knockback classes from the Emberwick digest (px/s, ticks).
  */
 export const TUNING = Object.freeze({
-  hitstun_f: 14,                     // refs/motion/preta-hurt/CRITIQUE.md (enemy hitstun 14 f)
+  // R4-fix (combat-feel): 14 -> 20. The combo's hits land 21 and 29 ticks apart, so at 14 the target left 'hurt'
+  // and walked back in mid-string. A FINISHER / HEAVY hit stuns for hitstun_heavy_f (weapons.js finisher hitstun 24).
+  hitstun_f: 20, hitstun_heavy_f: 24,
+  // finisher launch: px/s (x the weight factor), decaying linearly over launch_f ticks, with a lift for L / M walkers
+  launch: Object.freeze({ vx: 180, f: 12, vy: -80, factor: Object.freeze({ L: 1, M: 0.75, H: 0 }) }),
+  flinch: Object.freeze([60, 2]),    // a hit that does not interrupt (a stuck neck): px/s, ticks
   flash_white_f: 2,                  // DESIGN_LOCK player.tuning hit flash: 2 f white, then a pale tint
   flash_tint_f: 6,
   stagger_f: 60,
   poise_reset_f: 120,
   notice_f: 14,
   gravity: 900, max_fall: 300,       // Emberwick digest §4.1 integrate
+  // [px/s, ticks]: the MEAN speed over the ticks. R4-fix: the push now starts at twice this and decays to 0
+  // (same distance, front-loaded), it was a flat 1 px per tick
   knock: Object.freeze({ L: Object.freeze([120, 9]), M: Object.freeze([60, 9]), H: Object.freeze([0, 0]) }),
   joss_drop: Object.freeze([1, 3]),  // DESIGN_LOCK currencies.joss "kills 1-3"
   needle_neck: Object.freeze({
     weight: 'M', kind: 'melee', sense_px: 176, sense_dy: 56, lose_px: 260,
     lock_frac: 0.7,                  // aim frozen for the last 30% of the wind-up
-    strike_f: 6, hold_f: 12, retract_f: 14, recover_f: 26, cooldown_f: 50,
+    strike_f: 6, hold_f: 12, retract_f: 14, recover_f: 18, cooldown_f: 20,   // R4-fix (combat-feel via ENVIRONMENTS request 5): 26 / 50, it stood idle for over a second between bites
     patrol_speed_frac: 0.5, turn_pause_f: 30, hurtbox: Object.freeze([16, 34]),
   }),
   lantern_moth: Object.freeze({
@@ -105,6 +112,7 @@ export const TUNING = Object.freeze({
   }),
   bone_broker: Object.freeze({
     weight: 'H', kind: 'ranged', sense_px: 220, sense_dy: 72, lose_px: 320,
+    block_push: 40, block_stop_f: 2, turn_delay_f: 18,   // R4-fix (combat-feel): a block is felt (2 f stop, a 40 px/s shove), and it turns to face 18 ticks late
     lock_frac: 0.7, throw_f: 16, coin_gap_f: 4, coin_speed: 190, coin_gravity: 520, coin_life_f: 150,
     coin_spread_deg: 12, recover_f: 40, cooldown_f: 80, band_px: 16, hurtbox: Object.freeze([18, 38]),
     shield_arc: 'front',

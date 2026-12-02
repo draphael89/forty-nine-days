@@ -18,7 +18,7 @@ import { createPose, blendPose } from './rig.js';
  * @property {Record<string, any>} [poses] @property {any} [source] @property {any} [rootMotion]
  */
 
-const EASES = new Set(['step', 'linear', 'in2', 'out2']);
+const EASES = new Set(['step', 'linear', 'in2', 'out2', 'in4']);   // in4 (R4-fix): a hold that lets go in its last third
 
 /** Validate and index a clip. Throws on bad data (non-integer ticks, unknown ease, events past the end). @returns {Clip} */
 export function loadClip(json) {

@@ -54,6 +54,7 @@ export default {
     { type: 'enemy', enemy: 'needle_neck', x: 35, y: 20, wave: 0 },
     { type: 'enemy', enemy: 'lantern_moth', x: 26, y: 6, wave: 0 },
 
+    d('midrow', 0, 392, { plane: 'far2', gapK: 0.45, hMin: 60, hMax: 112 }),
     d('haze', 0, 0, { plane: 'far0', glows: [{ x: 540, w: 120, k: 1.0 }], curtains: [{ x: 40, w: 90, len: 110 }, { x: 300, w: 50, len: 70 }], mist: [270, 300] }),
     far('far1', 'skullstack', 0, 430, 330, { height: 330, w: 78, r: 6 }),
     far('far1', 'skullstack', 0, 566, 320, { height: 210, w: 60, r: 5 }),
@@ -93,8 +94,12 @@ export default {
     { type: 'light', kind: 'pool', x: mid(0) / 16, y: (top(0) - 6) / 16, z: 28, radius: 110, color: '#ffa860', intensity: 0.8 },
     { type: 'light', kind: 'pool', x: mid(2) / 16, y: (top(2) - 6) / 16, z: 28, radius: 110, color: '#ffa860', intensity: 0.8 },
     { type: 'light', kind: 'pool', x: mid(5) / 16, y: (top(5) - 6) / 16, z: 28, radius: 120, color: '#ffa860', intensity: 0.8 },
+    // R4-fix (style-preta, ash stair): one lantern pool per landing, reaching the tread front (the hero was ink on ink on the lower landings)
+    { type: 'light', kind: 'pool', x: mid(1) / 16, y: (top(1) - 6) / 16, z: 28, radius: 96, color: '#ffa860', intensity: 0.7 },
+    { type: 'light', kind: 'pool', x: mid(3) / 16, y: (top(3) - 6) / 16, z: 28, radius: 100, color: '#ffa860', intensity: 0.7 },
+    { type: 'light', kind: 'pool', x: mid(4) / 16, y: (top(4) - 6) / 16, z: 28, radius: 100, color: '#ffa860', intensity: 0.75 },
 
-    ...[[40, 1.1, 0], [96, 0.85, 0], [160, 1.3, 1], [236, 0.9, 0], [300, 1.1, 0], [380, 0.8, 0], [440, 1.25, 1], [520, 0.9, 0], [590, 1.15, 0], [660, 0.85, 1], [730, 1.3, 0], [800, 1.0, 0], [860, 1.2, 1]].map(([x, s, lid]) => d('fgpot', x, 0, { s, lid: !!lid })),
+    ...[[44, 1.4, 0, 'heap'], [120, 1.2, 0, 'jar'], [150, 1.0, 1, 'round'], [246, 1.3, 0, 'post'], [300, 1.2, 0, 'heap'], [392, 1.0, 0, 'broken'], [450, 1.25, 1, 'jar'], [476, 0.9, 0, 'bowls'], [560, 1.5, 0, 'heap'], [650, 1.0, 1, 'round'], [700, 1.3, 0, 'post'], [742, 1.2, 0, 'jar'], [820, 1.7, 0, 'heap'], [880, 1.0, 0, 'broken'], [372, 1.6, 0, 'heap'], [196, 1.5, 0, 'heap']].map(([x, s, lid, pot]) => d('fgpot', x, 0, { s, lid: !!lid, pot })),
     ...[[20, 110, 44], [250, 70, 22], [470, 90, 30], [700, 70, 20], [860, 110, 44]].map(([x, w, dd]) => d('fgmass', x, 0, { w, d: dd })),
     d('fgrope', 0, 0, { pts: [[330, 486], [470, 494], [640, 484]] }),
   ],
@@ -104,5 +109,8 @@ export default {
     voidColor: '#1a2326', fogColor: '#2b3a3d', fogAmt: [0, 0, 0, 0, 0, 0, 0, 0], fgColor: '#0e0b0a',
     parallax: PARALLAX.map((p) => [...p]),
     sun: { angle: 250, color: '#9fb3ab', intensity: 1.25 },
+    // R4-fix: the far planes are painted at final palette values, so the far saturation squash is off (it pushed
+    // teal 0 onto the blue-violet #22242c); shaft dust at half strength so a mote never snaps to #ffffff (LOCK 3.5)
+    look: { sat: [1, 1, 1], dustK: 0.22 },
   },
 };

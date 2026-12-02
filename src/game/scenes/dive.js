@@ -9,6 +9,9 @@
 //            ending where #ffffff is allowed: DESIGN_LOCK reserved_hues.pure_white)
 //   150..172 blackout: the white breaks up into ink, then the flow lands in the first room
 // With Flashes set to Reduced (Options) the light stops at a half-tone pearl veil: no white field.
+// R4-fix (fresh-observer): at the default setting the light now holds at a 13/16 pearl dither over the dark with a
+// 4/16 sprinkle of white (PEARL_CAP, WHITE_CAP), never a solid pearl or #ffffff frame: the first version read as a
+// large screen flash (mean frame luma about 250; now about 200).
 //
 // Driven by the sim tick; drawn in the HUD list with ui + hero ramp colours only.
 //
@@ -23,6 +26,8 @@ import { paintHeartGlow } from '../hud/hud_art.js';
 export const DIVE_FALL = 120, DIVE_DAWN = 66, DIVE_HOLD = 30, DIVE_DARK = 22;
 export const DIVE_TICKS = DIVE_FALL + DIVE_HOLD + DIVE_DARK;
 const WHITE = 0xffffff;
+/** the clear light's white veil level at full flashes (16 = a solid white frame). NOT LOCKED. */
+export const WHITE_CAP = 4, PEARL_CAP = 13;
 const ZERO = Object.freeze({ x: 0, y: 0 });
 
 /**
@@ -108,13 +113,13 @@ export function createDiveScene(sh) {
       // the clear light: dawning from below, then everywhere
       if (t >= DIVE_DAWN) {
         const k = Math.min(1, (t - DIVE_DAWN) / (DIVE_FALL - DIVE_DAWN));
-        const cap = reduced ? 8 : 16;
+        const cap = reduced ? 8 : PEARL_CAP;
         // a front climbing the screen: three dithered steps at its edge, full strength under it
         const front = Math.round(360 - k * (360 + 84));
         for (let s = 0; s < 3; s++) veil(A.pearl, pearl, Math.round((cap * (s + 1)) / 4), front + s * 28, front + (s + 1) * 28);
         veil(A.pearl, pearl, cap, front + 84, 360);
         if (!reduced && t >= DIVE_FALL - 12) {
-          const w = Math.min(16, Math.round(((t - (DIVE_FALL - 12)) / 12) * 16));
+          const w = Math.min(WHITE_CAP, Math.round(((t - (DIVE_FALL - 12)) / 12) * WHITE_CAP));
           veil(A.white, white, w, 0, 360);
         }
       }

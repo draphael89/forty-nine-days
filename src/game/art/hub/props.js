@@ -3,6 +3,8 @@
 //   hub.yid   48 x 64   Yid the Mirror: bronze-framed obsidian glass on a stone plinth (S5 #1)
 //   hub.wen   18 x 30   Wen the Lampwright: hunched, faded maroon robe, crown of seven lamps (S5 #5)
 //   hub.bo    14 x 20   Bo the Counting Child: too-big bone mask, a bead string longer than its body (S5 #2)
+//   hub.tsel  20 x 38   Tsel the Ferryman: straw hat, a lantern for a face, poling (S5 #3)   (R4-fix)
+//   hub.kaal  40 x 56   Kaal the Smith: four arms, one of stone, leather apron, hammer (S5 #4)   (R4-fix)
 //   hub.boat  64 long   Tsel's reed boat with its hanging lantern (S3-hub #9)
 //   hub.lampstand, hub.pennant (3 colours x 3 sway frames), hub.mist (tileable wisps)
 // Sizes follow WORLD_BIBLE §4 (the sheets compress them). Actors get a 1 px outline one step darker
@@ -144,8 +146,7 @@ function boat() {
     const edge = y === 7 || y === 13 || x === 11 || x === 15;
     b.set(x, y, edge ? (y === 7 ? R.lamp[1] : R.lamp[0]) : (x === 13 && y > 8 && y < 12 ? R.lamp[4] : R.lamp[3]), edge ? MAT.FIXTURE : MAT.LAMP, 7, edge ? 0 : (x === 13 ? 255 : 200), 0, 0);
   }
-  // Tsel's pole laid along the thwarts
-  for (let x = 20; x < 62; x++) b.set(x, base - 9 - Math.round((x - 20) * 0.04), R.wood[2], MAT.BACKWALL, 6, 0);
+  // (R4-fix) the pole that lay along the thwarts is in Tsel's hands now
   b.deriveNormals({ strength: 0.5 });
   return b;
 }
@@ -159,23 +160,143 @@ function lampstand(p) {
   return b;
 }
 
-/** Prayer pennant 8 x 12. colour 0-2 (two faded maroons, one moon-bleached), sway 0-2 (hang, lean left, lean right). */
+/**
+ * Prayer pennant, 8 x 13 with a 3 px ragged hem and a 3 x 3 invented mark (R4-fix X6: the flags read as dots; S3-hub
+ * #3 gives about 9 x 13). colour 0-2 (two faded maroons, one moon-bleached slate), sway 0-2 (hang, lean left, lean right).
+ */
 function pennant(p) {
-  const b = new PixelBuf(10, 13, MAT.CLOTH), col = p.colour ?? 0, sway = p.sway ?? 0;
+  const b = new PixelBuf(12, 14, MAT.CLOTH), col = p.colour ?? 0, sway = p.sway ?? 0;
   const C = col === 0 ? [R.maroon[1], R.maroon[2], R.maroon[3]] : col === 1 ? [R.maroon[0], R.maroon[1], R.maroon[2]] : [R.mist[0], R.mist[1], R.mist[2]];
   const mark = col === 2 ? R.maroon[1] : R.lamp[1];
-  for (let y = 0; y < 12; y++) {
-    const sh = sway === 0 ? 0 : Math.round((y / 11) ** 1.5 * 2) * (sway === 1 ? -1 : 1);
-    for (let x = 0; x < 7; x++) {
-      if (y >= 10 && ((x + col) % 3 === 0 || (y === 11 && x % 2))) continue;                    // tattered hem
-      let c = x === 0 ? C[2] : x >= 5 ? C[0] : C[1];
-      if (y === 0) c = C[0];
-      // invented geometric mark: a ring over a bar (never a real script, WORLD_BIBLE §13)
-      if ((y === 3 || y === 5) && x >= 2 && x <= 4) c = mark; if (y === 4 && (x === 2 || x === 4)) c = mark; if (y === 7 && x >= 1 && x <= 5) c = mark;
-      b.set(1 + x + sh, y, c, MAT.CLOTH, 2 + (x < 3 ? 1 : 0), 0);
-    }
+  const HEM = [13, 11, 12, 10, 13, 11, 12, 10];                                         // length of each column: a torn zigzag
+  for (let x = 0; x < 8; x++) for (let y = 0; y < HEM[(x + col) % 8]; y++) {
+    const sh = sway === 0 ? 0 : Math.round((y / 12) ** 1.5 * 2) * (sway === 1 ? -1 : 1);
+    let c = x === 0 ? C[2] : x >= 6 ? C[0] : C[1];
+    if (y === 0) c = C[0];
+    if (y >= 10 && x !== 0) c = C[0];                                                    // the hem darkens
+    // invented geometric mark: a 3 x 3 ring over a bar (never a real script, WORLD_BIBLE §13)
+    if (y >= 3 && y <= 5 && x >= 3 && x <= 5 && !(x === 4 && y === 4)) c = mark;
+    if (y === 7 && x >= 2 && x <= 6) c = mark;
+    b.set(2 + x + sh, y, c, MAT.CLOTH, 2 + (x < 3 ? 1 : 0), 0);
   }
   b.deriveNormals({ strength: 0.4 });
+  return b;
+}
+
+// ------------------------------------------------------------------------------------------ Tsel
+/**
+ * Tsel the Ferryman, 20 x 38 (S5 #3): a wide straw hat, a small lantern where his face should be, a dark tunic and
+ * knee breeches, both hands on a pole taller than he is. He stands in the reed boat (hub runtime). 3 frames: the
+ * lantern face gutters, the pole hand shifts 1 px.
+ * @param {{ frame?: number }} p
+ */
+function tsel(p) {
+  const W = 30, H = 46, b = new PixelBuf(W, H, MAT.ACTOR_CLOTH), f = (p.frame ?? 0) % 3, cx = 15, top = 8, feet = H - 2;
+  const TU = [R.stone[1], R.stone[2], R.stone[3]], SK = [R.warm[2], R.warm[3]], HAT = [R.wood[1], R.wood[2], R.wood[3]];
+  // legs: bare shins under knee breeches, a wide stance
+  for (const [lx, dir] of [[cx - 3, -1], [cx + 2, 1]]) {
+    for (let y = feet - 12; y <= feet; y++) { const k = y - (feet - 12), x = lx + Math.round(dir * k * 0.12); b.set(x, y, k < 6 ? TU[1] : SK[0], k < 6 ? MAT.ACTOR_CLOTH : MAT.ACTOR_SKIN, 4, 0); b.set(x + 1, y, k < 6 ? TU[0] : SK[0], k < 6 ? MAT.ACTOR_CLOTH : MAT.ACTOR_SKIN, 4, 0); }
+    b.set(lx + Math.round(dir * 1.5) + (dir > 0 ? 2 : -1), feet, SK[0], MAT.ACTOR_SKIN, 4, 0);
+  }
+  // tunic: a loose bell from the shoulders to the hips, lit on the lantern side (front)
+  for (let y = top + 9; y <= feet - 12; y++) {
+    const k = y - (top + 9), hw = 3 + Math.min(2, k * 0.4);
+    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) b.set(x, y, x > cx + 1 ? TU[2] : x < cx - 2 ? TU[0] : TU[1], MAT.ACTOR_CLOTH, 5 + bulge((x - cx + hw) / (2 * hw), 3), 0);
+  }
+  for (let x = cx - 4; x <= cx + 4; x++) b.set(x, top + 16, TU[0], MAT.ACTOR_CLOTH, 6, 0);                    // sash
+  // the lantern face: a paper box that glows from inside (emitter), a dark collar under it
+  for (let y = 0; y < 7; y++) for (let x = -3; x <= 2; x++) {
+    const edge = y === 0 || y === 6 || x === -3 || x === 2, gut = f === 1 && y === 4;
+    b.set(cx + x, top + 2 + y, edge ? R.lamp[1] : gut ? R.lamp[2] : (y < 3 ? R.lamp[4] : R.lamp[3]), edge ? MAT.ACTOR_METAL : MAT.LAMP, 7, edge ? 0 : gut ? 150 : 235, 0, 0);
+  }
+  b.set(cx - 1, top + 9, TU[0], MAT.ACTOR_CLOTH, 6, 0); b.set(cx, top + 9, TU[0], MAT.ACTOR_CLOTH, 6, 0);
+  // arms: both reach forward-down to the pole
+  const hy = top + 14 + (f === 2 ? 1 : 0);
+  for (let k = 0; k < 6; k++) { b.set(cx + 3 + k, top + 11 + Math.round(k * 0.5), TU[2], MAT.ACTOR_CLOTH, 7, 0); b.set(cx + 2 + k, top + 15 + Math.round(k * 0.35), TU[1], MAT.ACTOR_CLOTH, 7, 0); }
+  b.set(cx + 9, hy, SK[1], MAT.ACTOR_SKIN, 8, 0); b.set(cx + 8, hy + 4, SK[1], MAT.ACTOR_SKIN, 8, 0);
+  // the straw hat: a wide shallow cone, lit on its upper left, a dark brim line
+  for (let y = 0; y < 5; y++) { const hw = 2 + y * 2 + (y === 4 ? 1 : 0); for (let x = -hw; x <= hw; x++) b.set(cx - 1 + x, top - 3 + y, y === 4 ? HAT[0] : x < -hw * 0.3 ? HAT[2] : (x + y) % 4 === 0 ? HAT[0] : HAT[1], MAT.ACTOR_CLOTH, 8, 0); }
+  b.deriveNormals({ strength: 0.8 });
+  b.outline(R.stone[0]);
+  // the pole: one clean line from above his hat down past the boat's rim (drawn after the outline: a weapon line)
+  for (let y = 0; y < H; y++) { const x = Math.round(cx + 3 + (y / H) * 9); b.set(x, y, y % 11 === 5 ? R.wood[1] : R.wood[2], MAT.ACTOR, 9, 0); }
+  return b;
+}
+
+// ------------------------------------------------------------------------------------------ Kaal
+/**
+ * Kaal the Smith, 40 x 56 (S5 #4): a four-armed asura, slate-skinned, one arm of cracked stone, a leather apron
+ * freckled with embers, a hammer over the shoulder and tongs low in the stone hand. He faces the forge (right) and
+ * is lit from below by it (the runtime gives him the forge rim; the apron's ember specks are his only emitters).
+ * 4 frames: breath (shoulders rise 1 px), the hammer hand tightens.
+ * @param {{ frame?: number }} p
+ */
+function kaal(p) {
+  const W = 46, H = 60, b = new PixelBuf(W, H, MAT.ACTOR_SKIN), f = (p.frame ?? 0) & 3, up = f === 1 || f === 2 ? 1 : 0;
+  const SK = [R.mist[0], R.mist[1], R.mist[2], R.mist[3]], AP = [R.wood[0], R.wood[1], R.wood[2], R.wood[3]], ST = [R.stone[1], R.stone[2], R.stone[3], R.stone[4]];
+  const feet = H - 2, hipY = feet - 20, shY = hipY - 22 - up, cx = 22;
+  const skin = (x, y, t, hh = 5) => b.set(x, y, SK[Math.max(0, Math.min(3, t))], MAT.ACTOR_SKIN, hh, 0);
+  // legs: thick, planted wide; dark breeches to the knee, wrapped shins, broad bare feet
+  for (const [lx, dir] of [[cx - 8, -1], [cx + 3, 1]]) {
+    for (let y = hipY; y <= feet; y++) {
+      const k = y - hipY, wv = k < 10 ? 6 : 5;
+      for (let x = 0; x < wv; x++) { const xx = lx + x + Math.round(dir * k * 0.08); if (k < 11) b.set(xx, y, x === 0 ? ST[1] : x > 3 ? ST[0] : ST[0], MAT.ACTOR_CLOTH, 4, 0); else skin(xx, y, x < 2 ? 2 : x > 3 ? 0 : 1, 4); }
+    }
+    for (let x = -1; x < 7; x++) skin(lx + x + (dir > 0 ? 1 : -1), feet, x < 3 ? 1 : 0, 4);
+  }
+  // torso: a wide slab leaning a little forward, deep chest
+  for (let y = shY; y < hipY + 2; y++) {
+    const k = (y - shY) / (hipY - shY), hw = 10 - k * 2.5, lean = Math.round((1 - k) * 2);
+    for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) { const u = (x - (cx - hw)) / (2 * hw); skin(x + lean, y, u > 0.72 ? 2 : u < 0.2 ? 0 : 1, 5 + bulge(u, 4)); }
+  }
+  // leather apron: bib from the chest, skirt to the knees, straps over both shoulders; ember specks low on the skirt
+  for (let y = shY + 6; y <= hipY + 12; y++) {
+    const k = y - (shY + 6), bib = y < hipY - 4, hw = bib ? 5 : 7 + Math.min(2, (y - hipY) * 0.2), ox = bib ? 3 : 2;
+    for (let x = Math.round(cx + ox - hw); x <= Math.round(cx + ox + hw); x++) {
+      const u = (x - (cx + ox - hw)) / (2 * hw);
+      let c = u > 0.75 ? AP[3] : u < 0.18 ? AP[0] : AP[1 + ((k + x) % 9 === 0 ? 1 : 0)];
+      if (y === hipY + 12) c = AP[0];
+      b.set(x, y, c, MAT.ACTOR_CLOTH, 7, 0);
+    }
+  }
+  for (let k = 0; k < 7; k++) { b.set(cx - 2 + k, shY + 6 - k, AP[2], MAT.ACTOR_CLOTH, 7, 0); b.set(cx + 7 - Math.round(k * 0.4), shY + 6 - k, AP[1], MAT.ACTOR_CLOTH, 7, 0); }
+  for (let x = cx - 6; x <= cx + 10; x++) b.set(x, hipY - 4, AP[0], MAT.ACTOR_CLOTH, 8, 0);                        // belt
+  // head: heavy brow, jaw thrust forward, no hair; set low between the shoulders
+  const hx = cx + 4, hy = shY - 9;
+  for (let y = 0; y < 10; y++) for (let x = -4; x <= 4; x++) {
+    if ((y === 0 && Math.abs(x) > 1) || (y === 1 && Math.abs(x) > 3) || (y === 9 && (x < -1 || x > 3)) || (y > 6 && x < -2) || (y === 8 && x < 0)) continue;
+    skin(hx + x, hy + y, x > 2 ? 3 : x < -2 ? 0 : y < 3 ? 2 : 1, 7);
+  }
+  skin(hx - 4, hy + 4, 0, 7); skin(hx - 4, hy + 5, 1, 7);                                                                // ear
+  for (let x = -2; x <= 3; x++) skin(hx + x, hy - 1, x < 1 ? 1 : 2, 7);                                                   // the top-knot ridge of an asura's skull
+  skin(hx, hy - 2, 2, 7); skin(hx + 1, hy - 2, 2, 7);
+  b.set(hx + 2, hy + 4, R.stone[0], MAT.ACTOR_SKIN, 7, 0); b.set(hx + 3, hy + 4, R.stone[0], MAT.ACTOR_SKIN, 7, 0);   // the eye under the brow
+  for (let x = 1; x <= 4; x++) skin(hx + x, hy + 3, 0, 8);                                                               // brow ridge
+  b.set(hx + 5, hy + 5, SK[2], MAT.ACTOR_SKIN, 7, 0); b.set(hx + 5, hy + 6, SK[1], MAT.ACTOR_SKIN, 7, 0);                 // nose
+  for (let x = 2; x <= 4; x++) b.set(hx + x, hy + 8, SK[0], MAT.ACTOR_SKIN, 7, 0);                                        // mouth line
+  // arm 1 (upper, flesh): raised, holding the hammer across the shoulder
+  for (let k = 0; k < 9; k++) for (let j = 0; j < 4; j++) skin(cx - 7 - Math.round(k * 0.45) + j, shY + 2 - k + up, j === 0 ? 0 : j === 3 ? 2 : 1, 8);
+  for (let k = 0; k < 8; k++) for (let j = 0; j < 4; j++) skin(cx - 10 + k + (j >> 1), shY - 8 - Math.round(k * 0.35) + j + up, j === 0 ? 2 : j === 3 ? 0 : 1, 8);
+  // arm 2 (lower rear, flesh): hangs behind the apron
+  for (let k = 0; k < 14; k++) for (let j = 0; j < 3; j++) skin(cx - 11 + j - (k > 8 ? 1 : 0), shY + 6 + k, j === 0 ? 0 : 1, 4);
+  // arm 3 (upper front, flesh): bent, fist at the chest strap
+  for (let k = 0; k < 8; k++) for (let j = 0; j < 4; j++) skin(cx + 9 + j + Math.round(k * 0.3), shY + 2 + k, j > 2 ? 3 : j === 0 ? 1 : 2, 9);
+  for (let k = 0; k < 6; k++) for (let j = 0; j < 4; j++) skin(cx + 11 - k + (j >> 1), shY + 10 + (j >> 1) + Math.round(k * 0.2), j > 1 ? 1 : 2, 9);
+  // arm 4 (lower front): STONE, cracked, hanging to the thigh with the tongs
+  for (let k = 0; k < 20; k++) for (let j = 0; j < 5; j++) {
+    const x = cx + 12 + j + Math.round(Math.sin(k * 0.16) * 2), y = shY + 9 + k;
+    b.set(x, y, (k === 6 || k === 13) && j > 0 ? ST[0] : (j + k * 2) % 7 === 0 ? ST[0] : j > 3 ? ST[3] : j === 0 ? ST[0] : ST[2], MAT.STONE, 9, 0);
+  }
+  for (let k = 0; k < 5; k++) for (let j = 0; j < 5; j++) b.set(cx + 13 + j, shY + 29 + k, j > 3 ? ST[3] : k === 4 ? ST[0] : ST[2], MAT.STONE, 9, 0);   // stone fist
+  b.deriveNormals({ strength: 0.9 });
+  b.outline(R.stone[0]);
+  // the hammer over the rear shoulder: one weapon line, clearly in hand (LOCK 6.5)
+  for (let k = 0; k < 20; k++) { const x = cx - 16 + k, y = shY - 9 - Math.round(k * 0.36) + up; b.set(x, y, R.wood[2], MAT.ACTOR, 9, 0); b.set(x, y + 1, R.wood[1], MAT.ACTOR, 9, 0); }
+  for (let y = 0; y < 9; y++) for (let x = 0; x < 6; x++) b.set(cx + 3 + x, shY - 21 + y + up, x === 0 ? R.iron[3] : y === 0 ? R.iron[2] : x === 5 || y === 8 ? R.iron[0] : R.iron[1], MAT.ACTOR_METAL, 10, 0);
+  // tongs in the stone hand, pointing at the forge
+  for (let k = 0; k < 14; k++) { b.set(cx + 17 + k, shY + 31 + (k > 9 ? -1 : 0), R.iron[2], MAT.ACTOR_METAL, 10, 0); if (k > 2) b.set(cx + 17 + k, shY + 33 + (k > 9 ? 1 : 0), R.iron[1], MAT.ACTOR_METAL, 10, 0); }
+  // ember specks on the apron skirt (emitters): a few, never a texture
+  for (const [ex, ey, hot] of [[cx - 2, hipY + 8, 1], [cx + 3, hipY + 5, 0], [cx + 7, hipY + 9, 1], [cx + 1, hipY + 10, 0], [cx + 9, hipY + 3, 0]]) b.set(ex, ey, hot ? R.ember[3] : R.ember[2], MAT.LAMP, 8, hot ? 220 : 150, 0, 0);
   return b;
 }
 
@@ -198,7 +319,9 @@ reg({ id: 'hub.wen', kind: 'actor', size: { w: 22, h: 32 }, anchor: { x: 11, y: 
 reg({ id: 'hub.bo', kind: 'actor', size: { w: 30, h: 24 }, anchor: { x: 21, y: 22 }, params: { frame: 0 }, variants: [{ frame: 0 }, { frame: 1 }, { frame: 2 }], ref: S5, refRect: [511, 877, 361, 374], notes: 'Bo, 14 x 20 seated + the bead string trailing left.', bake: bo });
 reg({ id: 'hub.boat', kind: 'prop', size: { w: 72, h: 34 }, anchor: { x: 36, y: 31 }, variants: [{}], ref: S3, refRect: [2201, 718, 494, 263], notes: 'Tsel\'s reed boat, 64 px hull, lantern on the stern post.', bake: boat });
 reg({ id: 'hub.lampstand', kind: 'prop', size: { w: 11, h: 24 }, anchor: { x: 5, y: 23 }, params: { lit: true }, variants: [{ lit: true }, { lit: false }], ref: S3, refRect: [86, 809, 87, 172], notes: 'Butter lamp (8 px) on a stone pedestal.', bake: lampstand });
-reg({ id: 'hub.pennant', kind: 'prop', size: { w: 10, h: 13 }, params: { colour: 0, sway: 0 }, variants: [{ colour: 0, sway: 0 }, { colour: 1, sway: 1 }, { colour: 2, sway: 2 }], ref: S3, refRect: [372, 688, 557, 293], notes: 'One prayer pennant with an invented mark.', bake: pennant });
+reg({ id: 'hub.pennant', kind: 'prop', size: { w: 12, h: 14 }, params: { colour: 0, sway: 0 }, variants: [{ colour: 0, sway: 0 }, { colour: 1, sway: 1 }, { colour: 2, sway: 2 }], ref: S3, refRect: [372, 688, 557, 293], notes: 'One prayer pennant with an invented mark.', bake: pennant });
+reg({ id: 'hub.tsel', kind: 'actor', size: { w: 30, h: 46 }, anchor: { x: 15, y: 44 }, params: { frame: 0 }, variants: [{ frame: 0 }, { frame: 1 }, { frame: 2 }], ref: S5, refRect: [940, 521, 672, 737], notes: 'Tsel the Ferryman, 20 x 38 + his pole (R4-fix X1). Straw hat, lantern for a face, both hands on the pole.', bake: tsel });
+reg({ id: 'hub.kaal', kind: 'actor', size: { w: 46, h: 60 }, anchor: { x: 22, y: 58 }, params: { frame: 0 }, variants: [{ frame: 0 }, { frame: 1 }, { frame: 2 }, { frame: 3 }], ref: S5, refRect: [1599, 326, 529, 926], notes: 'Kaal the Smith, 40 x 56 (R4-fix X1). Four arms, the lower front one of cracked stone; leather apron with ember specks; hammer over the shoulder, tongs low.', bake: kaal });
 reg({ id: 'hub.mist', kind: 'fx', size: { w: 320, h: 26 }, params: { variant: 0 }, variants: [{ variant: 0 }], notes: 'Tileable mist band (WORLD_BIBLE §4: 1.5 tiles, drifting 4 px/s).', bake: mist });
 
-export const HUB_ART = Object.freeze(['hub.yid', 'hub.wen', 'hub.bo', 'hub.boat', 'hub.lampstand', 'hub.pennant', 'hub.mist']);
+export const HUB_ART = Object.freeze(['hub.yid', 'hub.wen', 'hub.bo', 'hub.tsel', 'hub.kaal', 'hub.boat', 'hub.lampstand', 'hub.pennant', 'hub.mist']);

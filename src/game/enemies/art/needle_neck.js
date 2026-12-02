@@ -22,20 +22,26 @@ import { MAT } from '../../../engine/art/materials.js';
 import { fbm } from '../../../engine/core/rng.js';
 import { Fig, rampOf, band, ik2, spline, mixPose, markRim, D2R } from './paint.js';
 
-const BONE = rampOf('preta.bone_ochre'), EMB = rampOf('preta.lantern_vermilion'), SOOT = rampOf('preta.soot');
+const BONE_R = rampOf('preta.bone_ochre'), EMB = rampOf('preta.lantern_vermilion'), SOOT = rampOf('preta.soot');
+/**
+ * R4-fix (characters critic 8, LOCK 3.7): the preta is painted on the three PALEST bone steps and its shadows
+ * are soot. On the full bone ramp its skull was one more shelf skull (same ramp, same size as the stall dressing)
+ * and its #3b2f20 outline sank into warm wood. Index 0 is now the outline (soot #1b1513), 1 the deep crease.
+ */
+const BONE = Object.freeze([SOOT[1], SOOT[3], BONE_R[2], BONE_R[3], BONE_R[4]]);
 
 export const TAG = Object.freeze({ BODY: 1, BELLY: 2, LEG: 3, ARM: 4, NECK: 5, HEAD: 6, JAW: 7, MOUTH: 8, TEETH: 9, EMBER: 10, FAR: 11 });
 /** parts whose outline carries the wrath rim: "mouth rim pulses wrath" (DESIGN_LOCK) */
-export const RIM_TAGS = new Set([TAG.JAW, TAG.MOUTH, TAG.TEETH]);
+export const RIM_TAGS = new Set([TAG.JAW, TAG.MOUTH, TAG.TEETH, TAG.HEAD]);   // R4-fix (combat-feel): the whole head rims, so the telegraph reads at 1x (it was 19 px round the mouth)
 export const RIM_INNER = null;
 const SEP_FRONT = new Set([TAG.ARM, TAG.LEG, TAG.HEAD, TAG.JAW]), SEP_SKIP = new Set([TAG.MOUTH, TAG.TEETH, TAG.EMBER, TAG.FAR]);
 
 /** canvas and pivot: wide enough for the 64 px neck */
 export const CANVAS = Object.freeze({ w: 132, h: 72, ax: 46, ay: 68 });
 /** bone lengths (px) */
-const L = Object.freeze({ spine: 13.5, thigh: 6.4, shin: 6.8, foot: 4.0, upper: 9.5, fore: 10, neckR: 1.1 });
+const L = Object.freeze({ spine: 13.5, thigh: 6.4, shin: 6.8, foot: 4.0, upper: 9.5, fore: 10, neckR: 1.35 });   // R4-fix (motion critic 6): the neck is 3 px (it was a 1-2 px line)
 
-const SKIN = { ramp: BONE, base: 3, lo: 1, hi: 3, mat: MAT.ACTOR_SKIN, h: 6 };
+const SKIN = { ramp: BONE, base: 3, lo: 2, hi: 3, mat: MAT.ACTOR_SKIN, h: 6 };
 const st = (o) => ({ ...SKIN, ...o });
 
 /**
@@ -53,7 +59,7 @@ const st = (o) => ({ ...SKIN, ...o });
 /** Paint one pose. @param {NeedlePose} p @param {{ noFloorClip?: boolean }} [o] (checks' control only) @returns {{ fig: Fig, head: [number, number], mouth: [number, number] }} */
 export function paintNeedleNeck(p, o = {}) {
   const fig = new Fig(CANVAS.w, CANVAS.h, CANVAS.ax, CANVAS.ay);
-  fig.outline = BONE[0];
+  fig.outline = BONE[0];                                          // soot #1b1513 since R4-fix
   const sa = p.spine * D2R, ux = Math.sin(sa), uy = -Math.cos(sa), fx = Math.cos(sa), fy = Math.sin(sa);
   const [rx, ry] = p.root;
   const at = (u, f) => [rx + ux * u + fx * f, ry + uy * u + fy * f];
@@ -67,8 +73,8 @@ export function paintNeedleNeck(p, o = {}) {
     ik2(H[0], H[1], foot[0], foot[1], L.thigh, L.shin, 1, tmp);
     const kx = tmp[0], ky = tmp[1], axx = tmp[2], ayy = tmp[3];
     const s = st({ tag: far ? TAG.FAR : TAG.LEG, far, h: far ? 3 : 7 });
-    fig.limb(H[0], H[1], kx, ky, 1.5, 1.15, s);
-    fig.limb(kx, ky, axx, ayy, 1.1, 0.95, s);
+    fig.limb(H[0], H[1], kx, ky, 1.75, 1.3, s);                     // R4-fix (characters critic 10): 3 px thighs tapering to a 2 px shin
+    fig.limb(kx, ky, axx, ayy, 1.2, 0.95, s);
     // knobby knee
     fig.dot(kx + 0.6, ky - 0.2, far ? BONE[2] : BONE[3], s, s.h + 1);
     const ta = (toe ?? 0) * D2R;
@@ -78,13 +84,13 @@ export function paintNeedleNeck(p, o = {}) {
     const a1 = a[0] * D2R, a2 = a[1] * D2R;
     const ex = S[0] + Math.cos(a1) * L.upper, ey = S[1] + Math.sin(a1) * L.upper;
     const hx = ex + Math.cos(a2) * L.fore, hy = ey + Math.sin(a2) * L.fore;
-    const s = st({ tag: far ? TAG.FAR : TAG.ARM, far, h: far ? 2 : 11, lo: far ? 1 : 2 });
-    fig.limb(S[0], S[1], ex, ey, 1.1, 0.95, s);
-    fig.limb(ex, ey, hx, hy, 0.95, 0.85, s);
-    // hand: a small knot and thin fingers
-    fig.limb(hx, hy, hx + Math.cos(a2) * 1.0, hy + Math.sin(a2) * 1.0, 1.1, 0.9, s);
-    const c = far ? BONE[1] : BONE[2];
-    for (const da of [-0.55, 0.5]) { const fa = a2 + da; fig.dot(hx + Math.cos(fa) * 2.2, hy + Math.sin(fa) * 2.2, c, s, s.h); fig.dot(hx + Math.cos(fa) * 3.1, hy + Math.sin(fa) * 3.1, c, s, s.h); }
+    const s = st({ tag: far ? TAG.FAR : TAG.ARM, far, h: far ? 2 : 11 });
+    fig.limb(S[0], S[1], ex, ey, 1.3, 1.0, s);
+    fig.limb(ex, ey, hx, hy, 1.0, 0.85, s);
+    // hand: a knot and a three-finger claw (R4-fix, characters critic 10: it had no hands)
+    fig.limb(hx, hy, hx + Math.cos(a2) * 1.0, hy + Math.sin(a2) * 1.0, 1.2, 1.0, s);
+    const c = far ? BONE[2] : BONE[4];
+    for (const da of [-0.7, 0, 0.7]) { const fa = a2 + da; for (const r of [2.2, 3.2, da === 0 ? 4.0 : 3.2]) fig.dot(hx + Math.cos(fa) * r, hy + Math.sin(fa) * r, c, s, s.h); }
   };
 
   // ---- back to front -----------------------------------------------------------------------
@@ -92,8 +98,8 @@ export function paintNeedleNeck(p, o = {}) {
   leg(Hf, p.footF, p.toeF, true);
 
   // pelvis, a narrow ribcage and the hunched shoulders
-  const body = st({ tag: TAG.BODY, h: 5, lo: 1 });
-  fig.ball(rx, ry, 3.0, 2.8, st({ tag: TAG.BODY, h: 4, base: 2, lo: 1 }));
+  const body = st({ tag: TAG.BODY, h: 5 });
+  fig.ball(rx, ry, 3.0, 2.8, st({ tag: TAG.BODY, h: 4, base: 2, lo: 2 }));
   const r0 = at(4.5, -0.8), r1 = at(L.spine - 2.4, -0.5);
   fig.limb(r0[0], r0[1], r1[0], r1[1], 2.7, 3.2, body);
   const hump = at(L.spine - 1.3, -1.6);
@@ -109,30 +115,34 @@ export function paintNeedleNeck(p, o = {}) {
   // the belly it can never fill, with the coal inside
   const B = at(4.9, 3.4); B[1] += p.belly ?? 0;
   const ember = Math.max(0, Math.min(1, p.ember ?? 1)), ph = p.emberPhase ?? 0;
-  const BRX = 7.8, BRY = 7.4, ER = 3.9;
-  const ecx = B[0] + 1.5, ecy = B[1] + 0.8;                       // the coal sits low and forward
-  const bellyS = st({ tag: TAG.BELLY, h: 8, lo: 1, hi: 3 });
+  // R4-fix (characters critic 9, S6 #1): the belly is the widest mass of the body and its glow is 11 px across in
+  // three rings: pale taut skin, an orange ring (the emitter, twice as bright as before), and dark coal CLUMPS
+  // split by a few glowing cracks. It was an 8 px red disc with one diagonal slash: a no-entry sign.
+  const BRX = 8.2, BRY = 7.6, ER = 5.3;
+  const ecx = B[0] + 0.9, ecy = B[1] + 0.6;                       // the coal sits low and forward
+  const bellyS = st({ tag: TAG.BELLY, h: 8, lo: 2, hi: 3 });
   fig.ball(B[0], B[1], BRX, BRY, bellyS, 0, (u, v, q, nx, ny, nz, x, y) => {
     const dx = x + 0.5 - ecx, dy = y + 0.5 - ecy, r = Math.hypot(dx, dy);
-    if (r > ER + 1.9 || ember <= 0.04) {
-      // taut skin: a small highlight on the upper left
-      if (u < -0.3 && v < -0.5 && q < 0.84 && q > 0.6) return BONE[4];
+    if (r > ER + 1.6 || ember <= 0.04) {
+      // taut skin: a pale highlight on the upper left
+      if (u < -0.25 && v < -0.45 && q < 0.86 && q > 0.55) return BONE[4];
       return undefined;
     }
-    // skin lifted by the glow inside: a warm broken arc under and beside the coal, never a full pale ring
-    if (r > ER + 0.9) return ember > 0.5 && dy > -1.5 && q < 0.93 ? { c: EMB[4], e: 0.3 * ember } : undefined;
-    if (r > ER - 0.1) return ember > 0.3 ? { c: dy < -2.2 ? EMB[2] : EMB[3], e: 0.7 * ember } : { c: BONE[2], e: 0 };   // the rim of the glow
-    // coal: a dark clustered mass (fbm thresholded: clusters, never speckle) split by one bright seam
-    const wob = Math.sin(dx * 0.8 + ph) * 1.1 + Math.sin(dx * 0.37 - ph * 0.6) * 0.5;
-    const seam = Math.abs(dy + 0.6 - wob);
-    const low = Math.abs(dy - 2.3 + Math.sin(dx * 0.7 + ph * 0.5) * 0.5);
-    const clump = fbm(977, x + 40 + ph * 0.4, y + 60, 2.8, 2, 0.5);
-    let i = clump > 0.6 ? -1 : 0, e = 0.12;
-    if (seam < 0.5) { i = Math.abs(dx - Math.sin(ph) * 0.8) < 1.4 ? 4 : 3; e = 1; }
-    else if (seam < 1.1) { i = dy < wob - 0.6 ? 2 : 1; e = 0.6; }
-    else if (low < 0.5 && dx > -2.2 && dx < 1.6) { i = 2; e = 0.6; }
-    else if (r > ER - 1.3 && dy > 0) { i = 1; e = 0.35; }
-    if (ember < 0.6 && i > 0) i = Math.max(0, i - (ember < 0.3 ? 2 : 1));
+    // ring 1: skin lit from inside, palest under and in front of the coal (never a full ring: the top stays skin)
+    if (r > ER + 0.6) return ember > 0.5 && dy > -2.2 && q < 0.95 ? { c: EMB[4], e: 0.5 * ember } : undefined;
+    // ring 2: the orange ring, the belly's light. Redder across its top.
+    if (r > ER - 1.1) return ember > 0.3 ? { c: dy < -2.6 ? EMB[2] : EMB[3], e: (dy < -2.6 ? 1.0 : 1.5) * ember } : { c: BONE[2], e: 0 };
+    // ring 3: coal. Dark clumps (fbm thresholded: clusters, never speckle), dim red between them, and cracks that
+    // glow where the field is lowest; the hottest crack sits near the middle and crawls with the phase.
+    const clump = fbm(977, x + 40 + ph * 0.5, y + 60 - ph * 0.3, 2.6, 2, 0.5);
+    const hot = Math.hypot(dx - Math.sin(ph) * 0.9, dy - 0.4 - Math.cos(ph * 0.7) * 0.6);
+    let i, e;
+    if (clump > 0.57) { i = -1; e = 0; }
+    else if (clump > 0.5) { i = 1; e = 0.4; }
+    else if (clump > 0.43) { i = 2; e = 0.8; }
+    else { i = hot < 1.8 ? 4 : 3; e = 1.5; }
+    if (hot < 1.1 && i < 3) { i = 3; e = 1.3; }
+    if (ember < 0.6 && i > 0) { i = Math.max(0, i - (ember < 0.3 ? 2 : 1)); e *= 0.6; }
     return { c: i < 0 ? SOOT[1] : EMB[i], e: e * ember };
   });
   // the ember is an emitter: its own material and tag (its outline never rims)
@@ -149,6 +159,11 @@ export function paintNeedleNeck(p, o = {}) {
   for (let i = 0; i + 1 < path.length; i++) {
     const t0 = i / (path.length - 1), t1 = (i + 1) / (path.length - 1);
     fig.limb(path[i][0], path[i][1], path[i + 1][0], path[i + 1][1], L.neckR + 0.45 * Math.max(0, 1 - t0 * 5), L.neckR + 0.45 * Math.max(0, 1 - t1 * 5), neckS);
+  }
+  // R4-fix (motion critic 6): a lit top edge. The stuck neck is the punish window and must read on brown stalls.
+  for (let y = 1; y < fig.h; y++) for (let x = 0; x < fig.w; x++) {
+    const k = y * fig.w + x;
+    if (fig.tag[k] === TAG.NECK && fig.tag[k - fig.w] !== TAG.NECK) { const c = BONE[4]; fig.buf.color[k * 4] = (c >> 16) & 255; fig.buf.color[k * 4 + 1] = (c >> 8) & 255; fig.buf.color[k * 4 + 2] = c & 255; }
   }
   // vertebra ticks: every ~3.5 px a darker pixel on the shaded side
   let acc = 1.5;
@@ -223,15 +238,16 @@ function skull(fig, hx, hy, ang, jaw) {
 const ANK = -1.4;
 /** the standing pose every clip leaves from and returns to */
 const STAND = Object.freeze({
-  root: [-2.4, -11.6], spine: 9, footN: [3.6, ANK], footF: [-6.8, ANK], toeN: 0, toeF: 0,
-  armN: [97, 87], armF: [58, 88],
+  // R4-fix (characters critic 10): a forward hunch (spine 9 -> 16) with the arms hanging in front
+  root: [-2.8, -11.6], spine: 16, footN: [3.6, ANK], footF: [-6.8, ANK], toeN: 0, toeF: 0,
+  armN: [94, 84], armF: [62, 90],
   neck: [[2.2, -1.6], [4.2, -3.6]], head: 14, jaw: 0.1, ember: 1, emberPhase: 0, belly: 0,
 });
 const P = (o) => ({ ...STAND, ...o });
 
 /** idle: a slow starving sway (source period 39 frames at 24 fps = 1.63 s; CRITIQUE: 80+ ticks) */
-const IDLE_A = P({ root: [-2.8, -11.8], spine: 6, armN: [101, 90], armF: [54, 84], neck: [[2.0, -1.9], [3.8, -4.1]], head: 10, ember: 0.9 });
-const IDLE_B = P({ root: [-2.0, -11.2], spine: 14, armN: [90, 82], armF: [66, 94], neck: [[2.5, -1.2], [4.8, -2.8]], head: 22, jaw: 0.16, ember: 1, belly: 0.5 });
+const IDLE_A = P({ root: [-3.2, -11.8], spine: 13, armN: [98, 88], armF: [58, 86], neck: [[2.2, -1.6], [4.0, -3.6]], head: 12, ember: 0.9 });
+const IDLE_B = P({ root: [-2.4, -11.2], spine: 21, armN: [88, 80], armF: [68, 94], neck: [[2.6, -0.9], [5.0, -2.2]], head: 24, jaw: 0.16, ember: 1, belly: 0.5 });
 
 /** wind-up (DESIGN_LOCK: "neck coils into an S, mouth rim pulses wrath"): stance widens, the neck rises and coils, the head hangs forward with the jaw dropped */
 const WIDE = { footN: [5.2, ANK], footF: [-8.0, ANK] };
@@ -253,6 +269,10 @@ const HOLD_B = P({ ...LUNGE, root: [1.6, -10.2], neck: reach(46.5, -2.0, 1.4), h
 /** the miss: the body pulls back to standing but the head stays pinned (lunge CRITIQUE f68-84) */
 const STUCK_A = P({ root: [-3.0, -11.4], spine: 2, footN: [4.6, ANK], footF: [-7.2, ANK], armN: [118, 96], armF: [134, 104], neck: reach(56.6, 2.2, 0.4), head: 4, jaw: 0.35 });
 const STUCK_B = P({ ...STUCK_A, root: [-3.6, -11.2], spine: -2, armN: [128, 100], armF: [140, 110], neck: reach(57.2, 2.0, -0.8), head: 0, jaw: 0.5 });
+// R4-fix (motion critic 6, preta-lunge CRITIQUE): the pinned head jitters 1 px and the body tugs against it, so
+// the 40-tick punish window moves (it was motionless)
+const STUCK_UP = P({ ...STUCK_A, neck: reach(56.6, 1.2, -0.6), head: -4, jaw: 0.6 });
+const STUCK_TUG = P({ ...STUCK_B, root: [-4.6, -11.0], spine: -6, neck: reach(58.2, 3.0, 1.4), head: 6, jaw: 0.3 });
 /** retract: the head comes home first, the body second (CRITIQUE item 2) */
 const RETRACT_1 = P({ ...LUNGE, spine: 26, neck: reach(30, -2.0, 2.4), head: 12, jaw: 0.3 });
 const RETRACT_2 = P({ ...LUNGE, root: [0.4, -10.8], spine: 18, neck: reach(15, -2.4, 1.6), head: 14, jaw: 0.2, armN: [120, 130], armF: [140, 120] });
@@ -319,11 +339,14 @@ export const CLIPS = {
   notice: { span: true, frames: [{ pose: mixPose(STAND, NOTICE, 0.5), w: 3 }, { pose: NOTICE, w: 11 }] },
   windup: { span: true, frames: [
     { pose: WIND_1, w: 4, rim: true }, { pose: mixPose(WIND_1, WIND_2, 0.55), w: 3, rim: true }, { pose: WIND_2, w: 4, rim: true },
-    { pose: WIND_3, w: 5, rim: true }, { pose: WIND_4, w: 4, rim: true }, { pose: WIND_3, w: 4, rim: true },
+    // R4-fix (motion critic 17): the coil hold trembles (2-tick frames, the head 1 px up and down) instead of
+    // holding one pose under a constant rim
+    { pose: WIND_3, w: 3, rim: true }, { pose: WIND_4, w: 2, rim: true }, { pose: WIND_3, w: 2, rim: true }, { pose: WIND_4, w: 2, rim: true },
+    { pose: WIND_3, w: 2, rim: true }, { pose: { ...WIND_4, jaw: 1, head: 38 }, w: 2, rim: true },
   ] },
   strike: { span: true, frames: [{ pose: STRIKE_SMEAR, w: 2, rim: true }, { pose: STRIKE_OVER, w: 2, rim: true }, { pose: STRIKE_FULL, w: 2, rim: true }] },
   hold: { loop: true, frames: [{ pose: HOLD_A, ticks: 4 }, { pose: HOLD_B, ticks: 4 }] },
-  stuck: { loop: true, frames: [{ pose: STUCK_A, ticks: 7 }, { pose: STUCK_B, ticks: 5 }, { pose: STUCK_A, ticks: 4 }, { pose: mixPose(STUCK_A, STUCK_B, 0.5), ticks: 6 }] },
+  stuck: { loop: true, frames: [{ pose: STUCK_A, ticks: 4 }, { pose: STUCK_UP, ticks: 3 }, { pose: STUCK_B, ticks: 4 }, { pose: STUCK_TUG, ticks: 4 }, { pose: STUCK_A, ticks: 3 }, { pose: STUCK_UP, ticks: 2 }] },
   retract: { span: true, frames: [{ pose: RETRACT_1, w: 4 }, { pose: RETRACT_2, w: 4 }, { pose: RETRACT_3, w: 6 }] },
   hurt: { span: true, frames: [{ pose: HURT_0, w: 3 }, { pose: mixPose(HURT_0, HURT_1, 0.6), w: 4 }, { pose: HURT_1, w: 7 }] },
   stagger: { loop: true, frames: [{ pose: STAG_A, ticks: 12 }, { pose: mixPose(STAG_A, STAG_B, 0.5), ticks: 8 }, { pose: STAG_B, ticks: 12 }, { pose: mixPose(STAG_B, STAG_A, 0.5), ticks: 8 }] },

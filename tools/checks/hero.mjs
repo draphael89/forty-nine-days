@@ -32,7 +32,8 @@ import { spawnSync } from 'node:child_process';
 import { createRig, createPose, poseFromJSON, rasterize, rigBuffer } from '../../src/engine/anim/rig.js';
 import { loadClip } from '../../src/engine/anim/clips.js';
 import { HEART_LIGHT } from '../../src/game/player/hero/index.js';
-import { createHeroView, CLIP_OF } from '../../src/game/hero_view.js';
+import { createHeroView, CLIP_OF, HURT_RIM, HURT_RIM_F, skidHold } from '../../src/game/hero_view.js';
+import { jointsOf } from '../../src/game/player/hero/poses.js';
 import { STATES } from '../../src/game/player/controller.js';
 import { COMBAT_STATES } from '../../src/game/player/combat.js';
 
@@ -361,6 +362,127 @@ if (!has('--sheets-only')) {
   if (errs.length) fail('hero-on-combat', errs.join('; '));
   else if (attacked) fail('hero-on-combat', 'CONTROL PASSED: the controller alone attacked');
   else pass('hero-on-combat', `real controller + combat kit, scripted input: atk1 -> atk2 -> atk3 play in order with clip tick = atkT - 1 on every attack tick and hitbox_on/off for each; jump + attack = air_atk; wall slide faces the wall (facing ${slide.facing}) and plays wall_slide; a second hit restarts hurt; 0 HP plays death and it advances (${d1} -> ${d2}); controller-only control never attacks`);
+}
+
+// ---- R4-fix checks (round-4 critics: characters 2-5, 12; motion 2-4, 13, 19; combat-feel hurt rim; style-hub mask) ----
+{
+  const PI = (n) => HERO.parts.findIndex((q) => q.name === n) + 1;
+  const colAt = (buf, i) => (buf.color[i * 4] << 16) | (buf.color[i * 4 + 1] << 8) | buf.color[i * 4 + 2];
+  const INK = [...RAMPS['hero.hero_ink']], BONE2 = RAMPS['hero.hero_bone'][2];
+  /** per-part colour census of a still, and whether each ink-3 pixel sits right under the outline */
+  const census = (pup, buf) => { const m = {}; let looseRim = 0; for (let i = 0; i < buf.w * buf.h; i++) { const id = pup.rig.partId[i]; if (!id || id === 255 || !buf.color[i * 4 + 3]) continue; const n = HERO.parts[id - 1].name, c = colAt(buf, i); (m[n] ??= {})[c] = (m[n][c] ?? 0) + 1; if (c === INK[3] && pup.rig.partId[i - buf.w] !== 255) looseRim++; } return { m, looseRim }; };
+  const share = (o, c) => { const t = Object.values(o ?? {}).reduce((a, v) => a + v, 0); return t ? ((o[c] ?? 0) / t) : 0; };
+
+  // -- parts read in albedo: hood and arm on ink 1, the cloak one calm ink-2 panel, ink 3 only as the lit top edge
+  {
+    const { pup, buf } = heroStill('idle', 0, { vx: 0 }); const { m, looseRim } = census(pup, buf);
+    const hoodDark = share(m.hood, INK[1]) + share(m.hood, INK[3]), cloakBody = share(m.cloak, INK[2]), armDark = share(m.arm_n_lo, INK[1]) + share(m.arm_n_lo, INK[2]);
+    const rimPx = Object.values(m).reduce((a, o) => a + (o[INK[3]] ?? 0), 0);
+    // control: the same figure with the hood painted on the cloak's ink (the R4 fault: one blob)
+    const flat = { ...HERO, id: 'hero.v2.flat', parts: HERO.parts.map((q) => (q.name === 'hood' || q.name === 'hood_tail' ? { ...q, base: 2 } : q)) };
+    const fr = createRig(flat), fp = poseFromJSON(fr, heroClipJSON('idle').poses.idle_0), fb = rigBuffer(fr); rasterize(fr, fp, fb); const fm = census({ rig: fr }, fb).m, ctl = share(fm.hood, INK[1]) + share(fm.hood, INK[3]);
+    const errs = [];
+    if (hoodDark < 0.95) errs.push(`hood is ${(hoodDark * 100).toFixed(0)}% #1a1626 + lit edge (want >= 95%)`);
+    if (cloakBody < 0.55) errs.push(`cloak is ${(cloakBody * 100).toFixed(0)}% #2a2438 (want one calm panel, >= 55%)`);
+    if (armDark < 0.99) errs.push('near arm leaves the ink 1 / rim steps');
+    if (looseRim) errs.push(`${looseRim} px of #3e3650 are not on the top edge`);
+    if (rimPx < 8) errs.push(`only ${rimPx} lit-edge px`);
+    if (errs.length) fail('hero-parts-read', errs.join('; '));
+    else if (ctl >= 0.95) fail('hero-parts-read', 'CONTROL PASSED: a hood painted on the cloak ink still measured as dark');
+    else pass('hero-parts-read', `idle albedo: hood ${(hoodDark * 100).toFixed(0)}% #1a1626 (with its lit edge), cloak ${(cloakBody * 100).toFixed(0)}% #2a2438 (one fold), ${rimPx} px of #3e3650 all directly under the outline; hood-on-cloak-ink control ${(ctl * 100).toFixed(0)}% (caught)`);
+  }
+  // -- silhouette: a pointed hood whose peak sits behind the crown, a cloak that flares, boots that stand apart, a 2x2 heart, 12 px of mask
+  {
+    const rowSpan = (pup, buf, ids, y) => { let x0 = 1e9, x1 = -1; for (let x = 0; x < buf.w; x++) if (ids.has(pup.rig.partId[y * buf.w + x])) { if (x < x0) x0 = x; x1 = x; } return x1 < 0 ? null : [x0 - AX, x1 - AX]; };
+    const runs = (pup, buf, ids, y) => { let n = 0, on = false; for (let x = 0; x < buf.w; x++) { const v = ids.has(pup.rig.partId[y * buf.w + x]); if (v && !on) n++; on = v; } return n; };
+    const shape = (name, tick) => {
+      const { pup, buf } = heroStill(name, tick, { vx: 0 }); const hoodIds = partIds(['hood', 'hood_tail']), cloakIds = partIds(['cloak']);
+      let top = -1; for (let y = 0; y < buf.h && top < 0; y++) if (rowSpan(pup, buf, hoodIds, y)) top = y;
+      const peak = rowSpan(pup, buf, hoodIds, top), base = rowSpan(pup, buf, hoodIds, top + 3);
+      let cTop = -1, cBot = -1; for (let y = 0; y < buf.h; y++) if (rowSpan(pup, buf, cloakIds, y)) { if (cTop < 0) cTop = y; cBot = y; }
+      const rows = []; for (let y = cTop; y <= cBot; y++) { const r = rowSpan(pup, buf, cloakIds, y); if (r) rows.push(r); }
+      const neckW = rows[Math.ceil(rows.length * 0.15)], hemW = rows[rows.length - 1];
+      let heart = 0, mask = 0, maskE = 255; for (let i = 0; i < buf.w * buf.h; i++) { const id = pup.rig.partId[i]; if (id === PI('heart')) heart++; if (id === PI('mask') && colAt(buf, i) === BONE2) { mask++; maskE = Math.min(maskE, buf.data[i * 4 + 1]); } }
+      return { peakW: peak ? peak[1] - peak[0] + 1 : 99, peakX: peak ? peak[1] : 99, baseW: base ? base[1] - base[0] + 1 : 0, neck: neckW ? neckW[1] - neckW[0] + 1 : 0, hem: hemW ? hemW[1] - hemW[0] + 1 : 0, boots: runs(pup, buf, LEGS, AY - 3), heart, mask, maskE };
+    };
+    const i = shape('idle', 0), st = shape('stillness', 0), errs = [];
+    if (i.peakW > 4 || i.peakX > 0) errs.push(`hood peak is ${i.peakW} px wide ending at x ${i.peakX} (want <= 4 px, behind the crown)`);
+    if (i.baseW < 6) errs.push(`hood is ${i.baseW} px wide 3 rows under its peak (want >= 6)`);
+    if (i.hem < i.neck + 5) errs.push(`cloak ${i.neck} px at the neck, ${i.hem} at the hem (no flare)`);
+    if (i.boots !== 2) errs.push(`${i.boots} leg run(s) on the boot row (want 2: a gap between the boots)`);
+    if (i.heart < 4) errs.push(`heart shows ${i.heart} px in idle`);
+    if (i.mask < 12 || i.maskE < 10) errs.push(`mask ${i.mask} px of #e9e0c9, emissive floor ${i.maskE}`);
+    for (const [n, t] of [['run', 0], ['skid', 0], ['land', 0], ['atk1', 0], ['atk2', 0], ['atk3', 0], ['dash_out', 0], ['plunge_land', 0], ['turn', 0], ['run_start', 0]]) { const q = shape(n, t); if (q.heart < 3) errs.push(`heart shows ${q.heart} px in ${n}`); }
+    if (errs.length) fail('hero-shape', errs.join('; '));
+    else if (st.boots === 2) fail('hero-shape', 'CONTROL PASSED: the feet-together stillness pose also measured two boot runs');
+    else pass('hero-shape', `idle: hood peak ${i.peakW} px behind the crown over a ${i.baseW} px hood, cloak ${i.neck} -> ${i.hem} px, two boots with a gap, heart ${i.heart} px (>= 3 px in 10 grounded clips), mask ${i.mask} px with an emissive floor; feet-together control ${st.boots} run (caught)`);
+  }
+  // -- run contact shows both legs; the thrust lunges
+  {
+    const legsSeen = (name, tick, skipFar) => { const { pup, buf } = heroStill(name, tick); let n = 0, f = 0; const N = partIds(['leg_n_up', 'leg_n_lo', 'foot_n']), F = partIds(['leg_f_up', 'leg_f_lo', 'foot_f']); for (let i = 0; i < buf.w * buf.h; i++) { const id = pup.rig.partId[i]; if (N.has(id)) n++; else if (F.has(id) && !skipFar) f++; } return [n, f]; };
+    const c0 = legsSeen('run', 0), c5 = legsSeen('run', 10), ctl = legsSeen('run', 0, true);
+    const J = (name, k) => jointsOf(heroClipJSON(name).poses[`${name}_${k}`]);
+    const g = J('atk2', 5), l = J('atk2', 2), a1 = J('atk1', 2), a1g = J('atk1', 5);
+    const step = l.ankle_n[0] - g.ankle_n[0], drop = l.root[1] - g.root[1], step1 = a1.ankle_n[0] - a1g.ankle_n[0];
+    const errs = [];
+    if (c0[0] < 8 || c0[1] < 8) errs.push(`run contact (near) shows ${c0[0]} near-leg px and ${c0[1]} far-leg px`);
+    if (c5[0] < 8 || c5[1] < 8) errs.push(`run contact (far) shows ${c5[0]} / ${c5[1]} leg px`);
+    if (step < 6 || step > 8.5) errs.push(`atk2 contact: front foot ${step.toFixed(1)} px ahead of the guard stance (want 6-8)`);
+    if (drop < 2 || drop > 3.5) errs.push(`atk2 contact: hips ${drop.toFixed(1)} px lower (want 2-3)`);
+    if (errs.length) fail('hero-legs-lunge', errs.join('; '));
+    else if (ctl[1] >= 8 || step1 >= 6) fail('hero-legs-lunge', 'CONTROL PASSED: a figure without its far leg, or the standing chop, also passed');
+    else pass('hero-legs-lunge', `run contact frames show both legs (${c0.join(' / ')} and ${c5.join(' / ')} px near / far); atk2 contact steps ${step.toFixed(1)} px and drops ${drop.toFixed(1)} px; controls: no far leg ${ctl[1]} px, atk1 step ${step1.toFixed(1)} px (caught)`);
+  }
+  // -- scarf: 3 px wide at the root, never longer than its 16 px, never bent past 35 deg, no closed loop
+  {
+    const drive = (chainOver) => {
+      const def = chainOver ? { ...HERO, id: 'hero.v2.oldscarf', chain: { ...HERO.chain, ...chainOver } } : HERO;
+      const rig = createRig(def), pose = createPose(rig); poseFromJSON(rig, heroClipJSON('run').poses.run_0, pose);
+      let x = 0, maxLen = 0, maxBend = 0, minEnd = 1e9; const c = rig.chain, rest = (c.n - 1) * c.seg;
+      const seq = [[140, 60], [0, 50], [-140, 40], [0, 30], [140, 8], [-140, 8], [140, 8], [0, 60]];
+      let y = 0, face = 1;
+      for (const [v, n] of seq) for (let k = 0; k < n; k++) {
+        if (v) face = Math.sign(v); x += v / 60; y += (k < 12 && v === 0 ? -3 : k < 24 && v === 0 ? 3 : 0);
+        rig.fk(pose, face); rig.stepSecondary(1 / 60, x, y);
+        let len = 0; for (let i = 1; i < c.n; i++) len += Math.hypot(c.x[i] - c.x[i - 1], c.y[i] - c.y[i - 1]);
+        maxLen = Math.max(maxLen, len);
+        for (let i = 2; i < c.n; i++) { let d = Math.atan2(c.y[i] - c.y[i - 1], c.x[i] - c.x[i - 1]) - Math.atan2(c.y[i - 1] - c.y[i - 2], c.x[i - 1] - c.x[i - 2]); if (d > Math.PI) d -= 2 * Math.PI; else if (d < -Math.PI) d += 2 * Math.PI; maxBend = Math.max(maxBend, Math.abs(d)); }
+        minEnd = Math.min(minEnd, Math.hypot(c.x[c.n - 1] - c.x[0], c.y[c.n - 1] - c.y[0]));
+      }
+      return { rest, maxLen, bend: maxBend * 180 / Math.PI, minEnd };
+    };
+    const now = drive(null), old = drive({ n: 8, seg: 2.8, maxBend: 1.1, taut: false, iters: 3, lift: 0, gravity: 260, drift: 170, wave: 1500, waveLen: 3.2, damping: 0.9, wind: 90 });
+    const { pup, buf } = heroStill('run', 0); let wide = 0; const SC = PI('scarf');
+    for (let x = 0; x < buf.w; x++) { let n = 0; for (let y = 0; y < buf.h; y++) if (pup.rig.partId[y * buf.w + x] === SC) n++; wide = Math.max(wide, n); }
+    const errs = [];
+    if (now.rest < 14 || now.rest > 18) errs.push(`scarf rest length ${now.rest} px (want 14-18)`);
+    if (now.maxLen > now.rest * 1.08) errs.push(`scarf stretched to ${now.maxLen.toFixed(1)} px (rest ${now.rest})`);
+    if (now.bend > 36) errs.push(`scarf bent ${now.bend.toFixed(0)} deg at a joint (limit 35)`);
+    if (now.minEnd < 4) errs.push(`scarf tip came within ${now.minEnd.toFixed(1)} px of its root (a loop)`);
+    if (wide < 3 || wide > 5) errs.push(`scarf is ${wide} px thick in the run (want 3)`);
+    if (errs.length) fail('hero-scarf', errs.join('; '));
+    else if (old.maxLen <= old.rest * 1.08 && old.bend <= 36) fail('hero-scarf', 'CONTROL PASSED: the R4 chain (8 x 2.8 px, 63 deg, not taut) also stayed inside the limits');
+    else pass('hero-scarf', `run / stop / reverse / jitter script: rest ${now.rest} px, longest ${now.maxLen.toFixed(1)} px, sharpest joint ${now.bend.toFixed(0)} deg, tip never nearer than ${now.minEnd.toFixed(1)} px to the root, ${wide} px thick; the R4 chain reached ${old.maxLen.toFixed(1)} px of ${old.rest.toFixed(1)} and ${old.bend.toFixed(0)} deg (control caught)`);
+  }
+  // -- the view: run_start, turn, held skid, running landing, double jump, air attack clamp, boot pose, the red hurt rim
+  {
+    const renderer = { atlas: { add: (k, b) => ({ w: b.w, h: b.h }) }, sprite() {} };
+    const mk = () => { const v = createHeroView({ renderer, events: { emit() {} } }); const b = { state: 'idle', stateTicks: 0, x: 0, y: 0, vx: 0, vy: 0, facing: 1, grounded: true, landed: false, hp: 100, maxHp: 100, atk: 0, atkT: 0, plungePhase: 0, lastJump: '', deadTicks: 0 }; v.reset(b, null); let tick = 0; return { v, b, go(state, n, o = {}) { const out = []; for (let i = 0; i < n; i++) { Object.assign(b, o); if (b.state !== state) { b.state = state; b.stateTicks = 0; } else b.stateTicks++; b.x += b.vx / 60; v.update(b, tick++); v.draw(0, 0); out.push(v.info().anim); } return out; } }; };
+    const errs = [], count = (a, n) => a.filter((x) => x === n).length;
+    { const w = mk(); const bootY = w.v.rig.jy[w.v.rig.jointIndex.root]; if (Math.abs(bootY + 15) > 1.5) errs.push(`after reset the pelvis is at y ${bootY.toFixed(1)} (want about -15: posed before the first tick)`); }
+    { const w = mk(); w.go('idle', 4); const a = w.go('run', 12, { vx: 140 }); if (count(a, 'run_start') !== 6 || a[6] !== 'run') errs.push(`idle -> run played ${a.slice(0, 8)}`); }
+    { const w = mk(); w.go('run', 20, { vx: 140 }); const a = w.go('run', 8, { vx: -100, facing: -1 }); if (count(a, 'turn') !== 4) errs.push(`a facing flip in the run played ${a}`); const c = w.go('run', 6, { vx: -140 }); if (c.includes('turn')) errs.push('turn replayed without a flip'); }
+    { const w = mk(); w.go('run', 20, { vx: 140 }); const a = [...w.go('skid', 3, { vx: 60 }), ...w.go('idle', 14, { vx: 0 })]; if (count(a, 'skid') !== 12) errs.push(`a stop from 140 px/s showed the skid for ${count(a, 'skid')} ticks (lock 3+4+5 = 12)`);
+      const s = mk(); s.go('run', 20, { vx: 50 }); const c = [...s.go('skid', 2, { vx: 35 }), ...s.go('idle', 14, { vx: 0 })]; if (count(c, 'skid') >= 12) errs.push('CONTROL: a slow stop also held the full skid'); }
+    { const w = mk(); w.go('fall', 10, { vx: 140, vy: 300, grounded: false }); const a = w.go('run', 8, { vx: 140, vy: 0, grounded: true }); if (count(a, 'land_run') !== 3 || a[3] !== 'run') errs.push(`fall -> run played ${a}`); }
+    { const w = mk(); w.go('fall', 6, { grounded: false, vy: 100 }); const a = w.go('doublejump', 13, { vy: -200 }); if (count(a, 'double_jump') !== 13) errs.push(`doublejump played ${a.slice(0, 4)}`); }
+    { const w = mk(); const A = FERRY_POLE.air; w.b.grounded = false; let last = ''; for (let t = 1; t <= A.total; t++) { w.b.atkT = t; w.go('air_attack', 1); } w.b.atkT = 0; w.go('air_attack', 1); last = w.v.info().clipTick; if (last !== HERO_CLIPS.air_atk.length - 1) errs.push(`air attack with a cleared counter shows clip tick ${last}, not its last`); }
+    { const w = mk(); w.b.hurtTick = 5; const seq = []; for (let t = 0; t < 8; t++) { w.go('hurt', 1); const buf = w.v.puppet.buffer(); w.v.puppet.raster(buf, 0, t < HURT_RIM_F ? HURT_RIM : 0); let rim = 0, white = 0; for (let i = 0; i < buf.w * buf.h; i++) { if (!buf.color[i * 4 + 3]) continue; const c = colAt(buf, i); if (c === HURT_RIM) rim++; if (c === 0xffffff) white++; } seq.push(`${rim > 40 ? 'R' : '.'}${white ? 'W' : ''}`); }
+      if (seq.join('') !== 'RRRR....') errs.push(`hurt rim sequence ${seq.join('')} (want 4 red-rim ticks, no white)`); if (HURT_RIM_F !== LOCK.player.tuning.hit_flash.player_red_rim_f) errs.push('HURT_RIM_F differs from DESIGN_LOCK hit_flash.player_red_rim_f'); }
+    if (skidHold(140) !== 12 || skidHold(30) !== 3) errs.push('skidHold thresholds');
+    if (errs.length) fail('hero-transitions', errs.join('; '));
+    else pass('hero-transitions', 'idle -> run plays run_start x6 then run; a facing flip plays turn x4 (and not again without a flip); a stop from 140 px/s shows the skid 12 ticks (a 35 px/s stop does not: control); fall -> run plays land_run x3; doublejump plays double_jump x13; a cleared air-attack counter holds the last frame; reset poses the figure; hurt = 4 ticks of red rim, no white');
+  }
 }
 
 // ---- 11. silhouette against the locked sheets (a trend, with a wrong-pose control) ----------------------------------------

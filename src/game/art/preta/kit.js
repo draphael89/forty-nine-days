@@ -156,9 +156,11 @@ export function sootStone(buf, x0, y0, x1, y1, inside, seed, o = {}) {
     const row = Math.floor(y / bh), off = Math.floor(r01(seed + 1, row, 0) * bw);
     const bx = Math.floor((x + off) / bw), lx = (x + off) % bw, ly = y % bh;
     const joint = lx === 0 || ly === 0;
-    const big = fbm(seed >>> 0, bx * bw, row * bh, 140, 2) > 0.6 ? 1 : 0;      // one calm value mass, a few lighter fields
+    const big = o.flat ? 0 : fbm(seed >>> 0, bx * bw, row * bh, 140, 2) > 0.6 ? 1 : 0;      // one calm value mass, a few lighter fields
     const nud = r01(seed + 2, bx, row);
-    let t = base - 1 + big + (nud > 0.93 ? 1 : nud < 0.06 ? -1 : 0);
+    // o.flat (R4-fix): every stone on ONE tone, variety only as a chipped lit edge per stone. Per-stone tones made
+    // single stones snap to rectangular dither patches under the lanterns (style-preta, masonry)
+    let t = o.flat ? base - 1 + (ly === 1 && nud > 0.4 && lx > 2 + Math.floor(nud * 7) && lx < bw - 3 ? 1 : 0) : base - 1 + big + (nud > 0.93 ? 1 : nud < 0.06 ? -1 : 0);
     if (joint) t = Math.min(t, base - 1) - 1;
     const d = o.depth ? o.depth(x, y) : 0;
     t -= d > 0.66 ? 2 : d > 0.33 ? 1 : 0;

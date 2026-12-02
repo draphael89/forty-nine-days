@@ -118,6 +118,8 @@ async function boot() {
   window.addEventListener('keydown', (e) => {
     if ((e.code === 'KeyP' || e.code === 'Escape') && !e.repeat && !e.metaKey && !e.ctrlKey && !renderer.isLost()) {
       const resuming = loop.paused;
+      // R4-fix (perf-bugs): the run's pause menu does not open on the title (Esc is "back" there, title.js)
+      if (!resuming && game.canPause && !game.canPause()) return;
       loop.pause(!resuming);
       // keys pressed in the pause menu are latched in input.js; drop them NOW, before the next rAF can
       // run a tick (game.js closes the menu a task later). Keys still held are kept. (R3 FIXER)
@@ -127,7 +129,8 @@ async function boot() {
   document.addEventListener('visibilitychange', () => { if (document.hidden) input.releaseAll(); });
 
   await renderer.whenLutsReady();
-  await game.goto(flags.scene, { realm: flags.realm, room: flags.room, seed: flags.seed, x: flags.x, y: flags.y });
+  // R4-fix (perf-bugs): the documented `day=` URL flag reaches the room scene
+  await game.goto(flags.scene, { realm: flags.realm, room: flags.room, seed: flags.seed, x: flags.x, y: flags.y, day: flags.day });
   loop.pause(flags.paused);
   loop.render();
   handle.ready = true;

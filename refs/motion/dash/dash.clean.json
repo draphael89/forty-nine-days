@@ -38,8 +38,8 @@
       ]
      },
      "z": {
-      "arm_f_up": 16.4,
-      "arm_f_lo": 16.5
+      "arm_f_up": 15.4,
+      "arm_f_lo": 15.5
      },
      "show": [
       "glove_f"
@@ -88,8 +88,8 @@
       ]
      },
      "z": {
-      "arm_f_up": 16.4,
-      "arm_f_lo": 16.5
+      "arm_f_up": 15.4,
+      "arm_f_lo": 15.5
      },
      "show": [
       "glove_f"
@@ -180,8 +180,8 @@
       ]
      },
      "z": {
-      "arm_f_up": 16.4,
-      "arm_f_lo": 16.5
+      "arm_f_up": 15.4,
+      "arm_f_lo": 15.5
      },
      "show": [
       "glove_f"
@@ -218,8 +218,8 @@
       ]
      },
      "z": {
-      "arm_f_up": 16.4,
-      "arm_f_lo": 16.5
+      "arm_f_up": 15.4,
+      "arm_f_lo": 15.5
      },
      "show": [
       "glove_f"

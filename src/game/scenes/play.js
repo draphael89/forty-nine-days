@@ -45,6 +45,7 @@ import { createEnemySystem } from '../enemies/index.js';
 import { HERO } from '../player/hero/index.js';
 import { createPlayerController, resolveTuning } from '../player/controller.js';
 import { TUNING as PLAYER_TUNING } from '../player/tuning.js';
+import { rigFor, applyRig, rigEnv } from './light_rig.js';        // R4-fix: per-room lighting corrections (critics' findings)
 
 /** Room registry (INTEGRATOR moves this into src/game/rooms/index.js). Key: id or "realm/id". */
 export const ROOMS = { test: testRoom, hub: hubRoom };
@@ -151,6 +152,14 @@ const ENEMY_KILLER = { bite: 'a Needle-Neck', dive: 'a Lantern Moth', coin: "a B
 const WAVE_GAP_F = 50;
 /** INTEGRATOR R4: the rest censer gives back this share of max HP, once per visit. NOT LOCKED (DESIGN_LOCK names the rest room, not the amount). */
 const REST_HEAL_PCT = 0.4;
+/** R4-fix (LOCK 6.4, characters / motion critics): the hero's 1 px rim on the side of the room's cool light: hero_ink step 3 */
+const HERO_RIM = rampAt('hero.hero_ink', 3);
+/** R4-fix (LOCK 4.6): the heart-light's pool on the floor and wall round the hero: radius at full HP, intensity. NOT LOCKED. */
+const HEART_POOL_R = 42, HEART_POOL_I = 1.1;
+/** R4-fix (fresh-observer): ticks the one-time HUD labels stay up in the first room of a save's first run */
+const HUD_LABEL_F = 540;
+/** R4-fix: px a door arrival stands inside the room (at least 40: clear of the screen edge and the HUD corner). NOT LOCKED. */
+const ENTRY_IN = 44;
 const HAZARD_KILLER = { [MAT.SPIKES]: 'the spikes', [MAT.FLAME]: 'the fire', [MAT.SLAG]: 'the slag', [MAT.ICE]: 'the ice' };
 
 /**
@@ -182,8 +191,11 @@ export function createPlayScene(kind, sh) {
   // One kit / enemy system / FX runtime per play scene (nothing module-level; the FX gate on enter/exit, the
   // kit and the enemies only emit). The hit system is the kit's; the enemies submit into it.
   /** @type {any} */ let enemies = null;
+  /** R4-fix (perf-bugs): true from the tick a door fires until the next room is entered. The body cannot be hit
+   *  while the room fades out (a lethal hit there used to be cancelled by the swap and the death was never counted). */
+  let leaving = false;
   const kit = createCombatKit({
-    events, controller, seed: 1, god: sh.god,
+    events, controller, seed: 1, god: () => sh.god() || leaving,
     // an enemy box reached the hero: remember who (the death screen names it), then let the enemy system decide
     // the damage (the Lunge-Bite takes 10 Joss from the purse instead when it holds 10 or more)
     beforePlayerHurt: (hit, p) => {
@@ -218,6 +230,11 @@ export function createPlayScene(kind, sh) {
   /** @type {any} */ let baked = null;
   /** @type {any} */ let player = null;
   const heart = { x: 0, y: 0, z: 18, radius: 72, color: 0x2fd3e0, intensity: 0.6, flicker: 0 };
+  /** R4-fix: the heart-light's low pool (lifts floor and wall within ~24 px; the hero's own pixels are light-clamped) */
+  const heartPool = { x: 0, y: 0, z: 12, radius: HEART_POOL_R, color: 0x8fdfe6, intensity: HEART_POOL_I, flicker: 0, kind: 'heart-pool' };
+  const rimArg = { color: HERO_RIM, dx: 0.4, dy: -1 };
+  /** @type {any} */ let rig = null;
+  let labelT = 0, emberWas = -1, emberFlash = 0, lockToastT = 0;
   const followTg = { cx: 0, feetY: 0, vx: 0, vy: 0, facing: 1, grounded: false, landed: false, lookY: 0, idle: false };
   let t = 0, lastHurtBy = 'the dark', stepAcc = 0;
   const hs = hudState();
@@ -307,7 +324,15 @@ export function createPlayScene(kind, sh) {
       const parsed = parseRoom(def);
       if (parsed.errors.length) throw new Error(`room '${want}' is invalid:\n  ${parsed.errors.join('\n  ')}`);
       room = parsed;
-      if (kind === 'room' && sh.run) { if (opts.day !== undefined && opts.day !== null && opts.day !== '') sh.run.day = Math.max(1, Math.min(49, Number(opts.day))); sh.run.realm = room.realm; }
+      // R4-fix (perf-bugs): a door turns the day only into a room this run has not entered yet. The back door and
+      // the slice's three-room loop used to count a day per door (day 49 in under a minute, with no fight).
+      // Harness gotos and the dive (no `via: 'door'`) still set the day they ask for.
+      if (kind === 'room' && sh.run) {
+        const seen = sh.run.visits[room.id] !== undefined;
+        if (opts.day !== undefined && opts.day !== null && opts.day !== '' && !(opts.via === 'door' && seen)) sh.run.day = Math.max(1, Math.min(49, Number(opts.day)));
+        sh.run.realm = room.realm;
+      }
+      leaving = false;
       const visits = sh.run ? (sh.run.visits[room.id] = (sh.run.visits[room.id] ?? -1) + 1) : 0;
       const roomSeed = sh.streams().seedFor(`room:${room.id}`, visits);
       baked = bakeRoom(room, roomSeed);
@@ -315,8 +340,11 @@ export function createPlayScene(kind, sh) {
       // R4: room hooks (contract request HUB -> SHELL). hooks.bake repaints / replaces baked.layers and appends lights
       const hooks = room.def.hooks ?? null;
       if (hooks?.bake) hooks.bake(room, baked, roomSeed);
+      // R4-fix: the round-4 lighting corrections for this room (light_rig.js): tweaks and extra lights, look overrides
+      rig = rigFor(room.id);
+      applyRig(baked, rig);
       renderer.setPalette(paletteFor(room.env.palette));
-      renderer.setEnv(room.env);
+      renderer.setEnv(rigEnv(room.env, rig));
       renderer.setSun(room.env.sun);                                      // INTEGRATOR: per-room sun (undefined = the recipe key)
       renderer.setRoom(baked.layers);
       const num = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
@@ -325,6 +353,7 @@ export function createPlayScene(kind, sh) {
       // for 'shore', which a hub may not define)
       const isDoor = opts.spawn && !room.spawns[opts.spawn] && room.doors.some((d) => d.id === opts.spawn);
       const door = isDoor ? doorEntry(room, opts.spawn, 12, 28) : null;
+      if (door) door.x = walkIn(door);                                    // R4-fix: stand inside the room, not on its edge
       const s = door ? { x: door.x + 6, y: door.y + 28 } : ((opts.spawn && room.spawns[opts.spawn]) || room.spawns.start);
       kit.reset(roomSeed);                                                // INTEGRATOR R4: before the body exists (initPlayer runs in spawnPlayer)
       player = spawnPlayer(num(opts.x) ?? s.x, num(opts.y) ?? s.y);
@@ -339,7 +368,10 @@ export function createPlayScene(kind, sh) {
       enemies.steadyTelegraphs = !!sh.settings?.steadyTelegraphs;        // Options > accessibility, read at every room
       enemies.reset(room.map, { seed: roomSeed, tick: loop.tick, fallIn: opts.via === 'dive' });
       lastWave = -1; for (const m of room.enemies) lastWave = Math.max(lastWave, m.wave ?? 0);
-      wave = 0; waveGap = 0; cleared = lastWave < 0; deathSent = false; dieSent = false; inStop = false; rested = false;
+      wave = 0; waveGap = 0; cleared = lastWave < 0; deathSent = false; dieSent = false; inStop = false;
+      // R4-fix (perf-bugs via ENVIRONMENTS): the rest censer heals once per RUN, not once per entry (three trips through
+      // the garden's door used to refill hp 10 -> 100)
+      rested = !!(sh.run && sh.run.rests && sh.run.rests[room.id]); lockToastT = 0;
       if (lastWave >= 0) {
         const view = enemies.view(renderer), seen = new Set();
         for (const m of room.enemies) if (!seen.has(m.enemy)) { seen.add(m.enemy); view.prewarm(m.enemy); }   // every wave's types, not only wave 0's
@@ -364,7 +396,11 @@ export function createPlayScene(kind, sh) {
       cardTicks = opts.via ? 150 : 0;
       // the arrival card names the place; the day itself lives in the HUD's counter
       cardTitle = kind === 'hub' ? '' : (REALM_CAPS[room.realm] ?? roomName(room.id).toUpperCase());
-      cardSub = kind === 'hub' ? (opts.rebirth ? 'You surface in the pool.' : 'Between death and birth.') : roomName(room.id);
+      // R4-fix (fresh-observer): the day counter read as a room counter; the card says what it counts toward
+      cardSub = kind === 'hub' ? (opts.rebirth ? 'You surface in the pool.' : 'Between death and birth.') : sh.run && opts.via ? `${roomName(room.id)}, day ${sh.run.day} of 49` : roomName(room.id);
+      // one-time HUD labels: the first room of the first run this save has seen
+      labelT = 0; emberWas = -1; emberFlash = 0;
+      if (kind === 'room' && opts.via === 'dive' && sh.save?.meta?.flags && !sh.save.meta.flags.hudLabels) { labelT = HUD_LABEL_F; sh.save.meta.flags.hudLabels = true; sh.persist(); }
       loop.resetAccumulator();
       events.emit('room:enter', room.id);
       sh.audio.ambience(room.env.palette);
@@ -374,14 +410,26 @@ export function createPlayScene(kind, sh) {
     exit() {                                                               // INTEGRATOR (fx) + R4 run carry
       fx.exit(); cfx.exit();
       if (rt) { rt.exit?.(); rt = null; }
-      if (kind === 'room' && sh.run && player) { const run = sh.run; run.hp = Math.max(1, player.hp); run.fading = player.fading ?? 0; run.embers = player.ember; run.emberT = player.emberT; run.joss = player.joss; }
+      if (kind === 'room' && sh.run && player) { const run = sh.run; run.hp = player.dead ? 0 : Math.max(1, player.hp); run.fading = player.fading ?? 0; run.embers = player.ember; run.emberT = player.emberT; run.joss = player.joss; }
     },
     /** @param {number} dt @param {number} tick */
     update(dt, tick) {
       if (!player) return;
       t++;
       if (cardTicks > 0) cardTicks--;
+      if (labelT > 0) labelT--;
+      if (emberFlash > 0) emberFlash--;
       const choosing = !!(sh.choice && sh.choice.open);
+      // R4-fix (perf-bugs B5, COMBAT's request): the room does not run while the boon cards are open (the hero used to
+      // take hits under the overlay). Only the cards step; the kit, enemies, hazards, waves and doors wait.
+      if (choosing) {
+        sh.choice.update();
+        const c = inputCommand(input);
+        if (c) { const r = sh.choice.command(c); if (typeof r === 'number') { input.consume('jump'); events.emit('ui:toast', 'The light is taken.'); events.emit('pickup', 'boon', r); } }
+        player.prevX = player.x; player.prevY = player.y;
+        return;
+      }
+      if (lockToastT > 0) lockToastT--;
       const dead = !!player.dead;
       const locked = sh.manager.busy() || dlg !== null || dead || choosing;
       const inp = locked ? NULL_INPUT : input;
@@ -416,7 +464,11 @@ export function createPlayScene(kind, sh) {
       if (run) {
         if (run.swapCd > 0) run.swapCd--;
         run.joss = mirror.joss = player.joss; run.embers = mirror.embers = player.ember; run.emberT = player.emberT;
+        run.hp = Math.max(0, player.hp); run.fading = player.fading ?? 0;   // R4-fix: info().run.hp is live, not the value at the last door
       }
+      // R4-fix (fresh-observer): an Ember spent (the Vault, C) is cued: the pip blinks out and a short tone plays
+      if (emberWas >= 0 && player.ember < emberWas) { emberFlash = 20; events.emit('sfx', 'ember_spend', player.x + 6, player.y + 14); }
+      emberWas = player.ember;
       // INTEGRATOR: the rig (footsteps come from the run clip's events now) and the room FX
       hero.update(player, tick);
       cfx.tick(player, tick);                                             // INTEGRATOR R4: after kit.resolve, same tick (impact FX start on the hit's tick)
@@ -430,14 +482,21 @@ export function createPlayScene(kind, sh) {
         const s = room.spawns.start, o = player;
         player = spawnPlayer(s.x, s.y);
         player.maxHp = o.maxHp; player.hp = o.hp; player.fading = o.fading; player.fadeDelay = o.fadeDelay; player.ember = o.ember; player.emberT = o.emberT; player.joss = o.joss; player.swings = o.swings;
-        if (kind === 'room' && !sh.god()) { takeDamage(PIT_DAMAGE); lastHurtBy = 'the fall'; events.emit('player:hurt', PIT_DAMAGE, player.x + 6, player.y + 28); }
+        if (kind === 'room' && !sh.god() && !leaving) { takeDamage(PIT_DAMAGE); lastHurtBy = 'the fall'; events.emit('player:hurt', PIT_DAMAGE, player.x + 6, player.y + 28); }
         camera.snapTo(player.x + 6, player.y); hero.reset(player, room.map);
       }
       // death. INTEGRATOR R4: the kit owns dying (player.dead, deadTicks, 'x:player-dead'); the scene announces it
       // once ('player:die': the death sound) and hands over to the death scene only when the kneel and the
       // dissolve have played (TUNING.combat.deathF ticks). Not while a transition runs: manager.go() would
       // refuse it; the check repeats every tick, so it fires once the fade ends.
-      if (player.dead && !dieSent) { dieSent = true; events.emit('player:die', 0); }
+      // R4-fix (perf-bugs): a body that dies while a door fade runs (only a cheat can do it now) keeps its death: the
+      // door transition is called off and the death plays out in this room.
+      if (player.dead && leaving && sh.manager.busy()) { if (sh.manager.cancel()) leaving = false; }
+      if (player.dead && !dieSent) {
+        dieSent = true; events.emit('player:die', 0);
+        // the death is written to the save on THIS tick (a reload during the kneel used to dodge the bead)
+        if (kind === 'room' && sh.onDie) sh.onDie({ killer: lastHurtBy, realm: room.realm, day: sh.run?.day ?? 1, room: room.id });
+      }
       if (player.dead && !deathSent && player.deadTicks >= T.combat.deathF && !sh.manager.busy()) {
         deathSent = true;
         if (kind === 'room') sh.onDeath({ killer: lastHurtBy, realm: room.realm, day: sh.run?.day ?? 1, room: room.id });
@@ -445,9 +504,20 @@ export function createPlayScene(kind, sh) {
       }
       // leaving through a side door: the next day (room) or the descent (hub)
       // INTEGRATOR: PHYS's findExit (fully past the edge, within the door's rows)
-      if (!player.dead && !sh.manager.busy()) {
+      // R4-fix (fresh-observer via ENVIRONMENTS: Lantern Street was finished by holding Right, zero attacks): a room's
+      // side exits are shut while its waves live. The body is held 2 px inside the room and a line says why. God mode
+      // (the harness's flow walks, HARNESS.md "Enemies in gates") keeps the doors open.
+      const shut = kind === 'room' && !cleared && !sh.god();
+      if (shut && !player.dead) {
+        const lo = 2, hi = room.pxW - player.w - 2;
+        if (player.x < lo || player.x > hi) {
+          player.x = player.x < lo ? lo : hi; player.rx = 0; player.vx = 0;
+          if (lockToastT === 0) { lockToastT = 240; events.emit('ui:toast', 'The way is shut while they hunger.'); events.emit('sfx', 'ui_back'); }
+        }
+      }
+      if (!player.dead && !sh.manager.busy() && !shut) {
         const door = findExit(room, player);
-        if (door) { events.emit('door:open', door.id); sh.onDoor(kind, door, room); }
+        if (door) { events.emit('door:open', door.id); sh.onDoor(kind, door, room); leaving = sh.manager.busy(); }
       }
       // talk zones and dialogue (hub)
       zone = null;
@@ -455,11 +525,7 @@ export function createPlayScene(kind, sh) {
         const z = zones[i], r = z.rect;
         if (player.x < r[0] + r[2] && player.x + player.w > r[0] && player.y < r[1] + r[3] && player.y + player.h > r[1]) { zone = z; break; }
       }
-      if (choosing) {
-        sh.choice.update();
-        const c = inputCommand(input);
-        if (c) { const r = sh.choice.command(c); if (typeof r === 'number') { input.consume('jump'); events.emit('ui:toast', 'The light is taken.'); events.emit('pickup', 'boon', r); } }
-      } else if (dlg) {
+      if (dlg) {
         const blips = dlg.tw.update(1);
         if (blips) events.emit('sfx', 'ui_blip');
         if (input.pressed('jump') || input.pressed('interact') || input.pressed('attack')) {
@@ -472,14 +538,15 @@ export function createPlayScene(kind, sh) {
         else if (zone.id === 'rest:censer') {
           // INTEGRATOR R4: the rest room's censer (PRETA trigger): once per visit, REST_HEAL_PCT of max HP, Fading cleared
           if (!rested && player.hp < player.maxHp) {
-            rested = true; player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * REST_HEAL_PCT)); player.fading = 0;
+            rested = true; if (sh.run) (sh.run.rests ??= {})[room.id] = true;
+            player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * REST_HEAL_PCT)); player.fading = 0;
             events.emit('player:heal', player.hp); events.emit('ui:toast', 'The smoke carries some of it off.');
           } else events.emit('sfx', 'ui_back');
         }
         else if (zone.id === 'gate') {
           // the Descent Gate: interact is the same as walking out through the gate's door
           const door = room.doors.find((d) => d.side === 'right') ?? room.doors[0];
-          if (door) { events.emit('door:open', door.id); sh.onDoor(kind, door, room); }
+          if (door) { events.emit('door:open', door.id); sh.onDoor(kind, door, room); leaving = sh.manager.busy(); }
         }
       }
       followTg.cx = player.x + 6; followTg.feetY = player.y + 28; followTg.vx = player.vx; followTg.vy = player.vy;
@@ -499,6 +566,8 @@ export function createPlayScene(kind, sh) {
       for (const e of enemies.enemies) if (e.flashT > 0) e.flashT--;
       player.prevX = player.x; player.prevY = player.y;
       camera.px = camera.x; camera.py = camera.y;
+      // R4-fix (COMBAT's request, combat-feel F6): the shake runs THROUGH the hitstop (camera shake clock + decay per frozen tick)
+      if (sh.feel && typeof sh.feel.frozen === 'function') sh.feel.frozen();
     },
     /** @param {number} alpha */
     draw(alpha) {
@@ -516,11 +585,24 @@ export function createPlayScene(kind, sh) {
       // the death dissolve owns the body from deadTicks 20 (cfx.heroHidden)
       const hidden = cfx.heroHidden();
       const blink = !player.dead && player.iframes > 0 && !(player.hurtLock > 0) && ((player.iframes >> 2) & 1) === 1;
-      if (!blink && !hidden) hero.draw(px + 6, py + 28, loop.tick);       // INTEGRATOR: the rig replaces placeholder.player
+      // R4-fix (COMBAT's request, motion #15 / combat-feel F14): the kit owns the i-frame blink (2 of every 4 ticks)
+      const blinkNow = typeof kit.heroBlink === 'function' ? kit.heroBlink(player) : blink;
+      if (!blinkNow && !hidden) {
+        // R4-fix (LOCK 6.4): the hero's body is tagged for the light pass (light clamp on the cloak and mask) and takes
+        // a 1 px hero_ink-3 rim on the side of the room's cool key (the moon / the grate shaft; from above without one)
+        if (typeof renderer.tagHero === 'function') {
+          const sd = renderer.sunToLight();
+          rimArg.dx = sd ? sd.dx : 0.4; rimArg.dy = sd ? sd.dy : -1;
+          renderer.tagHero(true, rimArg);
+        }
+        hero.draw(px + 6, py + 28, loop.tick);                            // INTEGRATOR: the rig replaces placeholder.player
+        if (typeof renderer.tagHero === 'function') renderer.tagHero(false);
+      }
       fx.draw(renderer);                                                   // INTEGRATOR: particles, cloth, chains, chain lamps
       cfx.draw(renderer, loop.tick, player);                               // INTEGRATOR R4: smears, sparks, rings, dust, afterimages, the dissolve
       kit.joss.draw(renderer, loop.tick);
       if (rt) rt.draw(renderer, loop.tick, cam, player);
+      if (rig && rig.frame) rig.frame(renderer, cam, room);              // R4-fix: per-frame rig calls (water shadow bands)
       // pillar 2: the heart-light's radius IS the hero's health (72 px at full)
       const f = player.maxHp > 0 ? Math.max(0, player.hp / player.maxHp) : 0;
       // R4 (contract request HERO ANIMATOR -> SHELL): the hero view owns the heart-light when it has one (it sits on
@@ -532,6 +614,13 @@ export function createPlayScene(kind, sh) {
         heart.radius = f >= 0.1 ? HEART_R_LOW + (HEART_R_FULL - HEART_R_LOW) * ((f - 0.1) / 0.9) : Math.max(8, HEART_R_LOW * (f / 0.1));
         renderer.addLight(heart);
       }
+      // R4-fix (LOCK 4.6, style-preta / characters): the heart-light visibly lifts the floor and the wall round the
+      // hero. A second, low light at the feet with the heart's colour; it shrinks and dims with HP like the heart.
+      if (!hidden && !player.dead) {
+        const hk = hero.heart ? Math.min(1, hero.heart.intensity / 0.6) : 1;
+        heartPool.x = px + 6; heartPool.y = py + 16; heartPool.radius = Math.round(HEART_POOL_R * (0.55 + 0.45 * f)); heartPool.intensity = HEART_POOL_I * hk * (0.5 + 0.5 * f);
+        if (heartPool.intensity > 0.05) renderer.addLight(heartPool);
+      }
       sh.audio.setListener(cam.x + 320, cam.y + 180);
       drawHud(cam);
     },
@@ -542,7 +631,7 @@ export function createPlayScene(kind, sh) {
         cam: { x: Math.round(camera.x * 100) / 100, y: Math.round(camera.y * 100) / 100 },
         player: p && { x: p.x, y: p.y, vx: Math.round(p.vx * 100) / 100, vy: Math.round(p.vy * 100) / 100, state: p.state, hp: p.hp, maxHp: p.maxHp, facing: p.facing, grounded: p.grounded, ...heroInfo() },
         enemies: enemies.info(),
-        play: { fading: Math.round((p?.fading ?? 0) * 10) / 10, combat: p ? kit.info(p) : null, cfx: cfx.info(), wave: lastWave < 0 ? null : { now: wave, last: lastWave, alive: enemies.alive(), cleared }, feel: sh.feel ? { stops: sh.feel.stops, frames: sh.feel.frames, lastStop: sh.feel.lastStop, lastTrauma: sh.feel.lastTrauma, hitstopLeft: loop.hitstopLeft() } : null, choice: sh.choice ? sh.choice.info() : null, fx: fx.info(), zone: zone?.id ?? null, dialogue: dlg ? { speaker: dlg.speaker, line: dlg.lineId, shown: dlg.tw.shown, done: dlg.tw.done } : null, card: cardTicks > 0 ? cardTitle : null, heartRadius: Math.round(heart.radius), dead: !!p?.dead },
+        play: { fading: Math.round((p?.fading ?? 0) * 10) / 10, combat: p ? kit.info(p) : null, cfx: cfx.info(), wave: lastWave < 0 ? null : { now: wave, last: lastWave, alive: enemies.alive(), cleared }, feel: sh.feel ? { stops: sh.feel.stops, frames: sh.feel.frames, lastStop: sh.feel.lastStop, lastTrauma: sh.feel.lastTrauma, hitstopLeft: loop.hitstopLeft() } : null, choice: sh.choice ? sh.choice.info() : null, fx: fx.info(), leaving, shut: kind === 'room' && !cleared && !sh.god(), labels: labelT, zone: zone?.id ?? null, dialogue: dlg ? { speaker: dlg.speaker, line: dlg.lineId, shown: dlg.tw.shown, done: dlg.tw.done } : null, card: cardTicks > 0 ? cardTitle : null, heartRadius: Math.round(heart.radius), dead: !!p?.dead },
       };
     },
     // ---- hooks for cheats and the shell -----------------------------------------------------
@@ -571,6 +660,24 @@ export function createPlayScene(kind, sh) {
       hero.reset(player, room.map);                                      // INTEGRATOR
     },
   };
+  /**
+   * R4-fix (fresh-observer): a side-door arrival stands up to ENTRY_IN px inside the room, as far as the floor runs
+   * level and the way is free (Ash Stair's west door used to put the hero at x = 4, half off the screen edge and
+   * under the HUD's corner block). Returns the body's new left edge.
+   * @param {{ x: number, y: number, facing: number, door: any }} d
+   */
+  function walkIn(d) {
+    if (!d.door || (d.door.side !== 'left' && d.door.side !== 'right')) return d.x;
+    const feet = d.y + 28;
+    for (let off = ENTRY_IN; off > 0; off -= 4) {
+      const x = d.x + d.facing * off;
+      if (x < 0 || x + 12 > room.pxW) continue;
+      if (room.map.rectSolid(Math.min(x, d.x), d.y, Math.abs(x - d.x) + 12, 28)) continue;
+      if (room.map.groundBelow(x + 1, feet - 2, 8, true) !== feet || room.map.groundBelow(x + 10, feet - 2, 8, true) !== feet) continue;
+      return x;
+    }
+    return d.x;
+  }
   /** INTEGRATOR: anim/frame for info().player (HARNESS.md) */
   function heroInfo() { const h = hero.info(); return { anim: h.anim, frame: h.frame, steps: h.steps }; }
 
@@ -593,6 +700,7 @@ export function createPlayScene(kind, sh) {
     hs.beads = sh.save.meta.deaths;
     hs.affliction = kind === 'room' ? (REALM_AFFLICTION[room.realm] ?? null) : null;
     hs.afflictionValue = hs.affliction === 'craving' ? Math.min(1, hs.joss / GREED_JOSS) : run ? run.affliction : 0;
+    hs.labels = labelT; hs.emberFlash = emberFlash; hs.age = t;
     if (sh.hud) sh.hud.draw(hs, t);
     if (cardTicks > 0 && !(sh.choice && sh.choice.open)) {
       if (cardTitle) { ui.print(cardTitle, 320, 64, 'display', 0, -1, -1, 1, -1, 'stone'); ui.print(cardSub, 320, 84, 'body', U.text, U.ink0, -1, 1, -1, 'stone'); }

@@ -9,7 +9,7 @@
 import { PixelBuf } from '../../../engine/art/pixelbuf.js';
 import { fbm, rand01, hash2 } from '../../../engine/core/rng.js';
 import { VIEW_W, VIEW_H, layerExtent } from '../../../engine/render/layers.js';
-import { R, G, FD, SKY, UNLIT_FAR as U, catenary } from './kit.js';
+import { R, G, FD, SKY, UNLIT_FAR as U, catenary, bayer } from './kit.js';
 
 /** Layer buffer size and the layer-space offset of screen (0, 0) at the floor camera (cam.y = 184). */
 export const plane = (k) => ({ w: layerExtent(G.PXW, VIEW_W, k), h: layerExtent(G.PXH, VIEW_H, k), oy: Math.floor(G.CAM_COURT.y * k), k });
@@ -19,7 +19,9 @@ const lx = (k, cam, sx) => sx + Math.floor(cam.x * k);
 /** Horizon (far water line) on screen at the floor camera, per plane. */
 export const HORIZON = Object.freeze({ far1: 250, far2: 266 });
 /** Wheel centre in FAR1 space and moon centre in FAR0 space (aligned at the Wheel Court framing). */
-export const WHEEL = Object.freeze({ x: lx(G.K1, G.CAM_COURT, 182), y: 150 + Math.floor(184 * G.K1), r: G.WHEEL_R });
+// R4-fix (style-hub D2): the hub sits 16 px further left (screen 166 at the court framing), so the moon rides in the
+// open sector under the broken rim instead of behind the hub
+export const WHEEL = Object.freeze({ x: lx(G.K1, G.CAM_COURT, 166), y: 150 + Math.floor(184 * G.K1), r: G.WHEEL_R });
 export const MOON = Object.freeze({ x: lx(G.K0, G.CAM_COURT, 214), y: 112 + Math.floor(184 * G.K0), r: 38 });
 
 // ------------------------------------------------------------------------------------------ FAR0
@@ -49,15 +51,18 @@ export function paintSky(seed) {
     if (!b.inside(x, y)) continue;
     const d = Math.hypot(x - mx, (y - my) * 1.15) + (fbm(seed + 6, x, y, 16, 2) - 0.5) * 12;
     const cur = b.colorAt(x, y);
-    if (d < r + 10) b.set(x, y, M[2], U, 0, 0);
-    else if (d < r + 30) b.set(x, y, K.indexOf(cur) >= 0 && K.indexOf(cur) < 3 ? K[3] : up(cur), U, 0, 0);
-    else if (d < r + 58 && K.indexOf(cur) >= 0 && K.indexOf(cur) < 2) b.set(x, y, up(cur), U, 0, 0);
+    // R4-fix (style-hub V2): two rings out to about 60 px (were three out to ~90): the halo was the largest bright
+    // shape in the court frame and out-pulled the play plane
+    if (d < r + 8) b.set(x, y, M[1], U, 0, 0);
+    else if (d < r + 22 && K.indexOf(cur) >= 0 && K.indexOf(cur) < 3) b.set(x, y, K[3], U, 0, 0);
   }
   for (let y = my - r; y <= my + r; y++) for (let x = mx - r; x <= mx + r; x++) {
     const d = Math.hypot(x + 0.5 - mx, y + 0.5 - my);
     if (d > r) continue;
     const mare = fbm(seed + 7, x, y, 13, 2) > 0.6 && d < r - 4;
-    b.set(x, y, d > r - 1.5 ? M[3] : mare ? M[3] : M[4], U, 0, mare ? 30 : 70);
+    // painted at its final value with no emissive (R4-fix C1): at 70 the disc bloomed past mist 4 and snapped to
+    // #efeaf5, so the sliver behind the roof was the brightest thing in the Shore framing
+    b.set(x, y, d > r - 1.5 ? M[3] : mare ? M[3] : M[4], U, 0, 0);
   }
   // thin moonlit cloud streaks (long clusters, 2-4 px tall)
   for (let i = 0; i < 5; i++) {
@@ -93,13 +98,15 @@ export function paintSky(seed) {
       const lit = x < mx ? g > 1 : g < -1;
       const snowLine = (hz - t0) * 0.5 - 22 + (fbm(seed + 17, x, y * 0.4, 12, 2) - 0.5) * 26;
       const snow = depth < snowLine - (lit ? 0 : 10);
-      b.set(x, y, snow ? (lit ? M[3] : M[2]) : (lit ? M[2] : M[1]), U, 0, 0);
+      // R4-fix (style-hub V2): the peaks sit one mist step down (lit 3 -> 2, shade 2 -> 1, rock 2 / 1 -> 1 / 0); only
+      // the top 7 px of a lit summit keeps mist 3. p95 of the court backdrop was 44 luma over the reference
+      b.set(x, y, snow ? (lit ? (depth < 7 ? M[3] : M[2]) : M[1]) : (lit ? M[1] : M[0]), U, 0, 0);
     }
   }
   // horizon haze swallows the mountain feet: two pale banks with soft scalloped tops
   for (let x = 0; x < P.w; x++) {
     const t1 = hz - 34 + (fbm(seed + 20, x, 0, 70, 3) - 0.5) * 30, t2 = hz - 14 + (fbm(seed + 21, x, 0, 46, 2) - 0.5) * 16;
-    for (let y = Math.round(t1); y < P.h; y++) b.set(x, y, y > t2 ? M[2] : (b.colorAt(x, y) === M[3] || b.colorAt(x, y) === M[2] ? M[2] : M[1]), U, 0, 0);
+    for (let y = Math.round(t1); y < P.h; y++) b.set(x, y, y > t2 ? M[1] : (b.colorAt(x, y) === M[3] || b.colorAt(x, y) === M[2] ? M[1] : M[0]), U, 0, 0);
   }
   return b;
 }
@@ -158,18 +165,21 @@ export function paintWheel(seed, r = G.WHEEL_R) {
 }
 
 // ------------------------------------------------------------------------------------------ FAR1
+/** The Wheel's tones, dark -> light: a fogged pixel moves up this ladder. */
+const FOG_LADDER = [FD[1], FD[2], R.mist[0], R.mist[1], R.mist[2]];
+
 export function paintFar1(seed) {
   const P = plane(G.K1), b = new PixelBuf(P.w, P.h, U), S = FD, M = R.mist, hz = HORIZON.far1 + P.oy;
   // distant ridge: a long hazy hill line with stacked fortress-monastery blocks (battered walls, flat
   // roofs, dark cornices), one step darker than the peaks' feet and far paler than the Wheel
   for (let x = 0; x < P.w; x++) {
     const t = hz - 12 - fbm(seed + 1, x, 0, 120, 3) * 30;
-    for (let y = Math.round(t); y < hz; y++) b.set(x, y, y < t + 2 ? M[2] : M[1], U, 0, 0);
+    for (let y = Math.round(t); y < hz; y++) b.set(x, y, y < t + 2 ? M[1] : M[0], U, 0, 0);
   }
   const block = (x0, w, h, y1) => {
     for (let yy = y1 - h; yy < y1; yy++) {
       const batter = Math.round((yy - (y1 - h)) * 0.1);
-      for (let xx = x0 - batter; xx < x0 + w + batter; xx++) b.set(xx, yy, yy === y1 - h ? S[3] : yy < y1 - h + 3 ? M[2] : xx > x0 + w * 0.72 ? S[3] : M[1], U, 0, 0);
+      for (let xx = x0 - batter; xx < x0 + w + batter; xx++) b.set(xx, yy, yy === y1 - h ? S[3] : yy < y1 - h + 3 ? M[1] : xx > x0 + w * 0.72 ? S[2] : M[0], U, 0, 0);
     }
     for (let k = 3; k < w - 3; k += 5) if ((hash2(seed + 4, x0 * 31 + k) & 3) !== 0) { b.set(x0 + k, y1 - h + 7, S[3], U, 0, 0); b.set(x0 + k, y1 - h + 8, S[3], U, 0, 0); }
   };
@@ -177,7 +187,7 @@ export function paintFar1(seed) {
     for (let k = 0; k < n; k++) {
       const w = 26 + (hash2(seed + 2, cx + k) % 22), h = 22 + (hash2(seed + 3, cx + k) % 30) + (k === (n >> 1) ? 22 : 0);
       block(cx + (k - n / 2) * 24, w, h, hz - 6);
-      if (k === (n >> 1)) { const rx = cx + (k - n / 2) * 24 + (w >> 1), ry = hz - 6 - h; for (let t = 0; t < 2; t++) { const hw = (w >> 1) + 5 - t * 7; for (let q = -hw; q <= hw; q++) { const lift = Math.abs(q) > hw - 3 ? -1 : 0; b.set(rx + q, ry - 3 - t * 7 + lift, S[3], U, 0, 0); b.set(rx + q, ry - 2 - t * 7 + lift, S[3], U, 0, 0); if (Math.abs(q) < hw - 5) for (let j = 0; j < 4; j++) b.set(rx + q, ry - 7 - t * 7 + j, M[1], U, 0, 0); } } }
+      if (k === (n >> 1)) { const rx = cx + (k - n / 2) * 24 + (w >> 1), ry = hz - 6 - h; for (let t = 0; t < 2; t++) { const hw = (w >> 1) + 5 - t * 7; for (let q = -hw; q <= hw; q++) { const lift = Math.abs(q) > hw - 3 ? -1 : 0; b.set(rx + q, ry - 3 - t * 7 + lift, S[3], U, 0, 0); b.set(rx + q, ry - 2 - t * 7 + lift, S[3], U, 0, 0); if (Math.abs(q) < hw - 5) for (let j = 0; j < 4; j++) b.set(rx + q, ry - 7 - t * 7 + j, M[0], U, 0, 0); } } }
     }
   }
   // back water: pale at the horizon, sinking to deep indigo toward the viewer, in calm wavy bands
@@ -190,7 +200,13 @@ export function paintFar1(seed) {
   for (let y = 0; y < n; y++) for (let xx = 0; xx < n; xx++) {
     const c = wb.colorAt(xx, y); if (c < 0) continue;
     const wy = oy + y;
-    if (wy < hz) b.set(ox + xx, wy, c, U, 0, 0);
+    // R4-fix (style-hub D1): the Wheel dissolves into the mist over its lower 40%: two flat steps toward mist 1-2 with
+    // an 8 px ordered-Bayer band at each boundary (LOCK 1.5, 5.2: far silhouettes are fogged, never as hard as the play layer)
+    if (wy < hz) {
+      const t = (wy - (WHEEL.y - WHEEL.r)) / (hz - (WHEEL.y - WHEEL.r)), th = bayer(ox + xx, wy);
+      const up = (t > 0.6 + (th - 0.5) * 0.038 ? 1 : 0) + (t > 0.81 + (th - 0.5) * 0.038 ? 1 : 0);
+      b.set(ox + xx, wy, up ? FOG_LADDER[Math.min(FOG_LADDER.length - 1, Math.max(0, FOG_LADDER.indexOf(c)) + up)] : c, U, 0, 0);
+    }
     // reflection: directly below, mirrored about the waterline, one step into the dark, broken by ripple rows
     const ry = 2 * hz - wy - 1 + 0;
     if (wy < hz && ry < P.h) {
@@ -198,6 +214,14 @@ export function paintFar1(seed) {
       const skip = ((ry * 7 + (hash2(seed + 9, ry) & 3)) % 5 === 0) && ((xx + ry * 3) % 11 < 4 + depth * 0.1);
       if (!skip) b.set(ox + xx + rip, ry, depth < 8 ? S[2] : depth < 40 ? S[1] : S[0], U, 0, 0);
     }
+  }
+  // a mist bank 16-24 px tall lying on the waterline across the court (screen x 40-480 at the court framing): the
+  // Wheel's foot and the far shore stand in it
+  const mb0 = lx(G.K1, G.CAM_COURT, 30), mb1 = lx(G.K1, G.CAM_COURT, 490);
+  for (let xx = mb0; xx < mb1; xx++) {
+    const env = Math.min(1, (xx - mb0) / 40, (mb1 - xx) / 40), th = Math.round((16 + 8 * fbm(seed + 31, xx, 0, 46, 2)) * env);
+    const base = hz + 3 + Math.round((fbm(seed + 32, xx, 0, 70, 2) - 0.5) * 4);
+    for (let k = 0; k < th; k++) { const y = base - k, scal = k > th - 4 && fbm(seed + 33, xx, 0, 11, 1) > 0.55; if (!scal) b.set(xx, y, k > th - 3 ? M[2] : k < 3 ? M[0] : M[1], U, 0, 0); }
   }
   const fb = [[WHEEL.x + WHEEL.r * 0.55, 30, 12], [WHEEL.x + WHEEL.r * 0.55 + 36, 14, 7]];
   for (const [fx, fw, fh] of fb) for (let yy = hz - fh; yy < hz; yy++) for (let xx = Math.round(fx); xx < fx + fw; xx++) {

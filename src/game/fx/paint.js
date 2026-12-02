@@ -294,8 +294,13 @@ export const DUST_FRAMES = 5;
 const GHOST_COV = [0.62, 0.36, 0.14];
 /**
  * Turn a copy of the hero's frame into an afterimage (S8 #1): the body becomes a checker-dithered
- * dark soul-cyan silhouette that thins toward the trailing side, the scarf / slit / heart (the
- * hero's emissive pixels) stay as a dim cyan line. Stages nest, so a later stage only removes pixels.
+ * dark soul-cyan silhouette that thins toward the trailing side; the scarf / slit / heart (the hero's
+ * emissive pixels) stay as a dimmer cyan line that thins the same way. Stages nest, so a later stage
+ * only removes pixels.
+ * R4-fix (motion #11, ENGINE-SHELL's request): the pixels are UNLIT. As lit emitters the dark cyan body took
+ * the room's warm light and snapped to grey and green, and the scarf's emissive bloomed into white specks,
+ * so three ghosts read as one noisy mass. Unlit, each ghost is two flat steps of hero.soul_cyan, whatever
+ * the room's light, and the trailing scarf is dithered so one ghost does not run into the next.
  * @param {PixelBuf} dst same size as src (overwritten) @param {PixelBuf} src @param {number} stage 0..2
  * @param {number} facing 1 | -1 (the trailing side is -facing)
  */
@@ -308,10 +313,9 @@ export function ghostInto(dst, src, stage, facing = 1) {
     if (!m) continue;
     const front = (x - r.x + 0.5) / r.w, f = facing >= 0 ? front : 1 - front;       // 0 trailing .. 1 leading
     const glow = m === MAT.ACTOR_EMISSIVE;
-    const cov = GHOST_COV[stage] + f * 0.42 + (glow ? 0.3 : 0);
+    const cov = GHOST_COV[stage] + f * 0.42 + (glow ? 0.12 : 0);
     if (cov < 1 && cov <= bayer(x, y)) continue;
-    if (glow) dst.set(x, y, CY[Math.max(0, 2 - stage)], MAT.FX, 4, CY_E[Math.max(0, 2 - stage)], 0, 0);
-    else dst.set(x, y, CY[0], MAT.FX, 3, 0, 0, 0);
+    dst.set(x, y, glow ? CY[Math.max(0, 2 - stage)] : CY[0], MAT.UI, 3, 0, 0, 0);
   }
   return dst;
 }
@@ -336,4 +340,46 @@ export function erodeTop(buf, lineY, onMote) {
   // rows far above the line (missed when the line jumps): clear without motes
   for (let y = 0; y < top; y++) for (let x = 0; x < buf.w; x++) if (buf.color[(y * buf.w + x) * 4 + 3]) { buf.clear(x, y); n++; }
   return n;
+}
+
+// ---- damage numbers (R4-fix; DESIGN_LOCK palettes.ui.font: "damage numbers 3x5 white, crits in wrath") -----
+// LOCK 3.5 keeps pure white for the 2 f hit flash, so "white" is the top of ui.light_wind_white (#f4f1e8).
+// Each glyph is 3 x 5 inside a 1 px ui.panel_ink edge (5 x 7), so it reads over lanterns and over soot alike.
+const NUM_INK = rampAt('ui.panel_ink', 0);
+const NUM_COL = Object.freeze([rampAt('ui.light_wind_white', 2), rampAt('ui.wrath', 3)]);
+const NUM_LOW = Object.freeze([rampAt('ui.light_wind_white', 1), rampAt('ui.wrath', 2)]);
+/** 3 x 5 digits, rows top to bottom, 3 bits per row (bit 2 = left) */
+const DIGIT_ROWS = Object.freeze([
+  [7, 5, 5, 5, 7], [2, 6, 2, 2, 7], [7, 1, 7, 4, 7], [7, 1, 7, 1, 7], [5, 5, 7, 1, 1],
+  [7, 4, 7, 1, 7], [7, 4, 7, 5, 7], [7, 1, 1, 2, 2], [7, 5, 7, 5, 7], [7, 5, 7, 1, 7],
+]);
+/** glyph size and the advance between two digits (their ink edges share a column) */
+export const DIGIT_W = 5, DIGIT_H = 7, DIGIT_ADV = 4;
+/**
+ * One digit. @param {number} d 0..9 @param {boolean} crit wrath instead of white
+ * @returns {{ buf: PixelBuf, ox: number, oy: number, empty: boolean, region?: any }} origin = the glyph's top-left
+ */
+export function paintDigit(d, crit = false) {
+  const b = new PixelBuf(DIGIT_W, DIGIT_H, MAT.FX_SPARK), rows = DIGIT_ROWS[d], k = crit ? 1 : 0;
+  const on = (x, y) => x >= 0 && x < 3 && y >= 0 && y < 5 && ((rows[y] >> (2 - x)) & 1) === 1;
+  for (let y = -1; y <= 5; y++) for (let x = -1; x <= 3; x++) {
+    if (on(x, y)) b.set(x + 1, y + 1, y >= 3 ? NUM_LOW[k] : NUM_COL[k], MAT.FX_SPARK, 7, crit ? 26 : 10, 0, 0);     // the lower two rows one step down: a lit top
+    else if (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1) || on(x - 1, y - 1) || on(x + 1, y - 1) || on(x - 1, y + 1) || on(x + 1, y + 1)) b.set(x + 1, y + 1, NUM_INK, MAT.FX, 6, 0, 0, 0);
+  }
+  return { buf: b, ox: 0, oy: 0, empty: false };
+}
+
+// ---- the hero in i-frames (R4-fix) -----------------------------------------------------------------------------
+/**
+ * The hero dimmed for the i-frame blink: a copy with every second pixel removed (a 1 px checker, the 50 %
+ * ordered step). Its own colours, materials and relief, so it is lit like the hero and reads as the hero.
+ * @param {PixelBuf} dst same size as src (overwritten) @param {PixelBuf} src @returns {PixelBuf}
+ */
+export function dimInto(dst, src) {
+  const { w } = src, r = src.bounds();
+  dst.reset();
+  if (!r) return dst;
+  dst.blit(src, 0, 0);
+  for (let y = r.y; y < r.y + r.h; y++) for (let x = r.x; x < r.x + r.w; x++) if (((x + y) & 1) === 1 && dst.color[(y * w + x) * 4 + 3]) dst.clear(x, y);
+  return dst;
 }

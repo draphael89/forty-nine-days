@@ -7,6 +7,11 @@
 //        during a hitstop is not lost), dead (no input, gravity only, state 'dead')
 //   out: didJump / didDash (true on the tick a jump or dash started: combat cancels on them)
 //   new: ctl.vault(p, dir) (the Ferry Pole special's launch), ctl.kill(p), hurt(p, srcX, mult)
+// R4-fix (COMBAT, combat-feel F9): after a pogo bounce no new plunge starts for T.combat.replungeLockF
+//   sim ticks (plungeLock). A down + attack press made inside the lock is remembered (plungeWant) and
+//   the dive starts on the first tick after it, if down is still held and the body is still airborne.
+// R4-fix (COMBAT, combat-feel F5): a dash pressed while an attack sets noDash is held (dashWant) without ageing
+//   and fires on the first tick noDash clears (it used to expire in the 6 f buffer on finisher ticks 3-8).
 // Implements every movement number in DESIGN_LOCK player.tuning (via ./tuning.js):
 //   run accel/decel + air control, jump with variable cut, double jump, rise/fall gravity,
 //   max/fast fall, coyote, jump buffer, corner correction, auto-mantle, wall slide/stick/jump,
@@ -58,6 +63,7 @@ const DEFAULT_FIELDS = Object.freeze({
   // R4 combat seam (see the header)
   noMove: false, noTurn: false, noJump: false, noDash: false, noPlunge: false, atkState: '', inputGap: 0,
   didJump: false, didDash: false, vaultLock: 0, dead: false,
+  plungeLock: 0, plungeWant: false, dashWant: 0,
 });
 
 /**
@@ -133,6 +139,7 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       if (p.landTicks > 0) p.landTicks--;
       if (p.oneShotTicks > 0 && --p.oneShotTicks === 0) p.oneShot = '';
       if (p.vaultLock > 0) p.vaultLock--;
+      if (p.plungeLock > 0) p.plungeLock--;
       p.didJump = false; p.didDash = false;
       const gap = p.inputGap > 0 ? p.inputGap : 0;
       const wasGrounded = p.grounded;
@@ -146,8 +153,12 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       else { if (p.coyote > 0) p.coyote--; p.airTicks++; if (p.y < p.topY) p.topY = p.y; }
 
       // ---- plunge (down + attack in the air): hover, dive, landing recovery --------------------
-      if (p.plungePhase === 0 && allowPlunge && !p.noPlunge && !wasGrounded && !locked && p.dashTicks === 0 && downHeld
-        && (input.pressed('attack') || (gap > 0 && input.buffered('attack', gap)))) {
+      if (wasGrounded || locked || !downHeld) p.plungeWant = false;
+      const canPlunge = p.plungePhase === 0 && allowPlunge && !p.noPlunge && !wasGrounded && !locked && p.dashTicks === 0 && downHeld;
+      // a press inside the re-plunge lock is kept (plungeWant) and dives on the first tick after the lock
+      if (canPlunge && (input.pressed('attack') || (gap > 0 && input.buffered('attack', gap)))) p.plungeWant = true;
+      if (canPlunge && p.plungeWant && !(p.plungeLock > 0)) {
+        p.plungeWant = false;
         p.vaultLock = 0;
         p.plungePhase = 1; p.plungeTicks = T.plunge.hoverF; p.vx = 0; p.vy = 0; p.jumping = false;
         p.wallSliding = false;
@@ -177,8 +188,12 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       }
 
       // ---- dash ---------------------------------------------------------------------------------
-      if (p.dashTicks === 0 && !locked && !p.noDash && p.dashCooldown === 0 && input.buffered('dash', T.buffer + gap) && (wasGrounded || p.airDashes > 0)) {
-        input.consume('dash');
+      const dashPress = input.buffered('dash', T.buffer + gap);
+      if (locked) p.dashWant = 0;
+      else if (p.noDash) { if (dashPress) p.dashWant = (T.combat.dashHoldF ?? 0) + 1; }   // held while the attack forbids it
+      else if (p.dashWant > 0) p.dashWant--;                                              // allowed again: it ages like a buffered press
+      if (p.dashTicks === 0 && !locked && !p.noDash && p.dashCooldown === 0 && (dashPress || p.dashWant > 0) && (wasGrounded || p.airDashes > 0)) {
+        input.consume('dash'); p.dashWant = 0;
         p.didDash = true; p.vaultLock = 0;
         p.dashDir = ax !== 0 ? ax : p.facing; p.facing = p.dashDir;
         p.dashTicks = T.dashDuration; p.dashFrame = 0;
@@ -299,7 +314,7 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       const dir = p.x + p.w / 2 >= srcX ? 1 : -1;
       p.vx = dir * T.hurtKnockback[0] * mult; p.vy = -T.hurtKnockback[1] * mult;
       p.hurtLock = T.hurtInputLock; p.iframes = T.hurtIframes;
-      p.dashTicks = 0; p.plungePhase = 0; p.wallSliding = false; p.jumping = false; p.vaultLock = 0;
+      p.dashTicks = 0; p.plungePhase = 0; p.wallSliding = false; p.jumping = false; p.vaultLock = 0; p.plungeWant = false;
       setState(p, 'hurt');
       return true;
     },
@@ -309,7 +324,7 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       if (T.airStallOnHit && !p.grounded && !p.airStallUsed) { p.airStallUsed = true; if (p.vy > 0) p.vy = 0; }
     },
     /** A plunge hit something: bounce up bounceOnHitPx and end the dive. @param {any} p */
-    plungeBounce(p) { p.plungePhase = 0; p.vy = -bounceV; p.jumping = false; },
+    plungeBounce(p) { p.plungePhase = 0; p.vy = -bounceV; p.jumping = false; p.plungeLock = T.combat.replungeLockF ?? 0; p.plungeWant = false; },
     /** is the body invulnerable this tick (dash or hurt i-frames) @param {any} p */
     invulnerable(p) { return !!p.invuln || p.iframes > 0; },
     /**

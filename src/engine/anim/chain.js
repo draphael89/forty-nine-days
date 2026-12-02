@@ -14,12 +14,12 @@ import { hash2 } from '../core/rng.js';
  * @property {number} [driftX]  steady horizontal acceleration px/s^2 (R4; the rig sets it away from the facing)
  */
 
-/** @param {{ n?: number, seg?: number, gravity?: number, damping?: number, iters?: number, maxBend?: number, wind?: number, seed?: number, wave?: number, wavePeriod?: number, waveLen?: number }} [o] @returns {Chain} */
+/** @param {{ n?: number, seg?: number, gravity?: number, damping?: number, iters?: number, maxBend?: number, wind?: number, seed?: number, wave?: number, wavePeriod?: number, waveLen?: number, taut?: boolean, lift?: number }} [o] @returns {Chain} */
 export function createChain(o = {}) {
   const n = o.n ?? 6;
   return { n, seg: o.seg ?? 4, x: new Float64Array(n), y: new Float64Array(n), px: new Float64Array(n), py: new Float64Array(n),
     gravity: o.gravity ?? 400, damping: o.damping ?? 0.92, iters: o.iters ?? 3, maxBend: o.maxBend ?? 0.9, wind: o.wind ?? 60, seed: o.seed ?? 1,
-    driftX: 0, floorY: Infinity, wave: o.wave ?? 0, wavePeriod: o.wavePeriod ?? 48, waveLen: o.waveLen ?? 4.5 };
+    driftX: 0, floorY: Infinity, wave: o.wave ?? 0, wavePeriod: o.wavePeriod ?? 48, waveLen: o.waveLen ?? 4.5, taut: !!o.taut, lift: o.lift ?? 0 };
 }
 
 /** Lay the chain out straight from (ax, ay) in direction (dx, dy), at rest. */
@@ -38,13 +38,14 @@ export function stepChain(c, dt, ax, ay, tick) {
   const gust = c.wind ? ((hash2(c.seed, tick >> 4) & 1023) / 1023 - 0.5) * c.wind * dt * dt : 0;
   const wave = (c.wave ?? 0) * dt * dt;
   const drift = (c.driftX ?? 0) * dt * dt;                  // R4: a steady sideways pull (a scarf that floats behind its wearer)
+  const lift = (c.lift ?? 0) * dt * dt;                     // R4-fix: buoyancy that grows toward the tip, so the streamer never hangs dead straight
   c.px[0] = c.x[0]; c.py[0] = c.y[0]; c.x[0] = ax; c.y[0] = ay;
   for (let i = 1; i < c.n; i++) {
     const vx = (c.x[i] - c.px[i]) * c.damping, vy = (c.y[i] - c.py[i]) * c.damping;
     c.px[i] = c.x[i]; c.py[i] = c.y[i];
     // R4: a travelling wave down the chain (a flag's flutter), phase from the tick: deterministic
     const wv = wave ? wave * Math.sin(6.283185307179586 * (tick / c.wavePeriod - i / c.waveLen)) * (i / c.n) : 0;
-    c.x[i] += vx + gust * (i / c.n) + drift; c.y[i] += vy + g + wv;
+    c.x[i] += vx + gust * (i / c.n) + drift; c.y[i] += vy + g + wv - lift * (i / (c.n - 1));
   }
   for (let k = 0; k < c.iters; k++) {
     for (let i = 1; i < c.n; i++) {
@@ -54,6 +55,12 @@ export function stepChain(c, dt, ax, ay, tick) {
     }
     // R4: an optional floor (world y) the chain rests on
     if (c.floorY !== Infinity) for (let i = 1; i < c.n; i++) if (c.y[i] > c.floorY) c.y[i] = c.floorY;
+    // R4-fix: inextensible from the root outward (follow the leader). The relaxation above shares the error
+    // between neighbours, so at run speed every segment stayed stretched and a 20 px scarf drew 30 px long.
+    if (c.taut) for (let i = 1; i < c.n; i++) {
+      const dx = c.x[i] - c.x[i - 1], dy = c.y[i] - c.y[i - 1], d = Math.hypot(dx, dy);
+      if (d > c.seg) { const f = c.seg / d; c.x[i] = c.x[i - 1] + dx * f; c.y[i] = c.y[i - 1] + dy * f; }
+    }
     // soft angle constraint: never fold into a knot
     for (let i = 2; i < c.n; i++) {
       const ax1 = c.x[i - 1] - c.x[i - 2], ay1 = c.y[i - 1] - c.y[i - 2], bx = c.x[i] - c.x[i - 1], by = c.y[i] - c.y[i - 1];

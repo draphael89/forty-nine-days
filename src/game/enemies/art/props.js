@@ -18,7 +18,9 @@ function grid(rows, key, anchor) {
 
 const COIN_KEY = { o: [R('rust_copper', 0)], d: [R('rust_copper', 2)], c: [R('rust_copper', 3)], l: [R('rust_copper', 4)], m: [W(2), MAT.ACTOR_EMISSIVE, 5, 128], n: [W(1), MAT.ACTOR_EMISSIVE, 5, 85] };
 const PAPER_KEY = { y: [R('lantern_vermilion', 4), MAT.ACTOR_EMISSIVE, 4, 128], o: [R('lantern_vermilion', 3), MAT.ACTOR_EMISSIVE, 4, 110], r: [R('lantern_vermilion', 2), MAT.ACTOR_EMISSIVE, 3, 60], k: [R('rust_copper', 0), MAT.PAPER, 2, 0], m: [W(2), MAT.ACTOR_EMISSIVE, 2, 128], n: [W(1), MAT.ACTOR_EMISSIVE, 2, 85] };
-const JOSS_KEY = { p: [rampAt('ui.pickup_pearl', 1), MAT.ACTOR_EMISSIVE, 4, 100], g: [rampAt('ui.pickup_pearl', 0), MAT.ACTOR_EMISSIVE, 4, 60], y: [rampAt('ui.light_earth_yellow', 1), MAT.ACTOR, 3, 20] };
+// R4-fix (motion critic 20): the Joss drop is a folded gold spirit-paper with a dark edge and one pearl glint.
+// It was a 3 x 4 pearl diamond at emissive 100 that the light pass bleached to a white 2 x 2 square.
+const JOSS_KEY = { p: [rampAt('ui.pickup_pearl', 1), MAT.ACTOR_EMISSIVE, 5, 70], g: [rampAt('ui.light_earth_yellow', 2), MAT.ACTOR, 4, 24], y: [rampAt('ui.light_earth_yellow', 1), MAT.ACTOR, 3, 12], o: [rampAt('ui.light_earth_yellow', 0), MAT.ACTOR, 2, 0] };
 
 /** name -> { buf, ax, ay } */
 export const PROPS = Object.freeze({
@@ -36,5 +38,5 @@ export const PROPS = Object.freeze({
   paper1b: grid(['.y...', '.oy..', '.ryo.', '.kro.', 'nnnnn'], PAPER_KEY, [2.5, 4]),
   // dying scrap: an ember
   paper2a: grid(['.....', '.....', '..o..', '.rkr.', 'nnnnn'], PAPER_KEY, [2.5, 4]),
-  joss: grid(['.g.', 'gpg', 'ypy', '.y.'], JOSS_KEY, [1.5, 3]),
+  joss: grid(['.ooo.', 'oggpo', 'ogyyo', 'oyyyo', '.ooo.'], JOSS_KEY, [2.5, 4]),
 });

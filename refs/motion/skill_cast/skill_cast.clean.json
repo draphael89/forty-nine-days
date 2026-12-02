@@ -29,8 +29,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5,
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5,
     "pole_shaft": 4.6,
     "pole_ferrule": 4.7,
     "arm_n_up": 4.8,
@@ -69,8 +69,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5,
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5,
     "pole_shaft": 4.6,
     "pole_ferrule": 4.7,
     "arm_n_up": 4.8,
@@ -110,8 +110,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5,
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5,
     "pole_shaft": 4.6,
     "pole_ferrule": 4.7,
     "arm_n_up": 4.8,
@@ -151,8 +151,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5,
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5,
     "pole_shaft": 4.6,
     "pole_ferrule": 4.7,
     "arm_n_up": 4.8,
@@ -192,8 +192,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5,
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5,
     "pole_shaft": 4.6,
     "pole_ferrule": 4.7,
     "arm_n_up": 4.8,
@@ -232,8 +232,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5,
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5,
     "pole_shaft": 4.6,
     "pole_ferrule": 4.7,
     "arm_n_up": 4.8,

@@ -34,8 +34,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -72,8 +72,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -81,23 +81,23 @@
   },
   "atk2_2": {
    "root": [
-    0.5,
-    -13.5
+    3,
+    -12
    ],
    "rot": {
-    "spine": 8,
-    "neck": -4,
-    "shoulder_n": -73.86,
-    "elbow_n": -0.53,
-    "shoulder_f": -22.92,
-    "elbow_f": -87.71,
-    "hip_n": -39.12,
-    "knee_n": 59.32,
-    "ankle_n": -20.2,
-    "hip_f": -10.51,
-    "knee_f": 53.53,
-    "ankle_f": -43.03,
-    "weapon": -21.62
+    "spine": 14,
+    "neck": -6,
+    "shoulder_n": -39.74,
+    "elbow_n": -90.87,
+    "shoulder_f": -6.41,
+    "elbow_f": -129.31,
+    "hip_n": -60,
+    "knee_n": 60.51,
+    "ankle_n": -0.51,
+    "hip_f": 8.03,
+    "knee_f": 51.32,
+    "ankle_f": -51.35,
+    "weapon": 28.62
    },
    "tr": {
     "pole": [
@@ -107,11 +107,23 @@
     "grip_f": [
      3,
      0
+    ],
+    "c_hf": [
+     1.5,
+     -1
+    ],
+    "c_hb": [
+     2,
+     -3
+    ],
+    "c_bk": [
+     0.5,
+     -1.2
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -120,21 +132,23 @@
   },
   "atk2_3": {
    "root": [
-    1,
-    -14.5
+    3.5,
+    -12
    ],
    "rot": {
-    "shoulder_n": -72.29,
-    "elbow_n": -54.21,
-    "shoulder_f": -27.68,
-    "elbow_f": -101.03,
-    "hip_n": -27.4,
-    "knee_n": 41.63,
-    "ankle_n": -14.23,
-    "hip_f": 3.4,
-    "knee_f": 27.41,
-    "ankle_f": -30.81,
-    "weapon": -1.49
+    "spine": 8,
+    "neck": -2,
+    "shoulder_n": -89.96,
+    "elbow_n": -99.44,
+    "shoulder_f": -55.3,
+    "elbow_f": -150.68,
+    "hip_n": -59.8,
+    "knee_n": 64.3,
+    "ankle_n": -4.5,
+    "hip_f": 12.71,
+    "knee_f": 45.65,
+    "ankle_f": -50.37,
+    "weapon": 53.4
    },
    "tr": {
     "pole": [
@@ -144,11 +158,23 @@
     "grip_f": [
      2.5,
      0
+    ],
+    "c_hf": [
+     1.5,
+     -1
+    ],
+    "c_hb": [
+     2.5,
+     -3.5
+    ],
+    "c_bk": [
+     0.5,
+     -1.5
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -156,23 +182,22 @@
   },
   "atk2_4": {
    "root": [
-    1,
-    -15
+    3.5,
+    -12.5
    ],
    "rot": {
-    "spine": -6,
-    "neck": 4,
-    "shoulder_n": -116.82,
-    "elbow_n": -59.89,
-    "shoulder_f": -22.31,
-    "elbow_f": -138.15,
-    "hip_n": -20.36,
-    "knee_n": 28.04,
-    "ankle_n": -7.68,
-    "hip_f": 16.29,
-    "knee_f": 0.43,
-    "ankle_f": -16.72,
-    "weapon": 14.71
+    "neck": 2,
+    "shoulder_n": -175.61,
+    "elbow_n": -0.53,
+    "shoulder_f": -112.47,
+    "elbow_f": -154.63,
+    "hip_n": -55.11,
+    "knee_n": 57.09,
+    "ankle_n": -1.98,
+    "hip_f": 16.27,
+    "knee_f": 36.03,
+    "ankle_f": -44.3,
+    "weapon": 8.14
    },
    "tr": {
     "pole": [
@@ -182,11 +207,19 @@
     "grip_f": [
      -0.5,
      0
+    ],
+    "c_hb": [
+     1.5,
+     -2.5
+    ],
+    "c_bk": [
+     0.3,
+     -1
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5,
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5,
     "arm_n_up": 10.3,
     "arm_n_lo": 10.4,
     "pole_shaft": 10.2,
@@ -222,8 +255,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -255,7 +288,7 @@
   {
    "pose": "atk2_4",
    "ticks": 5,
-   "ease": "step"
+   "ease": "in4"
   },
   {
    "pose": "atk2_5",
@@ -328,7 +361,8 @@
    "smear key on the mid-arc tick, pole in front of the head",
    "follow-through held 4 ticks",
    "far arm z over the cloak on every strike key",
-   "weight shifts onto the front leg (root x +1)"
+   "weight shifts onto the front leg (root x +1)",
+   "R4-fix: front-foot lunge on the contact keys (S4b #8)"
   ],
   "speed": 0,
   "vy": 0,

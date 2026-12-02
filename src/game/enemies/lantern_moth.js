@@ -27,8 +27,10 @@ function nearestLight(e, world) {
   }
   const p = world.player;
   if (p && p.hp > 0) {
+    // R4-fix (combat-feel): the hero's heart counts as twice as near as it is. In Lantern Street (about 30 lamps)
+    // a lamp was always nearer and the moth never dived at the hero.
     const d = Math.hypot(p.x + p.w / 2 - e.cx, p.y + p.h / 2 - e.cy);
-    if (d < bd) { bd = d; best = p; }
+    if (d < T.sense_px && d * 0.5 < bd) { bd = d * 0.5; best = p; }
   }
   return best;
 }

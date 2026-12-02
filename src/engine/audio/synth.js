@@ -81,6 +81,29 @@ const RECIPES = {
     k.tone('sine', k.v(150, 180), 60, 0.07, 0, 0.002, 0.09, 0.45),
     k.noise('white', 0, 0.001, 0.02, 0.25, { type: 'highpass', f0: 2500, q: 0.7 }),
   ] }),
+  // R4-fix (combat-feel): a light hit, a heavy hit, the combo finisher and a plunge landing on a body each have their
+  // own impact voice (they shared hit_flesh; heavy hits played a SWING sound). Same family, more weight and tail.
+  hit_heavy: (k) => ({ layers: [
+    k.noise('brown', 0, 0.002, k.v(0.14, 0.18), 0.74, { type: 'lowpass', f0: k.v(900, 1200), f1: 220, q: 1.4 }),
+    k.tone('sine', k.v(110, 128), 46, 0.11, 0, 0.002, 0.16, 0.5),
+    k.noise('white', 0, 0.001, 0.03, 0.24, { type: 'highpass', f0: 2200, q: 0.7 }),
+  ] }),
+  hit_finisher: (k) => ({ dur: 0.5, layers: [
+    k.noise('brown', 0, 0.002, k.v(0.18, 0.22), 0.6, { type: 'lowpass', f0: k.v(1000, 1300), f1: 180, q: 1.6 }),
+    k.tone('sine', k.v(96, 108), 38, 0.16, 0, 0.002, 0.26, 0.5),
+    k.fm(k.v(300, 340), k.v(150, 170), 1.5, 420, 30, 0.004, 0.002, k.v(0.2, 0.26), 0.14),
+    k.noise('white', 0, 0.001, 0.045, 0.22, { type: 'bandpass', f0: k.v(3000, 3600), q: 1.2 }),
+  ] }),
+  hit_plunge: (k) => ({ dur: 0.45, layers: [
+    k.noise('brown', 0, 0.003, k.v(0.2, 0.24), 0.74, { type: 'lowpass', f0: k.v(700, 900), f1: 140, q: 1.2 }),
+    k.tone('sine', k.v(80, 92), 34, 0.2, 0, 0.003, 0.28, 0.5),
+    k.noise('pink', 0.01, 0.004, 0.12, 0.24, { type: 'bandpass', f0: k.v(500, 700), q: 0.9 }),
+  ] }),
+  // R4-fix (fresh-observer): an Ember spent (the Vault) is heard: a short falling chime
+  ember_spend: (k) => { const b = k.pick([783.99, 880]); return { layers: [
+    k.tone('triangle', b, b * 0.62, 0.14, 0, 0.003, 0.2, 0.2),
+    k.tone('sine', b * 2, b * 1.2, 0.14, 0, 0.003, 0.12, 0.07),
+  ] }; },
   hit_stone: (k) => ({ layers: [
     k.noise('white', 0, 0.001, k.v(0.05, 0.07), 0.5, { type: 'bandpass', f0: k.v(2800, 3400), q: 3 }),
     k.fm(k.v(380, 440), k.v(360, 420), 2.41, 600, 40, 0, 0.001, k.v(0.18, 0.24), 0.18),

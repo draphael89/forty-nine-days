@@ -14,12 +14,23 @@ import { R, UNLIT_FAR, at, clampi, r01, skull } from './kit.js';
 const M = UNLIT_FAR;
 const put = (b, x, y, c, e = 0) => b.set(x, y, c, M, 0, e);
 
-/** Tone tables per plane, dark -> light. */
+/**
+ * Tone tables per plane, dark -> light. R4-fix (style-preta, far planes): every plane sits ONE teal step
+ * from the next (LOCK 5.2), lighter and greyer with distance:
+ *   haze (FAR0)      teal 3..6 around base 4   (#374a4c .. #6b827f, base #455a5b; step 6 only in a grate's glow)
+ *   far  (FAR1)      body teal 3 (#374a4c), shade and gaps teal 2, light teal 4
+ *   mid  (FAR2 halls) body teal 1 (#222f32), shade and gaps teal 0, light teal 2 (the two planes share one step only)
+ *   near (FAR2 stall row, midRow) soot 2 / 3 / 4 (#2b211d #3d2f28 #524036): the dim mid architecture of the master
+ * The blue-violet #22242c the R4 critic measured was teal 0 after the far saturation squash; preta rooms now
+ * set look.sat = [1, 1, 1] (the planes are painted at final values) and no far tone sits on a squashed step.
+ */
 export const FAR_TONES = Object.freeze({
-  haze: R.teal,                                                        // the field picks steps 1..6 around base 3
-  far: { d: R.teal[0], s: R.teal[1], b: R.teal[2], l: R.teal[3] },     // FAR1: one step under the haze base
-  mid: { d: R.soot[1], s: R.teal[0], b: R.teal[1], l: R.teal[2] },     // FAR2: one step under FAR1
-  mist1: R.teal[3], mist2: R.teal[2], crest1: R.teal[4], crest2: R.teal[3],
+  haze: R.teal,                                                        // the field picks steps 3..6 around base 4
+  far: { d: R.teal[2], s: R.teal[2], b: R.teal[3], l: R.teal[4] },
+  far_dim: { d: R.teal[1], s: R.teal[2], b: R.teal[2], l: R.teal[3] }, // the second shade step of a skull cluster
+  mid: { d: R.teal[0], s: R.teal[0], b: R.teal[1], l: R.teal[2] },
+  near: { d: R.soot[2], s: R.soot[2], b: R.soot[3], l: R.soot[4] },
+  mist1: R.teal[4], mist2: R.teal[3], crest1: R.teal[5], crest2: R.teal[4],
 });
 
 /**
@@ -33,16 +44,16 @@ export const FAR_TONES = Object.freeze({
 export function paintHaze(b, seed, o = {}) {
   const { w, h } = b, T = FAR_TONES.haze, glows = o.glows ?? [], curtains = o.curtains ?? [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let v = 3.1;                                                   // teal step 3 = haze_teal[1] (#374a4c)
+    let v = 4.1;                                                   // teal step 4 = incense_smoke[2] (#455a5b)
     for (const g of glows) {
       const dx = (x - g.x) / g.w, lean = (y / h) * 0.35;        // the bank drifts down-left with the shaft
       const d = dx + lean;
-      v += (g.k ?? 1) * 2.6 * Math.exp(-d * d * 1.6) * (1.05 - 0.45 * (y / h));
+      v += (g.k ?? 1) * 2.0 * Math.exp(-d * d * 1.6) * (1.05 - 0.45 * (y / h));
     }
     v += (fbm(seed >>> 0, x, y * 1.6, 130, 2) - 0.5) * 2.2;
     v -= Math.max(0, 1 - y / 80) * 1.5;                          // cave roof far above: darker
     v += Math.max(0, (y - h * 0.62) / (h * 0.38)) * 0.9;         // smoke settles low
-    put(b, x, y, T[clampi(Math.round(v), 1, 6)]);
+    put(b, x, y, T[clampi(Math.round(v), 3, 6)]);
   }
   // rock curtains from the roof: big dark masses with a ragged lower edge
   for (const c of curtains) {
@@ -52,29 +63,50 @@ export function paintHaze(b, seed, o = {}) {
       const len = c.len * (0.35 + 0.65 * env) * (0.75 + 0.5 * fbm(seed + 31 >>> 0, x, c.x, 26, 2)) + 8 * fbm(seed + 32 >>> 0, x, 0, 7, 1);
       for (let y = 0; y < len && y < h; y++) {
         const edge = y > len - 3 - 4 * fbm(seed + 33 >>> 0, x, y, 9, 1);
-        put(b, x, y, edge ? R.teal[2] : (fbm(seed + 34 >>> 0, x, y, 50, 2) > 0.6 ? R.teal[2] : R.teal[1]));
+        put(b, x, y, edge ? R.teal[3] : (fbm(seed + 34 >>> 0, x, y, 50, 2) > 0.6 ? R.teal[3] : R.teal[2]));
       }
     }
   }
 }
 
 /**
- * A skull stack: a tall tapering heap of skulls (the far plane's "huge pale vertical form").
- * Three tones: dark gaps, body, a light cap on each cranium's upper left.
+ * A skull stack: the far plane's "huge pale vertical form". R4-fix (style-preta): an irregular SLUMPED mound,
+ * not a symmetric taper (which read as a fir tree): the two flanks wander independently, the heap leans and
+ * carries shoulders. Skulls come in three sizes (r 4 / 6 / 9) as a few authored clusters in two shade steps
+ * (LOCK 1.4), and 10-15% of the mass stays plain (strata of packed bone dust) where the eye rests.
  */
 export function skullStack(b, cx, baseY, height, wBase, T, seed, o = {}) {
-  const r = o.r ?? 6, wTop = o.wTop ?? r * 2.2, top = baseY - height;
-  const half = (y) => { const t = clampi((y - top) / height * 1000, 0, 1000) / 1000; return (wTop + (wBase - wTop) * Math.pow(t, 0.75)) / 2 + (fbm(seed >>> 0, y * 3, cx, 14, 2) - 0.5) * r * 1.6; };
-  // the dark body between the skulls
-  for (let y = top + r; y < baseY; y++) { const hw = half(y) - 1; for (let x = Math.round(cx - hw); x <= cx + hw; x++) put(b, x, y, T.d); }
-  const rowH = r * 1.7;
-  for (let row = 0; top + r + row * rowH < baseY + r; row++) {
-    const y = Math.round(top + r + row * rowH), hw = half(y), step = r * 2 + 1, n = Math.floor((hw * 2) / step) + 1;
-    for (let i = 0; i < n; i++) {
-      const x = Math.round(cx - ((n - 1) * step) / 2 + i * step + ((row & 1) ? r * 0.5 : -r * 0.5) + (r01(seed + 4, i, row) - 0.5) * 3);
-      if (Math.abs(x - cx) > hw + r * 0.2) continue;
-      const tu = r01(seed + 6, i, row), rr = r + (tu < 0.2 ? -1 : tu > 0.9 ? 1 : 0);
-      skull(b, x, y + Math.round(r01(seed + 8, i, row) * 2), rr, T, { m: M, turn: tu < 0.35 ? -1 : tu > 0.65 ? 1 : 0, jaw: tu > 0.3 });
+  const top = baseY - height, Td = o.dim ?? FAR_TONES.far_dim;
+  const lean = (r01(seed + 1, 0, 0) - 0.5) * wBase * 0.34, s0 = seed >>> 0;
+  const tt = (y) => clampi(((y - top) / height) * 1000, 0, 1000) / 1000;
+  const mid = (y) => cx + lean * Math.pow(1 - tt(y), 1.25);
+  const flank = (y, side) => {
+    const t = tt(y), taper = 4 + (wBase / 2 - 4) * Math.pow(t, 0.58);
+    const slump = (fbm(s0 + (side < 0 ? 11 : 17), y, 0, 52, 2) - 0.5) * wBase * 0.5 * (0.3 + 0.7 * t);
+    const ledge = (fbm(s0 + (side < 0 ? 23 : 29), Math.floor(y / 14) * 14, 0, 30, 1) - 0.5) * 8;      // shoulders: stepped, not smooth
+    return Math.max(3, taper + slump + ledge);
+  };
+  const inside = (x, y) => y >= top && y < baseY && x >= mid(y) - flank(y, -1) && x <= mid(y) + flank(y, 1);
+  // plain mass first: packed bone dust in two flat tones with a lit left rim
+  for (let y = top; y < baseY; y++) {
+    const x0 = Math.round(mid(y) - flank(y, -1)), x1 = Math.round(mid(y) + flank(y, 1));
+    for (let x = x0; x <= x1; x++) put(b, x, y, x - x0 < 2 ? T.b : fbm(s0 + 41, x * 0.5, y * 2.2, 26, 2) > 0.56 ? T.s : T.d);
+  }
+  // clusters: a slow field says where skulls sit at all (about 86%) and which size / shade a patch takes
+  const field = (x, y) => fbm(s0 + 51, x, y, 38, 2), shade = (x, y) => fbm(s0 + 61, x, y, 54, 2) > 0.5;
+  for (const r of [4, 6, 9]) {
+    const step = r * 2 + 1, rowH = Math.round(r * 1.7);
+    for (let row = 0, y = top + r + 2; y < baseY + r; row++, y += rowH) {
+      for (let x = Math.round(cx - wBase) + ((row & 1) ? r : 0); x < cx + wBase; x += step) {
+        const jx = x + Math.round((r01(seed + 4 + r, x, row) - 0.5) * 4), jy = y + Math.round(r01(seed + 8 + r, x, row) * 3);
+        if (!inside(jx - r * 0.7, jy) || !inside(jx + r * 0.7, jy)) continue;
+        const f = field(jx, jy);
+        if (f < 0.37) continue;                                             // plain mass
+        const want = f > 0.62 ? 9 : f > 0.49 ? 6 : 4;
+        if (want !== r) continue;
+        const tu = r01(seed + 6 + r, x, row);
+        skull(b, jx, jy, r, shade(jx, jy) ? T : Td, { m: M, turn: tu < 0.35 ? -1 : tu > 0.65 ? 1 : 0, jaw: tu > 0.25 });
+      }
     }
   }
 }
@@ -133,16 +165,95 @@ export function marketHall(b, x0, x1, roofY, floorY, T, seed, o = {}) {
     const x = Math.round(sx < 0 ? x0 + 3 - k : x1 - 3 + k), top = ay + Math.round(k * 0.45);
     for (let y = top; y < floorY; y++) put(b, x, y, y === top ? T.l : y < top + 4 ? T.d : (k % 9 === 4 ? T.b : T.s));
   }
-  for (let y = y0; y < floorY; y++) for (let x = Math.round(x0 + 3); x <= x1 - 3; x++) {
-    const lxx = (x - Math.round(x0 + 3)) % bayW, post = lxx < 2, dy = y - y0;
+  const hx0 = Math.round(x0 + 3);
+  for (let y = y0; y < floorY; y++) for (let x = hx0; x <= x1 - 3; x++) {
+    const lxx = (x - hx0) % bayW, post = lxx < 2, dy = y - y0;
     put(b, x, y, dy < 3 ? T.b : post ? T.b : T.s);                 // frieze, posts, dark open bays (no grid)
   }
-  // hanging goods and lanterns in the bays
+  // R4-fix (style-preta: hall fronts were under 1 detail per 12 px): a bracket row under the eave, 2-3 window
+  // slits per bay, and one string of 1 px lamp dots sagging across the front
+  for (let x = hx0 + 1; x <= x1 - 4; x += 6) { put(b, x, y0 + 3, T.l); put(b, x + 1, y0 + 3, T.b); put(b, x, y0 + 4, T.b); put(b, x, y0 + 5, T.d); }
+  for (let bx = hx0; bx <= x1 - 3 - bayW + 6; bx += bayW) {
+    const n = 2 + (r01(seed + 5, bx, 0) > 0.55 ? 1 : 0), wy = y0 + 12 + Math.floor(r01(seed + 6, bx, 0) * 5);
+    if (wy + 9 >= floorY) continue;
+    for (let k = 0; k < n; k++) {
+      const wx = bx + 5 + Math.round(((k + 0.5) / n) * (bayW - 9));
+      if (r01(seed + 7, wx, 0) < 0.18) continue;                                               // a slit boarded over
+      for (let j = 0; j < 7; j++) { put(b, wx, wy + j, T.d); put(b, wx + 1, wy + j, j === 0 ? T.d : T.s); }
+      put(b, wx - 1, wy + 7, T.b); put(b, wx, wy + 7, T.b); put(b, wx + 1, wy + 7, T.b); put(b, wx + 2, wy + 7, T.b);   // sill
+    }
+  }
+  if (o.lamps !== false && x1 - x0 > 60) {
+    const sx0 = hx0 + 4, sx1 = Math.round(x1 - 7), sy = y0 + 7, sag = 3 + Math.round((x1 - x0) / 40);
+    for (let x = sx0; x <= sx1; x++) {
+      const u = (x - sx0) / (sx1 - sx0), y = Math.round(sy + sag * 4 * u * (1 - u));
+      put(b, x, y, T.d);
+      if ((x - sx0) % 11 === 5 && r01(seed + 8, x, 0) > 0.2) put(b, x, y + 1, r01(seed + 9, x, 0) > 0.5 ? R.verm[3] : R.verm[2], 230);
+    }
+  }
+  // hanging goods in the bays
   for (let x = Math.round(x0 + 8); x < x1 - 6; x += 6 + Math.floor(r01(seed + 1, x, 0) * 8)) {
     const k = r01(seed + 2, x, 0);
-    if ((x - Math.round(x0 + 3)) % bayW < 3) continue;
-    if (k < 0.3) { const len = 4 + Math.floor(k * 30); for (let y = 0; y < len; y++) put(b, x, y0 + 3 + y, T.d); put(b, x + 1, y0 + 1 + len, T.d); }
-    else if (k > 0.7 && o.lamps !== false) { put(b, x, y0 + 4, T.s); put(b, x, y0 + 5, R.verm[3], 255); put(b, x, y0 + 6, R.verm[2], 220); }
+    if ((x - hx0) % bayW < 3) continue;
+    if (k < 0.3) { const len = 4 + Math.floor(k * 30); for (let y = 0; y < len; y++) put(b, x, y0 + 10 + y, T.d); put(b, x + 1, y0 + 8 + len, T.d); }
+  }
+}
+
+/**
+ * The mid architecture of a preta street (LOCK 5.2 "mid architecture, scroll 0.5, about 20% fog"; R4-fix,
+ * style-preta: the gaps between play-layer stalls opened straight onto flat teal). A row of dim soot-brown
+ * market fronts standing on `baseY` (layer px): shuttered stalls, skull-shelf racks, posts with boards,
+ * 48-90 px tall, covering about 60% of the width with seeded gaps. Three flat soot steps (#2b211d #3d2f28
+ * #524036) and only 2 px lamp dots: softer than the play layer (1 detail per ~12 px), never an emitter light.
+ * @param {{ gapK?: number, hMin?: number, hMax?: number, skip?: [number, number][] }} [o] skip: layer-x ranges kept open
+ */
+export function midRow(b, baseY, seed, o = {}) {
+  const T = FAR_TONES.near, gapK = o.gapK ?? 0.4, hMin = o.hMin ?? 48, hMax = o.hMax ?? 90, skip = o.skip ?? [];
+  const open = (x0, x1) => skip.some(([a, c]) => x1 > a && x0 < c);
+  const lamp = (x, y) => { put(b, x, y, R.verm[3], 235); put(b, x, y + 1, R.verm[2], 190); };
+  let x = -30 + Math.floor(r01(seed, 0, 1) * 30), i = 0;
+  while (x < b.w + 20) {
+    const k = r01(seed + 1, i, 0), w = 44 + Math.floor(r01(seed + 2, i, 0) * 50), h = hMin + Math.floor(r01(seed + 3, i, 0) * (hMax - hMin));
+    const top = baseY - h, s = (seed + i * 7919) >>> 0;
+    if (!open(x, x + w)) {
+      if (k < 0.4) {
+        // shuttered stall: plank shutters under a swept board roof, a signboard, one lamp under the eave
+        for (let yy = top + 7; yy < baseY; yy++) for (let xx = x + 2; xx < x + w - 2; xx++) {
+          const lxx = (xx - x - 2) % 9, rail = (yy - top) % 23 === 12;
+          put(b, xx, yy, rail ? T.l : lxx === 0 ? T.d : (r01(s + 4, Math.floor((xx - x - 2) / 9), 0) > 0.78 ? T.s : T.b));
+        }
+        for (let k2 = 0; k2 < 7; k2++) { const ov = 5 - Math.round(k2 * 0.6); for (let xx = x - ov; xx < x + w + ov; xx++) put(b, xx, top + k2, k2 === 0 ? T.l : k2 === 6 ? T.d : T.b); }
+        for (const px of [x + 2, x + w - 5]) for (let yy = top + 7; yy < baseY; yy++) { put(b, px, yy, T.l); put(b, px + 1, yy, T.b); put(b, px + 2, yy, T.d); }
+        if (w > 56) { const sx = x + Math.round(w * 0.3), sw = Math.round(w * 0.36); for (let yy = top + 11; yy < top + 19; yy++) for (let xx = sx; xx < sx + sw; xx++) put(b, xx, yy, yy === top + 11 ? T.l : (xx - sx) % 5 === 2 && yy > top + 12 && yy < top + 17 ? T.s : T.b); }
+        lamp(x + Math.round(w * 0.78), top + 9);
+      } else if (k < 0.74) {
+        // skull-shelf rack: an open frame of cells, a soft skull blob in most of them (5 px, two sockets)
+        const cw = 14, ch = 15, cols = Math.max(2, Math.floor((w - 3) / cw)), rows = Math.max(2, Math.floor(h / ch)), ww = cols * cw + 3, y0 = baseY - rows * ch - 3;
+        for (let yy = y0; yy < baseY; yy++) for (let xx = x; xx < x + ww; xx++) {
+          const post = (xx - x) % cw < 2, board = (yy - y0) % ch < 2;
+          put(b, xx, yy, board ? ((yy - y0) % ch === 0 ? T.l : T.b) : post ? T.b : T.d);
+        }
+        for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+          const q = r01(s + 5, c, r); if (q < 0.26) continue;
+          const sx = x + 2 + c * cw + 3 + (q > 0.8 ? 2 : 0), sy = y0 + (r + 1) * ch - 7;
+          for (let dy = 0; dy < 6; dy++) for (let dx = 0; dx < 6; dx++) { if ((dy === 0 || dy === 5) && (dx === 0 || dx === 5)) continue; if (dy === 5 && (dx < 1 || dx > 4)) continue; put(b, sx + dx, sy + dy, dy < 2 && dx < 3 ? T.l : T.b); }
+          put(b, sx + 1, sy + 2, R.soot[1]); put(b, sx + 4, sy + 2, R.soot[1]); put(b, sx + 1, sy + 3, R.soot[1]); put(b, sx + 4, sy + 3, R.soot[1]);
+          if (q > 0.9) lamp(sx + 7, sy + 3);
+        }
+      } else {
+        // two posts with a slung board and hanging strips: the thinnest piece, sky shows through it
+        const hh = Math.min(h, 70), t2 = baseY - hh;
+        for (const px of [x + 4, x + w - 8]) for (let yy = t2; yy < baseY; yy++) { put(b, px, yy, T.l); put(b, px + 1, yy, T.b); put(b, px + 2, yy, T.d); }
+        for (let xx = x; xx < x + w - 2; xx++) { const u = (xx - x) / (w - 2), yy = t2 + 6 + Math.round(4 * 4 * u * (1 - u)); put(b, xx, yy, T.l); put(b, xx, yy + 1, T.b); put(b, xx, yy + 2, T.d); }
+        for (let xx = x + 10; xx < x + w - 12; xx += 5 + Math.floor(r01(s + 6, xx, 0) * 6)) {
+          const u = (xx - x) / (w - 2), y1 = t2 + 9 + Math.round(4 * 4 * u * (1 - u)), len = 6 + Math.floor(r01(s + 7, xx, 0) * 16);
+          for (let d = 0; d < len; d++) { put(b, xx, y1 + d, d % 5 === 4 ? T.d : T.b); if (len > 14 && d > 3 && d < len - 2) put(b, xx + 1, y1 + d, T.s); }
+        }
+        lamp(x + Math.round(w * 0.5), t2 + 12);
+      }
+    }
+    x += w + (r01(seed + 8, i, 0) < gapK ? 26 + Math.floor(r01(seed + 9, i, 0) * 44) : 2 + Math.floor(r01(seed + 9, i, 0) * 5));
+    i++;
   }
 }
 
@@ -165,7 +276,7 @@ export function farString(b, x0, y0, x1, y1, sag, n, T, o = {}) {
   for (let i = 0; i < n; i++) {
     const x = Math.round(x0 + (x1 - x0) * ((i + 0.5) / n)), y = yAt(x) + 1, big = o.big ?? false;
     put(b, x, y, T.d);
-    if (big) { for (let yy = 1; yy <= 4; yy++) for (let xx = -1; xx <= 1; xx++) { if ((yy === 1 || yy === 4) && xx !== 0) continue; put(b, x + xx, y + yy, yy === 2 && xx === 0 ? R.verm[4] : xx === 0 ? R.verm[3] : R.verm[2], 235); } }
+    if (big) { for (let yy = 1; yy <= 6; yy++) for (let xx = -2; xx <= 2; xx++) { if ((yy === 1 || yy === 6) && Math.abs(xx) > 1) continue; put(b, x + xx, y + yy, Math.abs(xx) === 2 || yy === 1 || yy === 6 ? R.verm[1] : yy < 4 && xx <= 0 ? R.verm[3] : R.verm[2], Math.abs(xx) === 2 ? 90 : 200); } }
     else { put(b, x, y + 1, R.verm[3], 255); put(b, x, y + 2, R.verm[2], 210); }
   }
 }

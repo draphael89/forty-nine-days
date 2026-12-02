@@ -27,10 +27,15 @@
 //   1. hits.canHit  (this file)   dead / dying / invuln / i-frames / god -> no hit, the swing may still
 //                                 connect later. For a PLAYER attack the hit record is finalised here:
 //                                 crit (x TUNING.crit.mult, flag HITF.CRIT, hitstop tier 10).
-//   2. target.onHit(hit)          the target applies damage and writes the real amount back (target.js contract)
-//   3. hits.onHit   (this file)   attacker side: hitstop + shake requests (largest of the tick wins),
+//   2. target.onHit(hit)          the target applies damage and writes the real amount back (target.js contract);
+//                                 a target that blocks writes damage 0, hit.blocked = true and may set hit.hitstop
+//   3. hits.onHit   (this file)   attacker side: hitstop + shake + kick requests (largest of the tick wins),
 //                                 'hit' (attackerId, targetId, damage, flags), 'x:hit-fx' (x, y, flags, dir),
-//                                 recovery health, air stall + dash refill, plunge pogo.
+//                                 'x:dmg' (x, y, damage, flags: the damage number), recovery health,
+//                                 air stall + dash refill, plunge pogo.
+// KICK (R4-fix, TUNING.combat.kick; combat-feel F6): every hit that deals damage pushes the camera along the
+//   blow: light 2 px, finisher / crit / vault 4 px, a plunge's direct hit 3 px DOWN; being hurt 3 px away from
+//   the blow (6 on the lethal one). ONE 'kick' (dx, dy) per tick: the largest by |dx| + |dy|.
 // HITSTOP TIERS (DESIGN_LOCK player.tuning.hitstop_f): light 3, finisher 6, heavy / plunge 8, crit or
 //   elite kill 10, player hurt 8. SHAKE (shake_trauma): light 0, finisher 0.5, heavy 0.65, hurt 0.7.
 // CRIT: decided by hash(seed, swing count, target id), never by draw order (crit.base_chance 0.05).
@@ -38,7 +43,7 @@
 import { createHitSystem, TEAM, HITF } from '../../engine/phys/hitbox.js';
 import { hash3 } from '../../engine/core/rng.js';
 import { createPlayerCombat, PLAYER_ID } from '../player/combat.js';
-import { FERRY_POLE } from './weapons.js';
+import { FERRY_POLE, HITX } from './weapons.js';
 import { strike, stepTarget } from './target.js';
 import { createJoss } from './joss.js';
 import { heartLight } from './health.js';
@@ -68,20 +73,27 @@ export function createCombatKit(o) {
   /** @type {any[]} kit-made targets, kept in id order */
   const targets = [];
   /** @type {any} */ let player = null;
-  let tick = 0, seed = (o.seed ?? 1) >>> 0, stopReq = 0, traumaReq = 0, resolving = false;
-  const stats = { hits: 0, damage: 0, crits: 0, kills: 0, lastStop: 0, lastTrauma: 0, hurts: 0 };
+  let tick = 0, seed = (o.seed ?? 1) >>> 0, stopReq = 0, traumaReq = 0, kickXReq = 0, kickYReq = 0, resolving = false;
+  const K = T.combat.kick;
+  const stats = { hits: 0, damage: 0, crits: 0, kills: 0, lastStop: 0, lastTrauma: 0, hurts: 0, kicks: 0, lastKickX: 0, lastKickY: 0, blocks: 0 };
 
   /** largest-only feel requests; outside resolve() they go out at once (the sinks keep the max anyway) */
-  function feel(stop, trauma) {
-    if (resolving) { if (stop > stopReq) stopReq = stop; if (trauma > traumaReq) traumaReq = trauma; return; }
+  function feel(stop, trauma, kx = 0, ky = 0) {
+    if (resolving) {
+      if (stop > stopReq) stopReq = stop; if (trauma > traumaReq) traumaReq = trauma;
+      if (Math.abs(kx) + Math.abs(ky) > Math.abs(kickXReq) + Math.abs(kickYReq)) { kickXReq = kx; kickYReq = ky; }
+      return;
+    }
     if (stop > 0) { stats.lastStop = stop; events.emit('hitstop', stop); }
     if (trauma > 0) { stats.lastTrauma = trauma; events.emit('shake', trauma); }
+    if (kx !== 0 || ky !== 0) { stats.lastKickX = kx; stats.lastKickY = ky; stats.kicks++; events.emit('kick', kx, ky); }
   }
 
   const pc = createPlayerCombat({ controller, events, hits, weapon: o.weapon ?? FERRY_POLE, feel, god });
   const cx = { tick: 0, events, seed, poiseMult: 1, hitstun: 14, dropJoss: (x, y, n, id) => joss.drop(x, y, n, id) };
 
   hits.canHit = (t, hit) => {
+    hit.blocked = false;                                    // the hit record is reused: a target sets this when it blocks
     if (!t || t.dead || t.dying || t.invuln || t.iframes > 0) return false;
     if (t === player && god()) return false;
     if (hit.attackerId === PLAYER_ID && player) {
@@ -97,16 +109,29 @@ export function createCombatKit(o) {
   hits.onHit = (hit) => {
     if (hit.attackerId !== PLAYER_ID || !player || hit.target === player) return;
     const dmg = hit.damage;
-    if (!(dmg > 0)) return;                                 // blocked: the target said so
+    if (!(dmg > 0)) {                                       // no damage: the target said so
+      // R4-fix (combat-feel F8): a target that BLOCKS (hit.blocked, e.g. the Bone Broker's abacus) may ask for a short
+      // stop; the attacker's string ends and the body recoils a few px (player/combat.js onBlocked). No shake, no kick.
+      if (hit.blocked) { stats.blocks++; feel(hit.hitstop > 0 ? hit.hitstop : 0, 0); pc.onBlocked(player); }
+      return;
+    }
     const tg = hit.target, killed = !!tg && tg.hp <= 0;
     let stop = hit.hitstop;
     if (killed) { stats.kills++; if (tg.elite && stop < T.hitstop.critParryEliteKill) stop = T.hitstop.critParryEliteKill; }
     const f = hit.flags;
     if (f & HITF.CRIT) stats.crits++;
-    feel(stop, (f & HITF.HEAVY) ? T.shake.heavy : (f & (HITF.FINISHER | HITF.CRIT)) ? T.shake.finisher : T.shake.light);
+    const dir = Math.sign(hit.knockX) || player.facing;
+    const dive = (f & HITX.PLUNGE) !== 0 && !(f & HITX.SHOCK);
+    const big = (f & (HITF.HEAVY | HITF.FINISHER | HITF.CRIT)) !== 0;
+    feel(stop, (f & HITF.HEAVY) ? T.shake.heavy : (f & (HITF.FINISHER | HITF.CRIT)) ? T.shake.finisher : T.shake.light,
+      dive ? 0 : dir * (big ? K.finisher : K.light), dive ? K.plunge : 0);
     stats.hits++; stats.damage += dmg;
     events.emit('hit', hit.attackerId, hit.targetId, dmg, f);
-    events.emit('x:hit-fx', Math.round(hit.x), Math.round(hit.y), f, Math.sign(hit.knockX) || player.facing);
+    events.emit('x:hit-fx', Math.round(hit.x), Math.round(hit.y), f, dir);
+    // the number rises from the top of the struck body when the target says where that is (y), else from the contact
+    const tb = tg ? (tg.body ?? tg) : null;                    // an Enemy keeps its box on .body, a kit target on itself
+    const boxed = !!tb && typeof tb.x === 'number' && typeof tb.y === 'number' && (tg.w ?? tb.w) > 0;
+    events.emit('x:dmg', Math.round(boxed ? tb.x + (tg.w ?? tb.w) / 2 : hit.x), Math.round(boxed ? tb.y : hit.y - 12), dmg, f);
     pc.onDealt(player, hit);
   };
 
@@ -137,7 +162,7 @@ export function createCombatKit(o) {
     critChance: /** @type {number | null} */ (o.critChance ?? null),
 
     /** New room: forget hit-once sets, kit targets and drops; reseed crits and drops. @param {number} [s] */
-    reset(s = seed) { seed = s >>> 0; hits.reset(); targets.length = 0; joss.reset(seed); stopReq = traumaReq = 0; },
+    reset(s = seed) { seed = s >>> 0; hits.reset(); targets.length = 0; joss.reset(seed); stopReq = traumaReq = 0; kickXReq = kickYReq = 0; },
     /** Combat fields + the hit handler on a body (idempotent). @param {any} p */
     initPlayer(p) { pc.init(p); if (p.onHit !== playerOnHit) p.onHit = playerOnHit; player = p; return p; },
     /** A kit-made target (target.js createTarget). Kept in id order. @param {any} t */
@@ -169,11 +194,12 @@ export function createCombatKit(o) {
     },
     /** Sim tick, part 3: resolve, then ONE 'hitstop' and ONE 'shake' with the tick's largest. @returns {number} hits */
     resolve(p) {
-      player = p; stopReq = 0; traumaReq = 0; resolving = true;
+      player = p; stopReq = 0; traumaReq = 0; kickXReq = 0; kickYReq = 0; resolving = true;
       let n = 0;
       try { n = hits.resolve(); } finally { resolving = false; }
       if (stopReq > 0) { stats.lastStop = stopReq; events.emit('hitstop', stopReq); }
       if (traumaReq > 0) { stats.lastTrauma = traumaReq; events.emit('shake', traumaReq); }
+      if (kickXReq !== 0 || kickYReq !== 0) { stats.lastKickX = kickXReq; stats.lastKickY = kickYReq; stats.kicks++; events.emit('kick', kickXReq, kickYReq); }
       return n;
     },
 
@@ -184,6 +210,13 @@ export function createCombatKit(o) {
     heartLight: (p, out, x, y) => heartLight(p, out, x, y, T.stillness.heartLightMult),
     /** flash amount 0..1 for a struck target at this loop tick (2 f white + 6 f tint) */
     flash: (t, loopTick) => flashAmt(t.hitTick ?? -9999, loopTick, T.hitFlash.enemyWhiteF, T.hitFlash.enemyTintFadeF),
+    /**
+     * Hurt i-frame blink (R4-fix; DESIGN_LOCK hurt_iframes.blink_every_f 4): true on the ticks the hero sprite is NOT
+     * drawn: 2 of every 4 i-frame ticks, never while the knockback lock holds the hurt pose, never when dead.
+     * (The combat FX draw a dithered copy of the hero behind the sprite during i-frames, so a hidden tick shows
+     * the character dimmed, not gone.) @param {any} p @returns {boolean}
+     */
+    heroBlink: (p) => !p.dead && p.iframes > 0 && !(p.hurtLock > 0) && (Math.floor(p.iframes / Math.max(1, T.hurtBlinkEvery >> 1)) & 1) === 1,
     /** red-rim amount 0..1 for the player (hit_flash.player_red_rim_f 4) */
     playerFlash: (p, loopTick) => (loopTick - (p.hurtTick ?? -9999) < T.hitFlash.playerRedRimF && loopTick >= p.hurtTick ? 1 : 0),
     /** JSON-safe */

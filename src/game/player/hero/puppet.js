@@ -22,12 +22,12 @@ import { HERO_CLIPS, RUN } from './clips.js';
 
 /** crossfade ticks INTO each clip (locomotion 3, into strikes 0, out of recovery 4: animation-motion §3.4) */
 export const BLEND_IN = Object.freeze({
-  idle: 4, stillness: 8, run: 3, skid: 2, takeoff: 0, rise: 2, apex: 3, fall: 4, land: 0, land_heavy: 0, dash: 0, dash_out: 0,
-  wall_slide: 3, wall_jump: 0, atk1: 0, atk2: 0, atk3: 0, air_atk: 0, vault: 0, vault_fly: 2, plunge_hang: 2, plunge_fall: 0, plunge_land: 0,
+  idle: 4, stillness: 8, run: 3, skid: 2, run_start: 2, turn: 0, land_run: 0, double_jump: 0, takeoff: 0, rise: 2, apex: 3, fall: 4, land: 0, land_heavy: 0, dash: 0, dash_out: 0,
+  wall_slide: 3, wall_jump: 0, atk1: 0, atk2: 0, atk3: 0, air_atk: 0, vault: 0, vault_fly: 2, plunge_hang: 0,   // plunge_hang 0 (R4-fix, motion 12): a 2-tick blend swung the pole across the face plunge_fall: 0, plunge_land: 0,
   hurt: 0, death: 2, skill_cast: 2,
 });
 const BREATH = new Set(['idle', 'stillness']);
-const NO_LEAN = new Set(['dash', 'dash_out', 'atk1', 'atk2', 'atk3', 'air_atk', 'vault', 'plunge_hang', 'plunge_fall', 'plunge_land', 'hurt', 'death', 'skill_cast', 'wall_slide', 'stillness', 'land', 'land_heavy', 'takeoff']);
+const NO_LEAN = new Set(['turn', 'land_run', 'double_jump', 'dash', 'dash_out', 'atk1', 'atk2', 'atk3', 'air_atk', 'vault', 'plunge_hang', 'plunge_fall', 'plunge_land', 'hurt', 'death', 'skill_cast', 'wall_slide', 'stillness', 'land', 'land_heavy', 'takeoff']);
 const SQUASH = new Set(['run', 'skid', 'idle']);
 
 /**
@@ -49,7 +49,7 @@ export function createPuppet(opts = {}) {
   const TF = { hand_f: T.hand_f };
   const lock = { n: false, f: false, nx: 0, fx: 0 };
   const useLock = opts.footLock ?? true;
-  const rasterOpts = { facing: 1, flash: 0 };
+  const rasterOpts = { facing: 1, flash: 0, rim: 0 };
   /** @type {((e: any, clipName: string) => void) | undefined} */ let cb;
   let cbName = 'idle';
   const fire = (e) => { if (cb) cb(e, cbName); };
@@ -134,6 +134,8 @@ export function createPuppet(opts = {}) {
       }
       // 5. FK + secondary
       rig.lagScale = name === 'stillness' ? 0.3 : 1;
+      // R4-fix (motion critic 9): in stillness the scarf floats UP and barely drifts, so the state has its own silhouette
+      rig.chainLift = name === 'stillness' ? 2.6 : 1; rig.chainDrift = name === 'stillness' ? 0.25 : 1;
       // the scarf lies on the ground it stands on (never through it)
       const onFloor = wn > 0 || wf > 0 || !!ctx?.grounded || name === 'death';
       if (rig.chain) rig.chain.floorY = onFloor ? (ctx?.worldY ?? 0) - 2 : Infinity;
@@ -146,7 +148,7 @@ export function createPuppet(opts = {}) {
     /** current frame index of the clip */
     frame() { return frameAt(pup.clip, Math.max(0, pup.tick - 1)); },
     /** Paint the current pose. @param {import('../../../engine/art/pixelbuf.js').PixelBuf} buf @param {number} [flash] 0..1 */
-    raster(buf, flash = 0) { rasterOpts.facing = pup.facing; rasterOpts.flash = flash; return rasterize(rig, pose, buf, rasterOpts); },
+    raster(buf, flash = 0, rim = 0) { rasterOpts.facing = pup.facing; rasterOpts.flash = flash; rasterOpts.rim = rim; return rasterize(rig, pose, buf, rasterOpts); },
     /** A buffer of the rig's size (112 x 96, ground pivot at HERO.buf.ax / ay). */
     buffer: () => rigBuffer(rig),
     /** World position of a joint after the last update (heart, hands, pole tip): rig px -> world via the feet. */

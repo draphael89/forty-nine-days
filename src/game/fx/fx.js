@@ -23,8 +23,15 @@
 //   'x:plunge-land' (x, y, tiles)            the edge-on impact ring + dust
 //   'player:double-jump' (x, y)              the small ring under the feet
 //   'x:vault' (feetX, feetY, facing)         a small ring + dust at the plant
+//   'x:dmg' (x, topY, damage, flags)         R4-fix: the damage number (3 x 5, DESIGN_LOCK ui.font): rises 12 px over
+//                                            30 loop ticks from the struck body's top; hits on one body within 6 ticks merge
+//   'player:hurt' (damage, srcX, srcY)       R4-fix: soul-cyan chips knocked out of the body, away from the blow
+//                                            (the 4 f red rim is the hero view's: src/game/hero_view.js HURT_RIM)
 //   dash / vault afterimages and the death dissolve come from tick(player), not from events.
-// DESIGN_LOCK player.animations: dash "3 cyan afterimages every 3 ticks, fade over 12 f";
+// I-FRAME DIM (R4-fix, motion #15): while hurt i-frames run (after the knockback lock) a 50 % dithered copy of
+// the hero's current frame is drawn BEHIND the hero sprite. On the ticks the scene blinks the sprite off, that
+// copy is what shows: the character dims instead of vanishing. On the other ticks the sprite covers it.
+// DESIGN_LOCK player.animations: dash "3 cyan afterimages every 3 ticks, fade over 12 f" (R4-fix: two, 4 ticks apart, see tick());
 // death "kneel, heart gutters, dissolve to cyan motes".
 
 import { PixelBuf } from '../../engine/art/pixelbuf.js';
@@ -36,6 +43,7 @@ import { FERRY_POLE, ATK, HAND } from '../combat/weapons.js';
 import {
   CY, PEARL, paintSlashes, paintSparkLight, paintSparkHeavy, paintRing, paintDust, ghostInto, erodeTop,
   SLASH_LINGER, SPARK_LIGHT_FRAMES, SPARK_HEAVY_FRAMES, DUST_FRAMES, GHOST_STAGES, GHOST_STAGE_F,
+  paintDigit, DIGIT_W, DIGIT_H, DIGIT_ADV, dimInto,
 } from './paint.js';
 
 export const FXK = Object.freeze({ SLASH: 1, SPARK_L: 2, SPARK_H: 3, DUST_LAND: 4, DUST_DASH: 5, RING: 6, RING_S: 7 });
@@ -43,6 +51,9 @@ const RING_FRAMES = 6, RING_S_FRAMES = 5;
 /** ticks per frame */
 const SLASH_LINGER_F = 2, SPARK_F = 2, RING_F = 2, DUST_F = 3;
 const CAP = 48, PCAP = 320, GHOSTS = 4;
+/** damage numbers: pool size, life and rise (gameplay-feel §7: "rise 12 px over 30 f; merge numbers within 6 f") */
+const NUMS = 8, NUM_LIFE = 34, NUM_RISE = 12, NUM_RISE_F = 30, NUM_MERGE_F = 6, NUM_MERGE_PX = 14;
+
 // FX lights stay faint: a strong cyan light snaps grey stone to flat soul-cyan slabs (seen under the first plunge ring)
 const CYAN_LIGHT = CY[2];
 
@@ -52,7 +63,9 @@ const CYAN_LIGHT = CY[2];
  */
 export function createCombatFx(o) {
   const events = o.events, weapon = o.weapon ?? FERRY_POLE;
-  const kneelF = o.kneelF ?? 20, dissolveF = (o.deathF ?? 88) - kneelF - 12;
+  // kneelF: the tick the FX take the dead body over (TUNING.combat.deathKneelF, 58 = the death clip's 'dissolve' event);
+  // the erosion then runs to 6 ticks before the scene hands over (at least 16 ticks, whatever the caller passes)
+  const kneelF = o.kneelF ?? 58, dissolveF = Math.max(16, (o.deathF ?? 88) - kneelF - 6);
   // ---- painted frames (regions filled by upload) -----------------------------------------------
   const SL = paintSlashes(weapon);
   const defOf = [null, weapon.combo[0], weapon.combo[1], weapon.combo[2], weapon.air, null];
@@ -64,12 +77,15 @@ export function createCombatFx(o) {
     ringG: [0, 1, 2, 3, 4].map((f) => paintRing(12, f, RING_S_FRAMES, true)),        // on the floor (vault plant): teeth up only
     dustLand: [0, 1, 2, 3, 4].map((f) => paintDust('land', f, DUST_FRAMES)),
     dustDash: [0, 1, 2, 3, 4].map((f) => paintDust('dash', f, DUST_FRAMES)),
+    num: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => paintDigit(d, false)),
+    numCrit: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => paintDigit(d, true)),
   };
   /** @type {any} */ let uploadedTo = null;
   function upload(r) {
     const add = (name, list) => list.forEach((fr, i) => { if (fr) fr.region = r.atlas.add(`fx.${name}.${i}`, fr.buf, 'static'); });
     for (let k = 1; k <= 4; k++) add(`slash${k}`, F.slash[k]);
     add('sparkL', F.sparkL); add('sparkH', F.sparkH); add('ring', F.ring); add('ringS', F.ringS); add('ringG', F.ringG); add('dustLand', F.dustLand); add('dustDash', F.dustDash);
+    add('num', F.num); add('numCrit', F.numCrit);
     uploadedTo = r;
   }
 
@@ -87,10 +103,14 @@ export function createCombatFx(o) {
   const ghosts = [];
   for (let g = 0; g < GHOSTS; g++) ghosts.push({ live: false, raw: /** @type {PixelBuf | null} */ (null), dst: /** @type {PixelBuf | null} */ (null), x: 0, y: 0, age: 0, stage: -1, facing: 1, region: /** @type {any} */ (null) });
   const corpse = { live: false, buf: /** @type {PixelBuf | null} */ (null), x: 0, y: 0, age: 0, top: 0, bot: 0, dirty: false, region: /** @type {any} */ (null), left: 0 };
+  // ---- damage numbers, the i-frame dim (R4-fix) ---------------------------------------------------------------
+  const nX = new Int32Array(NUMS), nY = new Int32Array(NUMS), nVal = new Int32Array(NUMS), nBorn = new Int32Array(NUMS), nCrit = new Uint8Array(NUMS), nLive = new Uint8Array(NUMS);
+  const dim = { live: false, buf: /** @type {PixelBuf | null} */ (null), x: 0, y: 0, dirty: false, region: /** @type {any} */ (null) };
+  let hurtPending = false, hurtSrcX = 0, dustPending = 0;
 
   let active = false, sim = 0, now = 0, seed = (o.seed ?? 1) >>> 0, serial = 0, dustTint = 0xffffff;
   const opt = { land: o.land ?? true, dash: o.dash ?? true };
-  const stats = { spawned: 0, sparks: 0, slashes: 0, ghosts: 0, motes: 0 };
+  const stats = { spawned: 0, sparks: 0, slashes: 0, ghosts: 0, motes: 0, numbers: 0, merged: 0, hurts: 0, dims: 0, dusts: 0 };
 
   function spawn(kind, x, y, dir = 1, a = 0, b = 0) {
     if (!active) return -1;
@@ -131,6 +151,23 @@ export function createCombatFx(o) {
     events.on('x:plunge-land', (x, y) => { if (!active) return; spawn(FXK.RING, x + 6, y + 28); spawn(FXK.DUST_LAND, x + 6, y + 28, 1, 1); }),
     events.on('player:double-jump', (x, y) => { if (active) spawn(FXK.RING_S, x + 6, y + 30); }),
     events.on('x:vault', (x, y, facing) => { if (!active) return; spawn(FXK.RING_S, x + facing * 10, y, 1, 1); spawn(FXK.DUST_DASH, x + facing * 6, y, facing); }),
+    events.on('x:dmg', (x, y, dmg, flags) => {
+      if (!active || !(dmg > 0)) return;
+      const v = Math.round(dmg), crit = (flags & HITF.CRIT) !== 0 ? 1 : 0;
+      // another hit on the same body inside the merge window adds to the number already rising (nBorn -1 = this tick)
+      for (let i = 0; i < NUMS; i++) {
+        if (!nLive[i] || Math.abs(nX[i] - x) > NUM_MERGE_PX || Math.abs(nY[i] - y) > NUM_MERGE_PX) continue;
+        if (nBorn[i] >= 0 && now + 1 - nBorn[i] > NUM_MERGE_F) continue;
+        nVal[i] = Math.min(999, nVal[i] + v); nCrit[i] |= crit; stats.merged++;
+        return;
+      }
+      let k = 0;
+      for (let i = 0; i < NUMS; i++) { if (!nLive[i]) { k = i; break; } if (nBorn[i] < nBorn[k]) k = i; }   // full: the oldest goes
+      nLive[k] = 1; nX[k] = x; nY[k] = y; nVal[k] = Math.min(999, v); nCrit[k] = crit; nBorn[k] = -1; stats.numbers++;
+    }),
+    events.on('player:hurt', (dmg, srcX) => { if (active) { hurtPending = true; hurtSrcX = srcX ?? 0; } }),
+    // the hero view's clip events (hero_view.js 'x:hero-anim'): the skid and the turn kick a low dust puff at the feet
+    events.on('x:hero-anim', (type, clip, e, facing) => { if (active && type === 'dust' && (clip === 'skid' || clip === 'turn')) dustPending = facing < 0 ? -1 : 1; }),
   ];
 
   function lifeOf(i) {
@@ -178,7 +215,7 @@ export function createCombatFx(o) {
     enter(e = {}) {
       active = true; nInst = 0; nPart = 0; sim = 0; serial = 0; dustTint = e.dustTint ?? 0xffffff; if (e.seed !== undefined) seed = e.seed >>> 0;
       for (let g = 0; g < GHOSTS; g++) ghosts[g].live = false;
-      corpse.live = false;
+      corpse.live = false; nLive.fill(0); dim.live = false; hurtPending = false; dustPending = 0;
     },
     exit() { active = false; nInst = 0; nPart = 0; },
     detach() { for (const off of offs) off(); offs.length = 0; },
@@ -206,9 +243,25 @@ export function createCombatFx(o) {
         i++;
       }
       for (let g = 0; g < GHOSTS; g++) { const G = ghosts[g]; if (G.live && ++G.age >= GHOST_STAGES * GHOST_STAGE_F) G.live = false; }
-      if (!p) return;
-      // afterimages: dash frames 1, 4, 7; the first ticks of a vault
-      if (p.dashTicks > 0 && (p.dashFrame === 1 || p.dashFrame === 4 || p.dashFrame === 7)) ghost(p);
+      for (let i = 0; i < NUMS; i++) if (nLive[i]) { if (nBorn[i] < 0) nBorn[i] = loopTick; else if (loopTick - nBorn[i] >= NUM_LIFE) nLive[i] = 0; }
+      if (!p) { hurtPending = false; dustPending = 0; dim.live = false; return; }
+      if (dustPending !== 0) { if (p.grounded && !p.dead) { spawn(FXK.DUST_DASH, p.x + 6, p.y + 28, dustPending, 0, 0); stats.dusts++; } dustPending = 0; }
+      const hx = p.x + 6 - heroAx, hy = p.y + 28 - heroAy;
+      // the hero was hit this tick: a spray of the hero's own light knocked out of the body, away from the blow
+      // (loop clock: it flies through the 8 f stop while the body stands in the hurt pose)
+      if (hurtPending) { hurtPending = false; stats.hurts++; chips(p.x + 6, p.y + 12, p.x + 6 >= hurtSrcX ? 1 : -1, 10, 150); }
+      // i-frames after the knockback lock: the dimmed copy behind the sprite (see the header)
+      if (!p.dead && p.iframes > 0 && !(p.hurtLock > 0)) {
+        const src = heroBuf ? heroBuf() : null;
+        if (src) {
+          if (!dim.buf || dim.buf.w !== src.w || dim.buf.h !== src.h) dim.buf = new PixelBuf(src.w, src.h, MAT.ACTOR);
+          dimInto(dim.buf, src);
+          dim.live = true; dim.dirty = true; dim.x = hx; dim.y = hy; stats.dims++;
+        }
+      } else dim.live = false;
+      // afterimages: dash frames 2 and 6 (29 px apart: two separate hero shapes, LOCK 6.5 "1-2 dithered frames";
+      // R4-fix, motion #11: three ghosts 22 px apart overlapped into one mass); the first ticks of a vault
+      if (p.dashTicks > 0 && (p.dashFrame === 2 || p.dashFrame === 6)) ghost(p);
       else if (p.vaultLock > 0 && !p.grounded && p.dashTicks === 0 && (p.vaultLock % 5) === 2 && p.vy < -120) ghost(p);
       // death: the heart gutters while kneeling, then the body lets go from the top down
       if (p.dead) {
@@ -263,6 +316,11 @@ export function createCombatFx(o) {
         }
         if (li > 0.05) r.light(Math.round(lx), Math.round(ly), 20, lr, CYAN_LIGHT, li, 0, false);
       }
+      // the i-frame dim (behind the hero sprite)
+      if (dim.live && dim.buf) {
+        if (dim.dirty || !dim.region) { dim.region = r.atlas.add('fx.dim', dim.buf, 'static'); dim.dirty = false; }
+        r.sprite(dim.region, dim.x, dim.y, LAYER.ACTORS, 126, false);
+      }
       // afterimages (behind the hero)
       for (let g = 0; g < GHOSTS; g++) {
         const G = ghosts[g];
@@ -291,6 +349,21 @@ export function createCombatFx(o) {
         const s = (pFlag[i] & 4) && u < 0.6 ? 2 : 1;
         r.rect(x, y, s, s, LAYER.FRONT, 185, c, MAT.FX_SPARK, simClock ? 0.04 : 0.2 * (1 - u), 0);
       }
+      // damage numbers: loop clock (they rise through the hitstop), ease-out, whole pixels
+      for (let i = 0; i < NUMS; i++) {
+        if (!nLive[i]) continue;
+        const age = nBorn[i] < 0 ? 0 : loopTick - nBorn[i];
+        if (age >= NUM_LIFE) continue;
+        const u = Math.min(1, age / NUM_RISE_F), rise = Math.round(NUM_RISE * (1 - (1 - u) * (1 - u)));
+        const v = nVal[i], nd = v >= 100 ? 3 : v >= 10 ? 2 : 1, list = nCrit[i] ? F.numCrit : F.num;
+        let x = nX[i] - (((nd - 1) * DIGIT_ADV + DIGIT_W) >> 1);
+        const y = nY[i] - DIGIT_H - 2 - rise;
+        for (let k = nd - 1, div = nd === 3 ? 100 : nd === 2 ? 10 : 1; k >= 0; k--, div = (div / 10) | 0) {
+          const fr = list[((v / div) | 0) % 10];
+          if (fr.region) r.sprite(fr.region, x, y, LAYER.FRONT, 190, false);
+          x += DIGIT_ADV;
+        }
+      }
       // plunge: three broken speed lines above the diving body
       if (p && p.plungePhase === 2) {
         const cx = p.x + 6, top = p.y - 2;
@@ -303,7 +376,9 @@ export function createCombatFx(o) {
       }
     },
 
-    info: () => ({ active, instances: nInst, particles: nPart, ghosts: ghosts.filter((g) => g.live).length, dissolving: corpse.live, ...stats }),
+    info: () => ({ active, instances: nInst, particles: nPart, ghosts: ghosts.filter((g) => g.live).length, dissolving: corpse.live, dim: dim.live, ...stats }),
+    /** live damage numbers [{ x, y, value, crit, born }] (checks) */
+    numbers() { const out = []; for (let i = 0; i < NUMS; i++) if (nLive[i]) out.push({ x: nX[i], y: nY[i], value: nVal[i], crit: !!nCrit[i], born: nBorn[i] }); return out; },
     /** live instance kinds (checks) */
     kinds() { const out = []; for (let i = 0; i < nInst; i++) out.push(iKind[i]); return out; },
   };

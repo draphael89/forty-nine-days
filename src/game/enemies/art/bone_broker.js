@@ -7,14 +7,20 @@
 // the shins are bare bone, and it clutches the abacus like the last thing it owns.
 // No hurt or death reference exists for the broker: both are the builder's.
 //
-// Palette (3 ramps): preta.soot (hood, mantle, under-robe, boots), preta.rust_copper (the torn
-// robe, the abacus wood and beads, coins), preta.bone_ochre (face, hands, shins, rods).
+// Palette (3 ramps). R4-fix (characters critic 6, LOCK 3.7): the robe moved from preta.rust_copper to
+// preta.incense_smoke. On rust it was painted from the stalls' and skull shelves' own colours and read as a heap
+// of set dressing; the cool teal-grey robe separates by HUE from the warm street. preta.soot (hood, mantle,
+// under-robe, boots, the abacus frame), preta.incense_smoke (the torn robe and sleeves), preta.bone_ochre
+// (face, hands, shins, rods, beads). One emissive weak point at rest (rule 2.4): the bead row it is counting.
+// The thrown coins stay copper (art/props.js).
 // `split: true` paints the abacus broken in half (after a plunge: the shield is gone).
 
 import { MAT } from '../../../engine/art/materials.js';
 import { Fig, rampOf, ik2, markRim, mixPose, band, D2R } from './paint.js';
 
-const SOOT = rampOf('preta.soot'), RUST = rampOf('preta.rust_copper'), BONE = rampOf('preta.bone_ochre');
+const SOOT = rampOf('preta.soot'), ROBE = rampOf('preta.incense_smoke'), BONE = rampOf('preta.bone_ochre');
+/** the lit bead row (0 = top) and its emissive at rest */
+export const LIT_ROW = 2, LIT_E = 0.9;
 
 export const TAG = Object.freeze({ CLOAK: 1, ROBE: 2, LEG: 3, HOOD: 4, FACE: 5, ARM: 6, HAND: 7, ABACUS: 8, BEAD: 9, FAR: 10, MANTLE: 11 });
 export const RIM_TAGS = new Set([TAG.ABACUS, TAG.BEAD]);
@@ -36,7 +42,10 @@ export const CANVAS = Object.freeze({ w: 84, h: 60, ax: 36, ay: 56 });
 function abacus(fig, cx, cy, tilt, split) {
   const c = Math.cos(tilt * D2R), s = Math.sin(tilt * D2R);
   const X = fig.ax + cx, Y = fig.ay + cy, HW = 4.6, HH = 11.4;
-  const wood = { mat: MAT.WOOD, tag: TAG.ABACUS }, bead = { mat: MAT.ACTOR, tag: TAG.BEAD };
+  // R4-fix (characters critic 7, S6 #14): a 1 px dark frame, 1 px bone rods on a dark ground and 2 px pale beads
+  // with gaps (it was six orange bars on the robe's ramp: a stack of bricks). In the wind-up only the BEADS and
+  // a 1 px rim round the frame take wrath (frames.js rimInner), so the telegraph never erases the abacus.
+  const wood = { mat: MAT.WOOD, tag: TAG.ABACUS }, bead = { mat: MAT.ACTOR, tag: TAG.BEAD }, lit = { mat: MAT.ACTOR_EMISSIVE, tag: TAG.BEAD };
   for (let y = Math.floor(Y - 14); y <= Math.ceil(Y + 14); y++) for (let x = Math.floor(X - 14); x <= Math.ceil(X + 14); x++) {
     const dx = x + 0.5 - X, dy = y + 0.5 - Y;
     const u = dx * c + dy * s, v = -dx * s + dy * c;
@@ -44,14 +53,18 @@ function abacus(fig, cx, cy, tilt, split) {
     // broken in half: only the lower part survives, with a splintered top
     if (split && v < -1.5 + Math.abs(((u * 1.7) % 2.6)) - 1.2) continue;
     const frame = Math.abs(u) > HW - 1.15 || Math.abs(v) > HH - 1.15;
-    if (frame) { fig.put(x, y, u < -HW + 1.15 || v < -HH + 1.15 ? RUST[1] : RUST[0], wood, 9, 0, 0); continue; }
-    // rods every 3.4 px, beads in two groups on each rod
-    const row = (v + HH - 1.15) / 3.25, rf = row - Math.floor(row), onRod = rf > 0.2 && rf < 0.84;
+    if (frame) { fig.put(x, y, u < -HW + 1.15 || v < -HH + 1.15 ? SOOT[4] : SOOT[2], wood, 9, 0, 0); continue; }
+    // six rods, 3.25 px apart; on each a few 2 px beads with 1 px gaps, and one wider gap where the count stands
+    const row = (v + HH - 1.15) / 3.25, rf = row - Math.floor(row), onRod = rf > 0.18 && rf < 0.82;
     const ri = Math.floor(row);
-    const uu = u + HW, gap = 2.2 + ((ri * 5) % 3) * 1.4;           // each row's gap sits somewhere else: a count in progress
-    const isBead = onRod && uu > 1.3 && uu < 2 * HW - 1.3 && !(uu > gap + 0.6 && uu < gap + 2.6);
-    if (isBead) { fig.put(x, y, rf < 0.5 ? RUST[3] : RUST[2], bead, 10, 0, 0); continue; }
-    if (rf > 0.42 && rf < 0.66) { fig.put(x, y, BONE[1], wood, 8, 0, 0); continue; }
+    const uu = u + HW - 1.15, gap = 1 + ((ri * 5) % 3) * 2;        // each row's gap sits somewhere else: a count in progress
+    const cell = Math.floor(uu), isBead = onRod && uu >= 0 && cell !== gap && cell !== gap + 1 && (cell < gap ? cell % 3 !== 2 : (cell - gap) % 3 !== 1);
+    if (isBead) {
+      if (ri === LIT_ROW) fig.put(x, y, BONE[4], lit, 10, 0, 0, LIT_E);
+      else fig.put(x, y, rf < 0.5 ? BONE[3] : BONE[2], bead, 10, 0, 0);
+      continue;
+    }
+    if (rf > 0.36 && rf < 0.66) { fig.put(x, y, BONE[1], wood, 8, 0, 0); continue; }
     fig.put(x, y, SOOT[0], wood, 7, 0, 0);
   }
 }
@@ -67,10 +80,11 @@ export function paintBoneBroker(p, o = {}) {
 
   // legs: boots, and bare bone shins under the torn hem
   const leg = (hx, foot, far) => {
-    const boot = { ramp: SOOT, base: far ? 1 : 2, lo: 0, hi: 2, mat: MAT.ACTOR, h: far ? 2 : 4, tag: far ? TAG.FAR : TAG.LEG };
-    const shin = { ramp: BONE, base: far ? 1 : 2, lo: 1, hi: 2, mat: MAT.BONE, h: far ? 2 : 4, tag: far ? TAG.FAR : TAG.LEG };
+    // R4-fix: the far leg is one step under the near one, no longer two (it vanished into any dark floor)
+    const boot = { ramp: SOOT, base: far ? 2 : 3, lo: 1, hi: 3, mat: MAT.ACTOR, h: far ? 2 : 4, tag: far ? TAG.FAR : TAG.LEG };
+    const shin = { ramp: BONE, base: far ? 2 : 3, lo: far ? 1 : 2, hi: 3, mat: MAT.BONE, h: far ? 2 : 4, tag: far ? TAG.FAR : TAG.LEG };
     ik2(hx, ry + 2, foot[0], foot[1] - 2.2, 6.4, 6.4, 1, tmp);
-    fig.limb(hx, ry + 2, tmp[0], tmp[1], 1.8, 1.5, { ...boot, base: far ? 0 : 1 });
+    fig.limb(hx, ry + 2, tmp[0], tmp[1], 1.8, 1.5, { ...boot, base: far ? 0 : 1, lo: 0 });
     fig.limb(tmp[0], tmp[1], tmp[2], tmp[3], 1.05, 0.95, shin);
     fig.limb(foot[0] - 1.6, foot[1] - 1.1, foot[0] + 3.0, foot[1] - 0.9, 1.35, 1.1, boot);
   };
@@ -78,11 +92,11 @@ export function paintBoneBroker(p, o = {}) {
   leg(rx + 2.2, p.footN, false);
 
   // the torn robe: one big calm mass hanging off the back, folds as clustered darker bands
-  const cloakS = { ramp: RUST, base: 2, lo: 0, hi: 3, mat: MAT.ACTOR_CLOTH, h: 5, tag: TAG.CLOAK };
+  const cloakS = { ramp: ROBE, base: 2, lo: 0, hi: 3, mat: MAT.ACTOR_CLOTH, h: 5, tag: TAG.CLOAK };
   const by = ry + heap * 4, bx0 = rx - 8.6 - heap * 2 + hem;
   // hem: five long tatters of uneven length (3 px wide teeth, so they survive at 1x)
   const teeth = [];
-  const TL = [0.6, 3.6, 0.4, 2.8, 1.4];
+  const TL = [3.4, 5.8, 3.0, 5.0, 3.8];                             // R4-fix (characters critic 11): the hem ends 3-6 px up, so both shins and both feet show (one peg leg showed)
   for (let k = 0; k < 5; k++) { const x0 = bx0 - 3.2 + k * 3.1; teeth.push([x0, -9.0 + (k & 1)], [x0 + 1.5, -TL[k]], [x0 + 2.9, -8.4]); }
   const cloak = [
     [S[0] - 4.5, S[1] - 0.5], [S[0] - 8.6, S[1] + 3.4], [S[0] - 11.6, S[1] + 9], [bx0 - 2.6 + hem * 0.4, by + 1], [bx0 - 3.4, by + 4],
@@ -95,12 +109,12 @@ export function paintBoneBroker(p, o = {}) {
     const t = x - (y - S[1]) * 0.3 - S[0];
     const fold = (t > -17.4 && t < -16.0 && y > S[1] + 8) || (t > -10.6 && t < -9.2 && y > S[1] + 5);
     if (fold) return -1;
-    if (y > -3.2) return -1;                                          // only the tatter tips fall into shadow
+    if (y > -5.4) return -1;                                          // only the tatter tips fall into shadow
     const lit = y < S[1] + 6.5 && x < S[0] - 2.5;
     return lit ? 1 : 0;
   }, 0.25);
   // moth holes in the cloth: two small dark tears
-  for (const [hx, hy] of [[bx0 + 3.2, by + 3.5], [bx0 + 0.4, -10.2]]) if (fig.tagAt(hx, hy) === TAG.CLOAK) { fig.dot(hx, hy, RUST[0], cloakS, 4); fig.dot(hx, hy + 1, RUST[0], cloakS, 4); }
+  for (const [hx, hy] of [[bx0 + 3.2, by + 3.5], [bx0 + 0.4, -10.2]]) if (fig.tagAt(hx, hy) === TAG.CLOAK) { fig.dot(hx, hy, ROBE[0], cloakS, 4); fig.dot(hx, hy + 1, ROBE[0], cloakS, 4); }
 
   // dark under-robe down the front
   const robeS = { ramp: SOOT, base: 1, lo: 0, hi: 2, mat: MAT.ACTOR_CLOTH, h: 6, tag: TAG.ROBE };
@@ -110,7 +124,7 @@ export function paintBoneBroker(p, o = {}) {
   // far arm (sleeve and hand) reaches round to the abacus
   const arm = (sx, sy, hand, far, open) => {
     ik2(sx, sy, hand[0], hand[1], 7.2, 7.2, -1, tmp);
-    const sl = { ramp: RUST, base: far ? 1 : 2, lo: 0, hi: far ? 2 : 3, mat: MAT.ACTOR_CLOTH, h: far ? 6 : 12, tag: far ? TAG.FAR : TAG.ARM };
+    const sl = { ramp: ROBE, base: far ? 1 : 2, lo: 0, hi: far ? 2 : 3, mat: MAT.ACTOR_CLOTH, h: far ? 6 : 12, tag: far ? TAG.FAR : TAG.ARM };
     fig.limb(sx, sy, tmp[0], tmp[1], 2.0, 2.2, sl);
     fig.limb(tmp[0], tmp[1], tmp[2] - (tmp[2] - tmp[0]) * 0.18, tmp[3] - (tmp[3] - tmp[1]) * 0.18, 2.1, 2.5, sl);
     // ragged cuff, then a bony hand
@@ -164,7 +178,7 @@ export function paintBoneBroker(p, o = {}) {
 
 // ---- poses and clips ------------------------------------------------------------------------------
 
-const BASE = Object.freeze({ root: [-3, -14], lean: 1.5, footN: [3.5, 0], footF: [-6.5, 0], nod: [0, 0], hem: 0, abacus: [14.5, -20.5, 9], handN: [11.2, -15.0], handF: [12.6, -24.5], open: 0, heap: 0 });
+const BASE = Object.freeze({ root: [-3, -14], lean: 1.5, footN: [3.5, 0], footF: [-8, 0], nod: [0, 0], hem: 0, abacus: [14.5, -20.5, 9], handN: [11.2, -15.0], handF: [12.6, -24.5], open: 0, heap: 0 });
 const B = (o) => ({ ...BASE, ...o });
 const IDLE_A = B({}), IDLE_B = B({ root: [-3, -13.4], nod: [0.4, 0.8], abacus: [14.5, -20.0, 10], handN: [11.4, -14.4], handF: [12.6, -24.0], hem: 0.4 });
 const COUNT = B({ nod: [0.6, 1.2], handN: [11.8, -18.6], abacus: [14.5, -20.4, 9] });           // a finger moves a bead: still counting what it is owed
@@ -175,6 +189,8 @@ const RATTLE_C = B({ ...RATTLE_A, abacus: [15.4, -21.8, -2], handN: [11.8, -16.8
 const THROW_BACK = B({ root: [-3.8, -14], lean: -0.5, nod: [-0.6, -0.4], abacus: [9.5, -13.0, 28], handF: [9.0, -17.0], handN: [-1.0, -26.0], open: 0.3 });
 const THROW_OUT = B({ root: [-2.2, -13.6], lean: 3.5, nod: [1.0, 0.6], abacus: [10.5, -12.0, 34], handF: [10.0, -16.0], handN: [20.5, -27.0], open: 1, hem: -0.8 });
 const THROW_FOLLOW = B({ root: [-2.0, -13.4], lean: 4.0, nod: [1.2, 1.2], abacus: [10.5, -12.0, 34], handF: [10.0, -16.0], handN: [20.0, -21.0], open: 1, hem: -0.4 });
+// R4-fix (motion critic 7): the arm cocks back between coins, so each of the three coins has its own flick
+const THROW_COCK = B({ root: [-2.8, -13.8], lean: 1.8, nod: [0.2, 0.2], abacus: [10.2, -12.4, 31], handF: [9.6, -16.4], handN: [11.5, -27.5], open: 0.2, hem: 0.2 });
 // hurt: knocked back off its count, the abacus pulled in to the chest
 const HURT_0 = B({ root: [-5.0, -13.6], lean: -3.5, nod: [-1.6, -1.2], abacus: [12.0, -21.0, -10], handN: [9.4, -16.0], handF: [10.2, -25.0], hem: 1.6, footN: [2.5, 0] });
 const HURT_1 = B({ root: [-4.0, -13.8], lean: -1.0, nod: [-0.6, 0.2], abacus: [14.0, -20.8, 2], handN: [11.0, -15.4], handF: [12.2, -24.6], hem: 0.8 });
@@ -199,7 +215,8 @@ export const CLIPS = {
   walk: { loop: true, frames: [0, 1, 2, 3, 4, 5].map((f) => ({ pose: walkPose(f), ticks: 6 })) },
   notice: { span: true, frames: [{ pose: mixPose(IDLE_A, NOTICE, 0.5), w: 4 }, { pose: NOTICE, w: 10 }] },
   windup: { span: true, frames: [{ pose: mixPose(IDLE_A, RATTLE_A, 0.6), w: 3, rim: true }, { pose: RATTLE_A, w: 3, rim: true }, { pose: RATTLE_B, w: 3, rim: true }, { pose: RATTLE_C, w: 3, rim: true }, { pose: RATTLE_B, w: 3, rim: true }, { pose: RATTLE_A, w: 3, rim: true }, { pose: RATTLE_C, w: 3, rim: true }, { pose: RATTLE_B, w: 3, rim: true }, { pose: THROW_BACK, w: 6, rim: true }] },
-  throw: { span: true, frames: [{ pose: THROW_OUT, w: 5 }, { pose: THROW_FOLLOW, w: 6 }, { pose: mixPose(THROW_FOLLOW, IDLE_A, 0.5), w: 5 }] },
+  // 16 ticks; coins leave on ticks 1, 5 and 9 (bone_broker.js coin_gap_f 4): out, cock, out, cock, out, follow
+  throw: { span: true, frames: [{ pose: THROW_OUT, w: 2 }, { pose: THROW_COCK, w: 2 }, { pose: THROW_OUT, w: 2 }, { pose: THROW_COCK, w: 2 }, { pose: THROW_OUT, w: 3 }, { pose: THROW_FOLLOW, w: 3 }, { pose: mixPose(THROW_FOLLOW, IDLE_A, 0.5), w: 2 }] },
   hurt: { span: true, frames: [{ pose: HURT_0, w: 4 }, { pose: mixPose(HURT_0, HURT_1, 0.6), w: 4 }, { pose: HURT_1, w: 6 }] },
   stagger: { loop: true, frames: [{ pose: STAG_A, ticks: 12 }, { pose: mixPose(STAG_A, STAG_B, 0.5), ticks: 8 }, { pose: STAG_B, ticks: 12 }, { pose: mixPose(STAG_B, STAG_A, 0.5), ticks: 8 }] },
   death: { span: true, frames: [{ pose: D_1, w: 5 }, { pose: D_2, w: 7 }, { pose: D_3, w: 8 }, { pose: D_4, w: 8 }, { pose: D_5, w: 36 }] },
@@ -207,7 +224,7 @@ export const CLIPS = {
 export const DEATH_TICKS = CLIPS.death.frames.reduce((a, f) => a + f.w, 0);
 
 const REF = { ref: 'refs/locked/S6-preta.png', refRects: { idle: [143, 1214, 517, 516], windup: [894, 1213, 529, 517], attack: [1555, 1213, 611, 517] } };
-const STRIPS = { idle: ['idle', [0, 2, 3]], windup: ['windup', [1, 2, 3, 8]], attack: ['throw', [0, 1, 2]], hurt: ['hurt', [0, 1, 2]], death: ['death', [0, 1, 2, 3, 4]] };
+const STRIPS = { idle: ['idle', [0, 2, 3]], windup: ['windup', [1, 2, 3, 8]], attack: ['throw', [0, 1, 4, 5]], hurt: ['hurt', [0, 1, 2]], death: ['death', [0, 1, 2, 3, 4]] };
 export const BONE_BROKER_ART = Object.freeze({
   type: 'bone_broker', paint: (pose) => paintBoneBroker(pose), clips: CLIPS, rimTags: RIM_TAGS, rimInner: RIM_INNER, ...REF, strips: STRIPS,
   refFrames: { idle: ['idle', 0, 'plain'], windup: ['windup', 2, 'rimA'], attack: ['throw', 0, 'plain'] },

@@ -8,8 +8,11 @@
 // water glints, the soul's scarf streams. Everything is advanced by the scene's own tick counter,
 // never a clock, and every pixel is a hub / hero / ui palette colour.
 //
-// Input comes from the sim tick (input.pressed), ignored for the first 18 ticks. One OK press on
-// a fresh save starts a new journey (the hub).
+// Input comes from the sim tick (input.pressed) and is live from the FIRST tick (R4-fix: the menu looks
+// ready from frame 0, and a confirm pressed then used to be dropped for 18 ticks). Only when the title
+// is reached from the pause menu's "Give up this life" does it wait for that key's release first.
+// CONTINUE is shown only when there is something to continue. One OK press on a fresh save starts a
+// new journey (the hub). Esc is "back" here (the pause menu does not open on the title).
 //
 // Owner: SHELL.
 
@@ -21,6 +24,9 @@ import { inputCommand } from './menus.js';
 
 const TAGLINE = 'SEVEN TIMES SEVEN DAYS BETWEEN DEATH AND BIRTH';
 const ITEMS = ['CONTINUE', 'NEW JOURNEY', 'OPTIONS'];
+/** the menu as drawn on a fresh save: nothing to continue, so the item is not there at all */
+const ITEMS_FRESH = ['NEW JOURNEY', 'OPTIONS'];
+const MENU_ACTIONS = ['up', 'down', 'left', 'right', 'jump', 'interact', 'attack', 'special', 'dash', 'pause'];
 const CONFIRM = ['Keep my beads', 'Begin again'];
 const TITLE_SEED = 49;
 const WHITE = 0xffffff;
@@ -33,7 +39,7 @@ export function createTitleScene(sh) {
   const { renderer, loop, ui } = sh;
   const hud = renderer.hud, atlas = renderer.atlas;
   /** @type {any} */ let art = null;
-  let t = 0, sel = 1, confirm = -1;
+  let t = 0, sel = 1, confirm = -1, hold = false;
   const lampHi = rampAt('hub.butter_lamp', 4), lampMid = rampAt('hub.butter_lamp', 3), lampLo = rampAt('hub.butter_lamp', 2), glint = rampAt('hub.mist_silver', 2);
   const mistCut = [{ page: 0, x: 0, y: 0, w: 1, h: 9 }, { page: 0, x: 0, y: 0, w: 1, h: 9 }];
   const MIST_X0 = 124, MIST_X1 = 374;
@@ -63,7 +69,9 @@ export function createTitleScene(sh) {
 
   const scene = {
     name: 'title',
-    enter() {
+    /** @param {Record<string, any>} [opts] hold: wait for every menu key to be released before reading input */
+    enter(opts = {}) {
+      hold = !!opts.hold;
       bake();
       const env = resolveEnv({}, 'hub');
       renderer.setPalette(paletteFor('hub'));
@@ -78,9 +86,10 @@ export function createTitleScene(sh) {
     exit() {},
     update() {
       t++;
-      if (t < 18 || sh.manager.busy()) return;
-      if (sh.settingsPanel.open) { const c = inputCommand(sh.input); if (c) sh.settingsPanel.command(c); return; }
-      const c = inputCommand(sh.input);
+      if (sh.manager.busy()) return;
+      if (hold) { for (const a of MENU_ACTIONS) if (sh.input.down(a)) return; hold = false; return; }
+      const c = inputCommand(sh.input) ?? (sh.input.pressed('pause') ? 'back' : null);
+      if (sh.settingsPanel.open) { if (c) sh.settingsPanel.command(c); return; }
       if (!c) return;
       if (confirm >= 0) {
         if (c === 'up' || c === 'down') { confirm = 1 - confirm; sh.audio.sfx('ui_move'); }
@@ -130,14 +139,17 @@ export function createTitleScene(sh) {
         ui.print('Begin again? Every bead is forgotten.', cx, 159, 'body', U.bright, U.ink0, -1, 1, -1, 'stone');
         ui.menu(CONFIRM, cx, 178, confirm, 1, t, 0, 14);
       } else {
-        ui.menu(ITEMS, cx, TITLE.menu.y, sel, 1, t, canContinue() ? 0 : 1, 17, 'display');
+        // R4-fix (fresh-observer): no dimmed CONTINUE above the cursor on a fresh save
+        if (canContinue()) ui.menu(ITEMS, cx, TITLE.menu.y, sel, 1, t, 0, 17, 'display');
+        else ui.menu(ITEMS_FRESH, cx, TITLE.menu.y + 8, sel - 1, 1, t, 0, 17, 'display');
       }
       const deaths = sh.save.meta.deaths;
       if (deaths > 0 && confirm < 0) ui.print(deathLabel(deaths), cx, TITLE.menu.y + 56, 'small', U.dim, U.ink0, -1, 1, -1, 'stone');
       ui.print('R4 BUILD', 8, 350, 'small', U.dim, -1, -1, 0, -1, 'stone');
-      let kx = 548;
-      kx += ui.keycap('Z', kx, 348) + 3; kx += ui.print('SELECT', kx, 349, 'small', U.dim, -1, -1, 0, -1, 'stone') + 8;
-      kx += ui.keycap('ESC', kx, 348) + 3; ui.print('PAUSE', kx, 349, 'small', U.dim, -1, -1, 0, -1, 'stone');
+      // R4-fix (fresh-observer): the footer names what works on this screen (it said 'ESC PAUSE' on a menu)
+      let kx = 522;
+      kx += ui.keycap('ARROWS', kx, 348) + 3; kx += ui.print('MOVE', kx, 349, 'small', U.dim, -1, -1, 0, -1, 'stone') + 8;
+      kx += ui.keycap('Z', kx, 348) + 3; ui.print('SELECT', kx, 349, 'small', U.dim, -1, -1, 0, -1, 'stone');
     },
     info: () => ({ realm: 'hub', room: null, title: { sel, item: ITEMS[sel], confirm, canContinue: canContinue(), settings: sh.settingsPanel.open, lamps: art ? art.lamps.length : 0 } }),
   };

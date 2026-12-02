@@ -78,7 +78,13 @@ export function createGame(deps) {
   if (browser) audio.attachUnlock(window);
   const playerRegion = renderer.atlas.add('placeholder.player', bakeArt('placeholder.player', {}, 1));
 
-  const manager = createSceneManager({ renderer, ui, events, hudOn: () => hudOn });
+  const manager = createSceneManager({
+    renderer, ui, events, hudOn: () => hudOn, fallback: 'hub',
+    // R4-fix: a room that fails to bake is reported and the run falls back to the hub (never a black, locked screen)
+    onError: (err, to, from) => { console.error(`scene '${to}' failed to enter from '${from}':`, err); sh.run = null; events.emit('ui:toast', 'The way closed. You wake at the Ford.'); },
+  });
+  /** one life is counted once: set on 'player:die', cleared when the death scene starts or a new life begins */
+  let deathCounted = false;
   /** @type {{ text: string, ticks: number }} */
   const toast = { text: '', ticks: 0 };
   events.on('ui:toast', (text) => { toast.text = String(text ?? ''); toast.ticks = 150; });
@@ -110,16 +116,27 @@ export function createGame(deps) {
       Object.assign(save.meta, fresh.meta); save.run = null;
       saveStore.save(save);
     },
-    /** @param {{ killer: string, realm: string, day: number, room: string }} d */
-    onDeath(d) {
-      const from = manager.currentName();
-      if (!sh.flowGo('die', { ...d, from })) return;
+    /**
+     * R4-fix (perf-bugs): the death is counted and SAVED on the tick the body dies (play.js, 'player:die'), not 88
+     * ticks later when the death scene starts: reloading during the kneel no longer dodges the bead.
+     * @param {{ killer: string, realm: string, day: number, room: string }} d
+     */
+    onDie(d) {
+      if (deathCounted) return;
+      deathCounted = true;
       const m = save.meta;
       m.deaths++; m.lastKiller = d.killer; m.lastRealm = d.realm; m.lastDay = d.day; m.bestDay = Math.max(m.bestDay, d.day);
       // unspent Joss, boons and masks are lost (WORLD_BIBLE §3). sh.run itself is dropped at rebirth: the frozen
       // last frame under "Taken by ..." still draws the HUD, which must keep showing the day the soul died on
       save.run = null;
       saveStore.save(save);
+    },
+    /** the kneel and the dissolve are over: the death scene. @param {{ killer: string, realm: string, day: number, room: string }} d */
+    onDeath(d) {
+      const from = manager.currentName();
+      if (!sh.flowGo('die', { ...d, from })) return;
+      sh.onDie(d);            // a death that reached here uncounted (no 'player:die' seen) is counted now
+      deathCounted = false;   // the next life can die again
     },
     /** leaving a play scene through a door: the Descent Gate (hub) or the next day (room) */
     onDoor(kind, door, room) {
@@ -132,6 +149,8 @@ export function createGame(deps) {
         // the day turns when the next room is entered (play.js reads opts.day), not while this one fades
         // a door whose target room is not registered yet leads back into this room (the day still turns)
         const want = door.to?.room, key = want ? (sh.rooms[`${room.realm}/${want}`] ? `${room.realm}/${want}` : sh.rooms[want] ? want : null) : null;
+        // R4-fix: play.js enter() takes the new day only for a room this run has not entered yet (run.visits);
+        // day 49 is the last one there is: the counter holds there until the ending exists (P6)
         sh.flowGo('door', { room: key ?? room.id, spawn: key ? (door.to?.door ?? 'start') : 'start', via: 'door', day: Math.min(DAY_LAST, sh.run.day + 1) });
       }
     },
@@ -142,7 +161,7 @@ export function createGame(deps) {
       return sh.flowGo('land', { room: id, spawn: o.to?.room === id ? (o.to?.door ?? 'start') : 'start', via: 'dive', day: DAY_FIRST_ROOM });
     },
     /** the rebirth sequence is over: back to the Shore */
-    onReborn() { if (!sh.flowGo('reborn', { rebirth: true, spawn: 'shore', via: 'death' })) return false; sh.run = null; return true; },
+    onReborn() { if (!sh.flowGo('reborn', { rebirth: true, spawn: 'shore', via: 'death' })) return false; sh.run = null; deathCounted = false; return true; },
   });
 
   const settingsPanel = createSettingsPanel({ ui, audio, input, settings, renderer, saveSettings: () => settingsStore.save(settings), sfx: (n) => audio.sfx(n) });
@@ -161,9 +180,12 @@ export function createGame(deps) {
     onResume() { pause.hide(); audio.setPaused(false); input.releaseAll(); loop.pause(false); },
     onQuit() {
       const from = manager.currentName(), to = flow.next(from, 'quit') ?? 'title';
-      pause.hide(); audio.setPaused(false); sh.run = null; flow.took(from, 'quit', to);
-      manager.cut(to).then(() => loop.pause(false));
+      pause.hide(); audio.setPaused(false); sh.run = null; deathCounted = false; flow.took(from, 'quit', to);
+      // hold: the key that chose this item is still down; the title waits for its release (title.js)
+      manager.cut(to, { hold: true }).then(() => { input.clearLatches(); loop.pause(false); });
     },
+    // R4-fix (perf-bugs): 'Give up this life' is offered only where there is a life to give up
+    canQuit: () => manager.currentName() === 'hub' || manager.currentName() === 'room',
   });
   manager.addOverlay(pause);
   if (browser) {
@@ -203,6 +225,8 @@ export function createGame(deps) {
     frozen(dt, tick) { manager.frozen(dt, tick); },
     /** @param {number} alpha */
     render(alpha) { if (pause.open && !loop.paused) closeMenuOnResume(); manager.render(alpha); },
+    /** R4-fix: may Esc / P pause here? Not on the title (its footer offers no pause; Esc is "back" there). */
+    canPause: () => manager.currentName() !== 'title',
     /** @param {string} scene @param {Record<string, any>} [opts] */
     async goto(scene, opts = {}) {
       requested = scene;
@@ -217,6 +241,7 @@ export function createGame(deps) {
       }
       if (scene === 'room') { if (!sh.run) sh.run = newRun(TUNING.maxHp); sh.run.day = num(opts.day) ?? Math.max(DAY_FIRST_ROOM, sh.run.day); sh.run.realm = opts.realm ?? realmOfDay(sh.run.day); }
       if (scene === 'hub' || scene === 'title') sh.run = null;
+      deathCounted = false;
       if (scene === 'dive') { sh.run = newRun(TUNING.maxHp); sh.run.day = DAY_DIVE; }
       if (scene === 'death') { await manager.cut('death', { killer: opts.killer ?? 'the spikes', realm: opts.realm ?? 'hub', day: num(opts.day) ?? 1, room: opts.room ?? 'test' }); return; }
       await manager.cut(scene, { ...opts, x: num(opts.x), y: num(opts.y) });
@@ -232,7 +257,7 @@ export function createGame(deps) {
           ...manager.info(),
           ...(s.play ? { play: s.play } : {}), ...(s.title ? { title: s.title } : {}), ...(s.death ? { death: s.death } : {}), ...(s.dive ? { dive: s.dive } : {}),
           flow: flow.info(),
-          menu: { pause: pause.open, settings: settingsPanel.open, sel: pause.open ? pause.sel : settingsPanel.sel },
+          menu: { pause: pause.open, settings: settingsPanel.open, sel: pause.open ? pause.sel : settingsPanel.sel, items: pause.open ? pause.items() : null },
           toast: toast.ticks > 0 ? toast.text : null,
           save: { deaths: save.meta.deaths, runs: save.meta.runs, lastKiller: save.meta.lastKiller, storage: saveStore.storageKind(), lastLoad: saveStore.lastLoad },
           settings: { volumes: { ...settings.volumes }, screenShake: settings.screenShake, flashes: settings.flashes, scale: settings.scale, quality: settings.quality },
@@ -256,6 +281,18 @@ export function createGame(deps) {
   debug.provide.cheat('kill-all', () => { const c = /** @type {any} */ (manager.current()); const e = c && typeof c.enemies === 'function' ? c.enemies() : null; return e ? e.killAll() : { killed: 0 }; });
   // INTEGRATOR R4: 'kill' takes the hero's life through the combat kit (kneel, dissolve, then the death scene)
   debug.provide.cheat('kill', () => { const c = /** @type {any} */ (manager.current()); const p = P(); if (c && p && typeof c.kit === 'function') c.kit().killPlayer(p); return { dead: !!p?.dead }; });
+  // R4-fix (perf-bugs): 'spawn <type> [n] [x] [y]' puts n enemies of a type into the room (stress and light-cap tests).
+  // They stand around (x, y) (default: 60 px ahead of the hero, at its feet), 22 px apart; walkers snap to the ground.
+  debug.provide.cheat('spawn', (type = 'needle_neck', n = 1, x, y) => {
+    const c = /** @type {any} */ (manager.current()), p = P();
+    const es = c && typeof c.enemies === 'function' ? c.enemies() : null;
+    if (!es || !p) return { error: 'no enemy system in this scene', spawned: 0 };
+    const count = Math.max(1, Math.min(32, Number(n) | 0)), bx = x === undefined ? p.x + 6 + p.facing * 60 : Number(x), by = y === undefined ? p.y + 28 : Number(y);
+    let spawned = 0;
+    try { for (let i = 0; i < count; i++) { es.spawn(String(type), bx + (i - (count - 1) / 2) * 22, by, { wave: 99 }); spawned++; } }
+    catch (err) { return { error: String((/** @type {any} */ (err))?.message ?? err), spawned }; }
+    return { spawned, alive: es.alive() };
+  });
   debug.provide.cheat('boon', (id) => ({ error: 'boons are not built yet', id }));
   // SHELL additions: open menus for captures, start a talk, raise a toast
   debug.provide.cheat('menu', (which = 'pause') => {

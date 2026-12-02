@@ -2,13 +2,14 @@
 // Wheel Court, with the Descent Gate on the right edge. Room format v1, 88 x 34 tiles.
 //
 // Layout (x in tiles). Walkway top = row 30 (the camera rests there: view rows 11.5-34).
-//    0-13  Shore of Waking   flooded floor one tile down (row 31) under 4 px of mirror water;
-//                            spawns 'start' and 'shore'; the pool rim is the step up at x 14 (Bo)
+//    0-13  Shore of Waking   wet flagstones under a film, level with the quay (R4-fix: no kerb);
+//                            spawns 'start' and 'shore'; Bo sits on the coping at x 14
 //   14-20  quay              Yid the Mirror (x 16.5-19.5), the rope-lift shelf (one-way, row 27)
 //   21-45  Lamp Cloister     niche wall (48 niches, 7 lit) on the back plane, Wen; gallery deck
 //                            (one-way, row 23) reached from the shelf
 //   46-77  Wheel Court       open to the far planes: the broken Wheel, the moon, Tsel's reed boat
-//   78-88  Descent Gate      gate wall, waterfall into the floor, the door 'descent' (right edge)
+//   72-77  Smithy stair      six one-way treads up to the gate wall (R4-fix); rack, mask wall, Kaal, anvil, forge
+//   78-88  Descent Gate      gate wall, the Descent arch with the waterfall in it, the door 'descent' (right edge)
 //
 // The room carries `hooks` (docs/contract-requests.md, R4 HUB -> SHELL): hooks.bake repaints every
 // layer with the hub painters (src/game/art/hub/**), hooks.runtime runs flames, pennants, mist, the
@@ -24,11 +25,15 @@ const grid = (f) => Array.from({ length: H }, (_, y) => Array.from({ length: W }
 
 const tiles = grid((x, y) => {
   if (x <= 1 && y >= 22) return '#';                                  // left ruin
-  if (y >= 31) return x < 14 ? '#' : '~';                             // Shore floor / mirror water under the quay
-  if (y === 30) return x >= 14 ? '#' : '.';                           // quay walkway
-  if (x >= 85 && y >= 20 && y <= 26) return '#';                      // gate lintel above the Descent
+  if (y >= 31) return '~';                                            // mirror water under the quay
+  // R4-fix (fresh-observer): ONE floor level from the Shore to the Descent. The Shore used to lie a tile lower and its
+  // kerb at x 224 stopped a player holding Right dead, two seconds after the first spawn.
+  if (y === 30) return '#';                                           // Shore + quay walkway
   if (y === 23 && x >= 22 && x <= 43) return '=';                     // cloister gallery
   if (y === 27 && x >= 18 && x <= 20) return '=';                     // rope-lift shelf
+  // the Smithy stair: six one-way treads rising to the gate wall. One-way, so walking the quay never meets a riser
+  // (16 px solid steps would be the kerb again); you jump up them and drop back through.
+  if (x >= G.STAIR_C0 && x < G.STAIR_C0 + G.STAIR_N && y === 29 - (x - G.STAIR_C0)) return '=';
   return '.';
 });
 
@@ -67,33 +72,40 @@ export default {
   tiles,
   back,
   markers: [
-    { type: 'spawn', id: 'start', x: 8.5, y: 31 },
-    { type: 'spawn', id: 'shore', x: 8.5, y: 31 },
+    { type: 'spawn', id: 'start', x: 8.5, y: 30 },
+    { type: 'spawn', id: 'shore', x: 8.5, y: 30 },
     { type: 'door', id: 'descent', x: 87, y: 30, h: 3, side: 'right', to: { room: 'test', door: 'start' } },
     // talk zones (play.js reads triggers named npc:<id>) and the gate
     { type: 'trigger', id: 'npc:bo', x: 12.6, y: 27, w: 3, h: 3 },
     { type: 'trigger', id: 'npc:yid', x: 16.2, y: 26, w: 3.6, h: 4 },
     { type: 'trigger', id: 'npc:wen', x: 31.2, y: 27, w: 3.6, h: 3 },
-    { type: 'trigger', id: 'gate', x: 84, y: 26, w: 3, h: 4 },
+    { type: 'trigger', id: 'gate', x: 85.1, y: 26, w: 2.6, h: 4 },   // the mouth of the Descent arch (clear of the forge)
     // Lighting recipe (WORLD_BIBLE §4, DESIGN_LOCK palettes.hub). Every light has a painted emitter:
     // the moon (far plane), the niche lamps, the forge mouth, the gate lamp.
     // moon pools: silver-indigo point lights that add to the directional key on the court, the Shore and the gate
     { type: 'light', kind: 'moon', x: 59, y: 15, z: 90, radius: 460, color: '#c4cad8', intensity: 1.25 },
     { type: 'light', kind: 'moon', x: 7, y: 22, z: 70, radius: 300, color: '#c4cad8', intensity: 1.6 },
     { type: 'light', kind: 'moon', x: 80.5, y: 17.5, z: 60, radius: 230, color: '#c4cad8', intensity: 1.0 },
-    // warm cloister fill: the aggregated area light for the niches, split in two so the wall is even
-    // both sit mid-bay, clear of the play-plane posts, and cast: the posts' shadows fan across the lamp wall
-    { type: 'light', kind: 'lamp', x: 24.3, y: 27.2, z: 30, radius: 180, color: '#f0a93a', intensity: 1.25, flicker: 0.05, castsShadow: true },
-    { type: 'light', kind: 'lamp', x: 36.2, y: 27.2, z: 30, radius: 180, color: '#f0a93a', intensity: 1.25, flicker: 0.05, castsShadow: true },
-    { type: 'light', kind: 'lamp', x: 31, y: 20.4, z: 22, radius: 110, color: '#f0a93a', intensity: 0.6, flicker: 0.05 },
-    // the niche light pooling on the quay stones (unshadowed, low: the lamps' ground bounce)
-    { type: 'light', kind: 'bounce', x: 27, y: 29.7, z: 9, radius: 96, color: '#f0a93a', intensity: 0.8 },
-    { type: 'light', kind: 'bounce', x: 34, y: 29.7, z: 9, radius: 96, color: '#f0a93a', intensity: 0.8 },
-    { type: 'light', kind: 'bounce', x: 41, y: 29.7, z: 9, radius: 96, color: '#f0a93a', intensity: 0.8 },
-    // forge accent: the hub's strongest warm source
-    { type: 'light', kind: 'forge', x: 81.9, y: 28.9, z: 16, radius: 160, color: '#f07020', intensity: 1.0, flicker: 0.25 },
+    // warm cloister fill (DESIGN_LOCK accent lamp_cloister, aggregated). R4-fix (blind-ab, style-hub C2): the two fills
+    // no longer cast shadows and are a fifth as strong: the posts' fans cut the wall into hard warm and grey polygons
+    // "unrelated to distance from each flame". Each burning niche now carries the wall around it (hub_hooks.js).
+    { type: 'light', kind: 'lamp', x: 24.3, y: 27.2, z: 30, radius: 150, color: '#f0a93a', intensity: 0.22, flicker: 0.05 },
+    { type: 'light', kind: 'lamp', x: 36.2, y: 27.2, z: 30, radius: 150, color: '#f0a93a', intensity: 0.22, flicker: 0.05 },
+    // the niche light pooling on the quay stones (unshadowed, low: the lamps' ground bounce). Base strength 0.8: the
+    // shell's light rig (scenes/light_rig.js, look.bounceK 1.75) lifts every 'bounce' light to the critic's 1.4 and
+    // adds the rail's slat shadows; do not raise it here as well
+    { type: 'light', kind: 'bounce', x: 27, y: 29.7, z: 9, radius: 104, color: '#f0a93a', intensity: 0.8 },
+    { type: 'light', kind: 'bounce', x: 34, y: 29.7, z: 9, radius: 104, color: '#f0a93a', intensity: 0.8 },
+    { type: 'light', kind: 'bounce', x: 41, y: 29.7, z: 9, radius: 104, color: '#f0a93a', intensity: 0.8 },
+    // Kaal's forge: the hub's strongest warm source, in the forge mouth. R4-fix (style-hub P2): radius 160 -> 200 so it
+    // reaches the quay top between the stair and the Descent
+    { type: 'light', kind: 'forge', x: G.FORGE_X / 16, y: (G.FLOOR - 18) / 16, z: 18, radius: 200, color: '#f07020', intensity: 1.15, flicker: 0.25 },
+    // the forge glow on the quay stones in front of the mouth (low, unshadowed)
+    { type: 'light', kind: 'forgepool', x: (G.FORGE_X - 30) / 16, y: 29.7, z: 9, radius: 96, color: '#f07020', intensity: 1.1 },   // not kind 'bounce': the rig's rail slats do not belong under the forge
     // the 49th niche on the gate
-    { type: 'light', kind: 'lamp', x: 80, y: 24.1, z: 12, radius: 70, color: '#f0a93a', intensity: 0.9, flicker: 0.15 },
+    { type: 'light', kind: 'lamp', x: (G.GATE_X0 + 62) / 16, y: 365 / 16, z: 12, radius: 70, color: '#f0a93a', intensity: 0.9, flicker: 0.15 },
+    // the lantern over the Descent arch: the threshold's own light (fresh-observer: the exit had none)
+    { type: 'light', kind: 'lamp', x: (G.ARCH_X - 31) / 16, y: 420 / 16, z: 14, radius: 84, color: '#f0a93a', intensity: 1.0, flicker: 0.12 },
   ],
   env: {
     palette: 'hub',

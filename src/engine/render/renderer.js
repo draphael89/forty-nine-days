@@ -34,7 +34,7 @@ import { LOOK_DEFAULTS as LOOK, lookFromSearch, mergeLook, sanitizeLook, envFrom
 import { createLightSet, createShadowSlots, flickerFactor, UBO_FLOATS, MAX_SHADOW_ROWS, POINT_CONE } from './lights.js';
 import { buildOccluderMask, buildSkyMap, buildWaterMap, rippleAnchor, waterDepthAt, sunDirFromAngle, SKY_TEX_W, SKY_NO_HIT } from './shading.js';
 import { materialTable } from '../art/materials.js';
-import { paletteFor, REALM_SETS } from '../art/palette.js';
+import { paletteFor, REALM_SETS, rampColors } from '../art/palette.js';
 import { fnv1aHex } from '../core/math.js';
 
 /** Public debug views (HARNESS.md names + RENDER extras). */
@@ -45,15 +45,19 @@ const VIEW_CODE = VIEW;
 /** Look defaults (no blind verdict yet; see look.js). Re-exported for the spine's importers. */
 export const LOOK_DEFAULTS = LOOK;
 
-/** Instance flag bits (word 3, bits 16..31). */
-export const IF = Object.freeze({ FLIP_X: 1, SOLID: 2 });
+/** Instance flag bits (word 3, bits 16..31). HERO (R4-fix): the instance is the hero's body (rim, light clamp; see setHero). */
+export const IF = Object.freeze({ FLIP_X: 1, SOLID: 2, HERO: 4 });
 
+/** the soul-cyan steps the snap reserves for the hero (LOCK 3.2: scarf / slits #7ff6ff, heart #2fd3e0 and the step between) */
+const RESERVED_CYAN = new Set(rampColors('hero.soul_cyan').slice(-3));
 const WORDS = 6;
 const WHITE_NO_EMIT = 0x00ffffff;
 const CHUNK = 256;
 const BLOOM_PAD = 16;
 /** ripple ring buffer and shimmer regions per frame (FS_POST array sizes) */
 export const MAX_RIPPLES = 16, MAX_SHIMMER = 8;
+/** cast-shadow bands across water per frame (FS_POST u_wSh) */
+export const MAX_WATER_SHADOWS = 4;
 
 /**
  * @typedef {import('./atlas.js').Region} Region
@@ -116,6 +120,10 @@ export function createRenderer(canvas, opts = {}) {
   let envShimmer = /** @type {{ x: number, y: number, w: number, h: number, k?: number }[]} */ ([]);
   const shimData = new Float32Array(MAX_SHIMMER * 4), shimK = new Float32Array(MAX_SHIMMER);
   let nShim = 0;
+  // R4-fix: per-frame water shadow bands, the hero tag for sprites queued between tagHero(true/false), the hero rim
+  const wShData = new Float32Array(MAX_WATER_SHADOWS * 4), wShCol = new Float32Array(3);
+  let nWSh = 0, instTag = 0;
+  const heroRim = { r: 0, g: 0, b: 0, dx: 0, dy: 0, on: false };
   // ripples: a ring buffer of (centre x, centre y, birth tick, strength). Ages are derived from the
   // frame's sim tick, so the rings are a pure function of (birth tick, tick): capture() re-renders them
   // unchanged and a bulk step(n) draws what n single steps draw.
@@ -152,7 +160,7 @@ export function createRenderer(canvas, opts = {}) {
   const CLEAR0 = new Float32Array([0, 0, 0, 0]), CLEAR1 = new Float32Array([0, 0, 0.5, 0.5]), CLEAR2 = new Float32Array([1, 0, 0, 0]), CLEARD = new Float32Array([1]);
 
   const stats = {
-    drawCalls: 0, lights: 0, instances: 0, chunks: 0, quality: quality.name, scale: 1, floatTargets: false, lost: false,
+    drawCalls: 0, lights: 0, lightsDropped: 0, instances: 0, chunks: 0, quality: quality.name, scale: 1, floatTargets: false, lost: false,
     shadowLights: 0, polarRebuilds: 0, polarRebuildsTotal: 0, sun: false, sky: false, bloomLevels: quality.bloomLevels,
     rc: quality.rc, restores: 0, lutSource: 'none', lutWorker: 'idle', occluder: /** @type {any} */ (null),
     water: /** @type {any} */ (null), ripples: 0, shimmer: 0, post: false, lookDropped: /** @type {string[]} */ ([]),
@@ -313,7 +321,8 @@ export function createRenderer(canvas, opts = {}) {
   function uploadPalette() {
     if (!lutEntry) return;
     const pd = new Uint8Array(palette.length * 4);
-    for (let i = 0; i < palette.length; i++) { const c = palette[i]; pd[i * 4] = (c >> 16) & 255; pd[i * 4 + 1] = (c >> 8) & 255; pd[i * 4 + 2] = c & 255; pd[i * 4 + 3] = 255; }
+    // alpha marks the reserved soul-cyan steps (R4-fix, LOCK 3.2): the snap keeps them for the hero (FS_SNAP u_cyanGuard)
+    for (let i = 0; i < palette.length; i++) { const c = palette[i]; pd[i * 4] = (c >> 16) & 255; pd[i * 4 + 1] = (c >> 8) & 255; pd[i * 4 + 2] = c & 255; pd[i * 4 + 3] = RESERVED_CYAN.has(c) ? 128 : 255; }
     gl.deleteTexture(G.palTex);
     G.palTex = tex2d(palette.length, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, pd);
     gl.bindTexture(gl.TEXTURE_3D, G.lutTex);
@@ -538,6 +547,11 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform3fv(pr.u('u_shaftCol'), env.shaftCol);
     gl.uniform1f(pr.u('u_landK'), look.landK); gl.uniform1f(pr.u('u_landDepth'), Math.max(1, look.landDepth));
     gl.uniform1f(pr.u('u_landReach'), Math.max(1, look.landReach)); gl.uniform1f(pr.u('u_landBands'), look.landBands);
+    gl.uniform1f(pr.u('u_barSoft'), look.barSoft);
+    const rk = heroRim.on ? /** @type {number} */ (look.heroRimK) : 0;
+    gl.uniform4f(pr.u('u_heroRim'), heroRim.r, heroRim.g, heroRim.b, rk);
+    gl.uniform2i(pr.u('u_heroRimDir'), heroRim.dx, heroRim.dy);
+    gl.uniform2f(pr.u('u_heroL'), look.heroLo, look.heroHi);
     quad(pr, 0, 0, TARGET_W, TARGET_H, TARGET_W, TARGET_H);
   }
 
@@ -597,6 +611,7 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform1f(pr.u('u_dustDensity'), look.dustDensity); gl.uniform1f(pr.u('u_bloomK'), env.bloomK);
     gl.uniform1f(pr.u('u_fogGrad'), look.fogGrad); gl.uniform1f(pr.u('u_horizon'), look.horizon); gl.uniform1f(pr.u('u_vignette'), look.vignette);
     gl.uniform1f(pr.u('u_shaftOpen'), look.shaftOpen); gl.uniform1f(pr.u('u_shaftWide'), Math.max(1, look.shaftWide));
+    gl.uniform1f(pr.u('u_bloomFar'), look.bloomFar);
     // the fog band sits where it would on screen with the camera mid-room, fixed in each layer's world px
     const cMid = Math.max(0, roomH - VIEW_H) / 2;
     for (let l = 0; l < LAYER_COUNT; l++) bandArr[l] = Math.floor(cMid * env.parallax[l][1]) - MARGIN;
@@ -643,6 +658,11 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform1f(pr.u('u_wGlintMax'), look.waterGlintMax); gl.uniform1f(pr.u('u_wRingK'), look.waterRing);
     gl.uniform1f(pr.u('u_ripSpeed'), look.rippleSpeed); gl.uniform1f(pr.u('u_ripLife'), life);
     gl.uniform1f(pr.u('u_wAnchor'), look.waterAnchor); gl.uniform1f(pr.u('u_store'), G.store);
+    gl.uniform1f(pr.u('u_wFar'), look.waterFar); gl.uniform1f(pr.u('u_wFarScale'), Math.max(1, look.waterFarScale));
+    gl.uniform1f(pr.u('u_wFarSkip'), Math.max(0, Math.round(look.waterFarSkip))); gl.uniform1f(pr.u('u_wRefMax'), look.waterRefMax);
+    const nws = look.waterShadowK > 0 ? nWSh : 0;
+    gl.uniform1i(pr.u('u_nWSh'), nws);
+    if (nws) { gl.uniform4fv(pr.u('u_wSh[0]'), wShData, 0, nws * 4); gl.uniform3fv(pr.u('u_wShCol'), wShCol); }
     quad(pr, 0, 0, TARGET_W, TARGET_H, TARGET_W, TARGET_H);
   }
 
@@ -651,7 +671,8 @@ export function createRenderer(canvas, opts = {}) {
     const pr = G.P.snap;
     gl.useProgram(pr.p);
     bindTex(pr, 0, 'u_comp', fromPost ? G.postTex : G.compTex); bindTex(pr, 1, 'u_pal', G.palTex); bindTex(pr, 2, 'u_lut', G.lutTex, gl.TEXTURE_3D);
-    bindTex(pr, 3, 'u_g2', G.g2); bindTex(pr, 4, 'u_g0', G.g0);
+    bindTex(pr, 3, 'u_g2', G.g2); bindTex(pr, 4, 'u_g0', G.g0); bindTex(pr, 5, 'u_mat', G.matTex);
+    gl.uniform1i(pr.u('u_cyanGuard'), look.cyanGuard > 0 ? 1 : 0);
     gl.uniform2iv(pr.u('u_layerCam[0]'), layerCam);
     gl.uniform1i(pr.u('u_th'), TARGET_H);
     gl.uniform1i(pr.u('u_snap'), code === 0 && palette.length > 0 ? 1 : 0);
@@ -704,7 +725,12 @@ export function createRenderer(canvas, opts = {}) {
 
   function present() {
     const dpr = (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1;
-    const cw = Math.max(1, Math.round((canvas.clientWidth || VIEW_W) * dpr)), ch = Math.max(1, Math.round((canvas.clientHeight || VIEW_H) * dpr));
+    let cw = Math.max(1, Math.round((canvas.clientWidth || VIEW_W) * dpr)), ch = Math.max(1, Math.round((canvas.clientHeight || VIEW_H) * dpr));
+    // R4-fix (perf-bugs): a window smaller than one 640x360 frame used to CROP it (no HUD, no hero at 300x200).
+    // The backing store then stays one internal frame and the page shrinks it to fit (index.html: object-fit: contain).
+    const shrunk = cw < VIEW_W || ch < VIEW_H;
+    if (shrunk) { cw = VIEW_W; ch = VIEW_H; }
+    stats.shrunk = shrunk;
     if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
     const k = opts.scale && opts.scale > 0 ? opts.scale | 0 : Math.max(1, Math.floor(Math.min(cw / VIEW_W, ch / VIEW_H)));
     stats.scale = k;
@@ -736,6 +762,10 @@ export function createRenderer(canvas, opts = {}) {
     lights.select(camX, camY, TARGET_W, TARGET_H, quality.maxLights);
     stats.shadowLights = lights.assignShadows(slots, quality.pointShadows && occ ? quality.shadowRows : 0);
     stats.lights = lights.pack(uboData, camX, camY);
+    // R4-fix (perf-bugs): how many in-view lights lost their place to the tier's cap this frame. The order is
+    // lights.js select(): squared distance from the view centre / summed intensity, ties by insertion order, so
+    // the far, dim lights at the frame's edge go first and a light near the hero is the last to go.
+    stats.lightsDropped = lights.dropped;
     gl.bindBuffer(gl.UNIFORM_BUFFER, G.ubo);
     gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uboData);
     gl.bindBuffer(gl.UNIFORM_BUFFER, null);
@@ -773,9 +803,9 @@ export function createRenderer(canvas, opts = {}) {
   }
 
   /** queue one light (positional core of addLight) */
-  function queueLight(x, y, z, radius, color, intensity, flicker, castsShadow, dirX, dirY, cosIn, cosOut) {
+  function queueLight(x, y, z, radius, color, intensity, flicker, castsShadow, dirX, dirY, cosIn, cosOut, slatS = 0, slatD = 0, slatK = 0, slatP = 0) {
     const k = intensity * flickerFactor(x, y, tick, flicker);
-    lights.add(x, y, z, radius, ((color >> 16) & 255) / 255 * k, ((color >> 8) & 255) / 255 * k, (color & 255) / 255 * k, castsShadow, dirX, dirY, cosIn, cosOut);
+    lights.add(x, y, z, radius, ((color >> 16) & 255) / 255 * k, ((color >> 8) & 255) / 255 * k, (color & 255) / 255 * k, castsShadow, dirX, dirY, cosIn, cosOut, slatS, slatD, slatK, slatP);
   }
 
   // ---- public API ---------------------------------------------------------------------------
@@ -909,7 +939,37 @@ export function createRenderer(canvas, opts = {}) {
         layerCam[l * 2 + 1] = Math.floor(camera.y * env.parallax[l][1]) - MARGIN;
       }
       for (let i = 0; i < buckets.length; i++) if (buckets[i]) buckets[i].n = 0;
-      hud.n = 0; lights.clear(); stats.instances = 0; nShim = 0;
+      hud.n = 0; lights.clear(); stats.instances = 0; nShim = 0; nWSh = 0; instTag = 0; heroRim.on = false;
+    },
+    /**
+     * R4-fix (LOCK 6.4): sprites queued while this is on are the hero's body. The light pass holds the light on their
+     * non-emissive pixels between look.heroLo and look.heroHi and, when `rim` is given, paints the outermost pixel on
+     * the side facing (dx, dy) with the rim colour. Call tagHero(true, rim) before the hero's draw and tagHero(false)
+     * after it; the tag ends with the frame.
+     * @param {boolean} on @param {{ color: number, dx: number, dy: number } | null} [rim] colour 0xRRGGBB; (dx, dy) the
+     *   screen-space direction TO the room's cool light (y down), any length
+     */
+    tagHero(on, rim = null) {
+      instTag = on ? IF.HERO : 0;
+      if (on && rim) {
+        heroRim.r = ((rim.color >> 16) & 255) / 255; heroRim.g = ((rim.color >> 8) & 255) / 255; heroRim.b = (rim.color & 255) / 255;
+        heroRim.dx = Math.abs(rim.dx) > 0.3 ? Math.sign(rim.dx) : 0; heroRim.dy = Math.abs(rim.dy) > 0.3 ? Math.sign(rim.dy) : 0;
+        heroRim.on = true;
+      }
+    },
+    /** The sky / moon key's screen-space direction TO the light ({ dx, dy }, y down), or null when the room has none. */
+    sunToLight: () => (sun.on ? { dx: -sun.dirX, dy: -sun.dirY } : null),
+    /**
+     * R4-fix (LOCK 4.4): a cast-shadow band across the water for THIS frame (the hub Wheel's spoke shadows). It
+     * starts at world x on the first water row under it and slides `dxPerRow` px sideways per px of depth, widening
+     * toward the viewer; drawn in `color` (the room's darkest water step) at look.waterShadowK. Up to 4 per frame.
+     * @param {number} x world px (play layer) @param {number} dxPerRow @param {number} halfWidth px @param {number} color 0xRRGGBB
+     */
+    waterShadow(x, dxPerRow, halfWidth, color) {
+      if (nWSh >= MAX_WATER_SHADOWS) return false;
+      wShData[nWSh * 4] = x - layerCam[LAYER.PLAY * 2]; wShData[nWSh * 4 + 1] = dxPerRow; wShData[nWSh * 4 + 2] = halfWidth; wShData[nWSh * 4 + 3] = Math.min(1, /** @type {number} */ (look.waterShadowK));
+      col01(color, wShCol); nWSh++;
+      return true;
     },
 
     /** Queue every room chunk that overlaps the view. */
@@ -930,7 +990,7 @@ export function createRenderer(canvas, opts = {}) {
       x = Math.round(x); y = Math.round(y);
       const cx = layerCam[layer * 2], cy = layerCam[layer * 2 + 1];
       if (x >= cx + TARGET_W || y >= cy + TARGET_H || x + reg.w <= cx || y + reg.h <= cy) return;
-      pushWorld(reg.page, x, y, reg.w, reg.h, reg.x, reg.y, layer, z, flipX ? IF.FLIP_X : 0,
+      pushWorld(reg.page, x, y, reg.w, reg.h, reg.x, reg.y, layer, z, (flipX ? IF.FLIP_X : 0) | instTag,
         rgbaWord(flash, Math.round(Math.max(0, Math.min(1, flashAmt)) * 255)), rgbaWord(tint, Math.round(Math.max(0, Math.min(1, emissive)) * 255)));
     },
     /** Object form of sprite() (allocates if the caller builds literals per frame). @param {SpriteInst} s */
@@ -958,10 +1018,14 @@ export function createRenderer(canvas, opts = {}) {
         r.spotLight(l.x, l.y, l.z ?? 24, l.radius, l.color, l.intensity, l.angle ?? 90, l.cone ?? 30, l.soft ?? 8, l.flicker ?? 0, !!l.castsShadow);
         return;
       }
-      // kind 'bounce' (bake.js ground bounce under torches) is scaled by look.bounceK (R3 FIXER, review F5)
-      const k = l.kind === 'bounce' ? look.bounceK : 1;
+      // kind 'bounce' (bake.js ground bounce under torches) is scaled by look.bounceK (R3 FIXER, review F5);
+      // kind 'pool' (the floor pool under a lantern) by look.poolK (R4-fix). A light may carry a slat cookie:
+      // slats { spacing (rad between bands), duty (dark share), depth (darkness), phase }.
+      const k = l.kind === 'bounce' ? look.bounceK : l.kind === 'pool' ? look.poolK : 1;
       if (k <= 0) return;
-      queueLight(l.x, l.y, l.z ?? 24, l.radius, l.color, l.intensity * k, l.flicker ?? 0, !!l.castsShadow, 0, 0, POINT_CONE, POINT_CONE);
+      const s = /** @type {any} */ (l).slats;
+      queueLight(l.x, l.y, l.z ?? 24, l.radius, l.color, l.intensity * k, l.flicker ?? 0, !!l.castsShadow, 0, 0, POINT_CONE, POINT_CONE,
+        s ? s.spacing : 0, s ? s.duty ?? 0.3 : 0, s ? s.depth ?? 0.7 : 0, s ? s.phase ?? 0 : 0);
     },
     /** Positional point light (allocation-free). */
     light(x, y, z, radius, color, intensity, flicker = 0, castsShadow = false) {

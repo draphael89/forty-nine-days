@@ -123,9 +123,11 @@ export function paintRingArc(k, kind = 'hp') {
     const mid = (rBandOut + rBandIn) / 2;
     if (kind === 'fading') { px(b, x, y, ((x + y) & 1) ? HC.text1 : HC.grey1); continue; }      // recently lost: paler, and broken up
     // S9a: the outer half of the band is the deeper teal, the inner half the brighter cyan
-    let col = d > mid + 0.2 ? HC.cy1 : HC.cy2;
-    if (d <= rBandIn + 1.1) col = HC.cy3;                              // inner highlight line
-    if (k < steps && t - lost < 0.014) col = HC.cy4;                   // leading cap
+    // R4-fix (blind-ab): one soul-cyan step down across the band (cy1/cy2/cy3/cy4 -> cy0/cy1/cy2/cy3): the ring was
+    // the most saturated thing on screen and pulled the eye off the scene's emitters; the heart inside keeps its steps
+    let col = d > mid + 0.2 ? HC.cy0 : HC.cy1;
+    if (d <= rBandIn + 1.1) col = HC.cy2;                              // inner highlight line
+    if (k < steps && t - lost < 0.014) col = HC.cy3;                   // leading cap
     px(b, x, y, col);
   }
   return b;

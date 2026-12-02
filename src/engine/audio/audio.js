@@ -359,7 +359,9 @@ export function createAudio(opts = {}) {
         events.on('player:hurt', () => { sfx('player_hurt'); duck(0.6, 0.2, 0.03, 0.5); }),
         events.on('player:die', () => { sfx('death'); duck(0.2, 2.2, 0.08, 1.5); }),
         events.on('player:heal', () => sfx('lamp_light')),
-        events.on('hit', (a, b, dmg, flags) => sfx((flags & 4) ? 'slash_heavy' : 'hit_flesh')),
+        // R4-fix (combat-feel): the impact voice follows the hit's weight (HITF: FINISHER 2, HEAVY 4, PLUNGE 16);
+        // a heavy hit used to request the heavy SWING, and the finisher sounded like a light hit
+        events.on('hit', (a, b, dmg, flags) => sfx(hitVoice(flags))),
         events.on('kill', (id, x, y) => { sfx('enemy_hurt', posOpt(x, y)); duck(0.7, 0.15, 0.02, 0.4); }),
         // INTEGRATOR R4: enemies emit ('telegraph', id, kind, ticks); each kind has its own voice (synth.js)
         events.on('telegraph', (id, kind) => sfx(kind === 'bite' ? 'preta_bite' : kind === 'fold' ? 'moth_fold' : kind === 'rattle' ? 'abacus_rattle' : 'telegraph')),
@@ -386,4 +388,13 @@ export function createAudio(opts = {}) {
   /** reused option object for positional sounds (sfx() reads it synchronously) */
   function posOpt(x, y) { scratch.x = x; scratch.y = y; return scratch; }
   return audio;
+}
+
+/**
+ * The impact voice of a hit (R4-fix): plunge, then finisher, then heavy, else the light flesh hit.
+ * @param {number} flags HITF bits ('hit' event) @returns {'hit_plunge'|'hit_finisher'|'hit_heavy'|'hit_flesh'}
+ */
+export function hitVoice(flags) {
+  const f = flags | 0;
+  return (f & 16) ? 'hit_plunge' : (f & 2) ? 'hit_finisher' : (f & 4) ? 'hit_heavy' : 'hit_flesh';
 }

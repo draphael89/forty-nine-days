@@ -96,7 +96,8 @@ export function createEnemyView(renderer) {
         const e = list[i];
         const fade = e.dying ? Math.max(0, 1 - e.st / 40) : 1;
         if (fade <= 0) continue;
-        if (e.type === 'needle_neck') light(e.cx + e.facing * 3, e.feetY - 16, 10, 26, EMBER, 0.5 * fade, 0.25);
+        // R4-fix (characters critic 9): the belly LIGHTS the torso and the floor under it (0.5 at radius 26 was a dim ring)
+        if (e.type === 'needle_neck') light(e.cx + e.facing * 3, e.feetY - 15, 12, 34, EMBER, 0.85 * fade * (e.emis ?? 1), 0.25);
         else if (e.type === 'lantern_moth') light(e.cx, e.cy, 16, VERB.lantern_moth.light_radius, LANTERN, 0.85 * (e.lightK ?? 1) * fade, 0.15);
       }
       const P = sys.projectiles.pool;

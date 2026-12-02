@@ -6,9 +6,10 @@
 //   pennants      two verlet strings (ruin -> cloister eave, cloister roof -> gate tower) carrying
 //                 repainted sway frames of the prayer flags
 //   mist          a 1.5-tile band drifting 4 px/s on the back water (far plane 2, behind the walls)
-//   waterfall     falling highlights on the Descent Gate's curtain, foam at the floor slot
-//   boat          Tsel's reed boat bobbing behind the quay, its lantern a moving light
-//   NPCs          Wen (4 frames, lamp-crown light), Bo (3), Yid (4, + the hero's cyan reflection, 2 ticks late)
+//   waterfall     falling highlights on the Descent Gate's curtain, foam and a cool light at the floor slot
+//   boat          Tsel's reed boat bobbing behind the quay, its lantern a moving light, Tsel standing in it
+//   NPCs          Wen (4 frames, lamp-crown light), Bo (3), Yid (4, + the hero's cyan reflection, 2 ticks late),
+//                 Tsel (3) and Kaal (4): bodies only (R4-fix)
 // DOM-free. Owner: HUB (R4).
 
 import { MAT } from '../../../engine/art/materials.js';
@@ -17,21 +18,22 @@ import { bakeArt } from '../../../engine/art/registry.js';
 import { hash2 } from '../../../engine/core/rng.js';
 import { createVerlet, makeRope } from '../../../engine/phys/verlet.js';
 import { paintSky, paintFar1, paintFar2, HORIZON } from '../../art/hub/far.js';
-import { paintBack, paintPlay, paintFront, paintFg, nicheList, NICHE } from '../../art/hub/struct.js';
+import { paintBack, paintPlay, paintFront, paintFg, nicheList, nicheFlame, FALL } from '../../art/hub/struct.js';
 import { R, G } from '../../art/hub/kit.js';
 import '../../art/hub/props.js';
 
 /** Free-standing butter lamps on the quay (feet centre x; they stand on the walkway). */
-const STANDS = Object.freeze([246, 824, 1142]);
-/** Waterfall curtain (world px): x0, width, top. It falls into the floor slot at G.FLOOR. */
-const FALL = Object.freeze({ x: G.PXW - 33, w: 22, top: 236 });
+const STANDS = Object.freeze([246, 824, 1126]);
 const BOAT = Object.freeze({ x: 984, y: G.FLOOR - 30 });
-const NPC = Object.freeze({ bo: { x: 14 * 16 + 9, y: G.FLOOR - 3 }, yid: { x: 18 * 16, y: G.FLOOR }, wen: { x: 33 * 16, y: G.FLOOR } });
+const NPC = Object.freeze({ bo: { x: 14 * 16 + 9, y: G.FLOOR - 3 }, yid: { x: 18 * 16, y: G.FLOOR }, wen: { x: 33 * 16, y: G.FLOOR },
+  // R4-fix (style-hub X1): Tsel stands in his boat, Kaal at his anvil. Bodies only: their lines and talk zones are the
+  // shell's (no npc: trigger yet, so no prompt promises a conversation that does not exist)
+  tsel: { x: BOAT.x + 38, y: BOAT.y + 27 }, kaal: { x: G.KAAL_X, y: G.FLOOR } });
 
 /** Every lit flame in the room: [x, baseY (the flame's lower pixel), layer]. Stable order by id. */
 function flameList(seed) {
   const out = [];
-  for (const n of nicheList(seed)) if (n.lit) out.push([n.x + NICHE.w / 2, n.y + NICHE.h - 8, LAYER.BACK]);
+  for (const n of nicheList(seed)) if (n.lit) { const [fx, fy] = nicheFlame(n); out.push([fx, fy, LAYER.BACK]); }
   for (const sx of STANDS) out.push([sx, G.FLOOR - 20, LAYER.BACK]);
   return out;
 }
@@ -50,12 +52,8 @@ export function dressHub(room, baked, seed) {
   // free-standing lamps are static: baked into the back plane (the hero walks in front of them)
   const stand = bakeArt('hub.lampstand', { lit: true }, 1);
   for (const sx of STANDS) back.blit(stand, sx - 5, G.FLOOR - 24);
-  // the waterfall's body: a calm pale curtain in front of the Descent (the hero steps through it)
-  for (let y = FALL.top; y < G.FLOOR + 2; y++) for (let x = 0; x < FALL.w; x++) {
-    const col = hash2(seed ^ 0x77, x >> 1) % 7, edge = x === 0 || x === FALL.w - 1;
-    if (edge && (hash2(seed ^ 0x78, y >> 2) & 3) === 0) continue;                    // ragged sides
-    front.set(FALL.x + x, y, edge ? R.mist[0] : col === 0 ? R.mist[2] : col === 1 ? R.mist[0] : R.mist[1], MAT.FX_MOTE, 2, 70, 0, 0);
-  }
+  // (R4-fix X4 / fresh-observer) the waterfall's body is paintBack's now: on the BACK plane, so the hero is never
+  // hidden behind it at the Descent
   play.deriveNormals({ strength: 0.5 }); back.deriveNormals({ strength: 0.4 }); front.deriveNormals({ strength: 0.4 });
   baked.layers.length = 0;
   baked.layers.push(
@@ -69,7 +67,9 @@ export function dressHub(room, baked, seed) {
   );
   const fl = flameList(seed);
   for (let i = 0; i < fl.length; i++) {
-    baked.lights.push({ id: 100 + i, x: fl[i][0] + 0.5, y: fl[i][1] - 1, z: 10, radius: i < fl.length - STANDS.length ? 40 : 64, color: 0xf0a93a, intensity: 0.95, flicker: 0.22, castsShadow: false, kind: 'lamp' });
+    // R4-fix (blind-ab hub wall): each burning niche lights its own neighbourhood (radius 40 -> 76), so the warm on the
+    // cloister wall falls off radially from the flames; the two bay-wide shadow-casting fills are gone (hub_room.js)
+    baked.lights.push({ id: 100 + i, x: fl[i][0] + 0.5, y: fl[i][1] - 1, z: 10, radius: i < fl.length - STANDS.length ? 76 : 64, color: 0xf0a93a, intensity: i < fl.length - STANDS.length ? 0.72 : 0.95, flicker: 0.22, castsShadow: false, kind: 'lamp' });
   }
   // resolveEnv (world/room.js) keeps only the R3 env fields: hand the renderer the R4 ones (look, water, grade, fogColors)
   const src = room.def?.env ?? {}, env = /** @type {any} */ (room.env);
@@ -88,6 +88,8 @@ export function createHubRuntime(deps) {
   const wen = [0, 1, 2, 3].map((f) => add('hub.wen', { frame: f }, `wen${f}`));
   const bo = [0, 1, 2].map((f) => add('hub.bo', { frame: f }, `bo${f}`));
   const boat = add('hub.boat', {}, 'boat'), mist = add('hub.mist', { variant: 0 }, 'mist');
+  const tsel = [0, 1, 2].map((f) => add('hub.tsel', { frame: f }, `tsel${f}`));
+  const kaal = [0, 1, 2, 3].map((f) => add('hub.kaal', { frame: f }, `kaal${f}`));
   /** pennant regions: [colour * 3 + sway] */
   const pen = [];
   for (let c = 0; c < 3; c++) for (let s = 0; s < 3; s++) pen.push(add('hub.pennant', { colour: c, sway: s }, `pen${c}${s}`));
@@ -108,7 +110,7 @@ export function createHubRuntime(deps) {
 
   // waterfall highlights: column, speed (px/tick), phase, length
   const NW = 16, WF = new Int32Array(NW * 4), fallH = G.FLOOR - FALL.top;
-  for (let i = 0; i < NW; i++) { WF[i * 4] = 1 + (hash2(seed ^ 0xa1, i) % (FALL.w - 2)); WF[i * 4 + 1] = 2 + (hash2(seed ^ 0xa2, i) % 3); WF[i * 4 + 2] = hash2(seed ^ 0xa3, i) % fallH; WF[i * 4 + 3] = 4 + (hash2(seed ^ 0xa4, i) % 7); }
+  for (let i = 0; i < NW; i++) { WF[i * 4] = 4 + (hash2(seed ^ 0xa1, i) % (FALL.w - 8)); WF[i * 4 + 1] = 2 + (hash2(seed ^ 0xa2, i) % 3); WF[i * 4 + 2] = hash2(seed ^ 0xa3, i) % fallH; WF[i * 4 + 3] = 4 + (hash2(seed ^ 0xa4, i) % 7); }
 
   const lagX = new Float64Array(3);       // the hero's x, 0-2 ticks ago (Yid's reflection lags two frames)
   let tick = 0, hasHero = false;
@@ -149,26 +151,33 @@ export function createHubRuntime(deps) {
           const dx = X[i + 1] - X[i], dy = Y[i + 1] - Y[i], n = Math.max(1, Math.ceil(Math.abs(dx)));
           for (let q = 0; q < n; q++) r.rect(Math.round(X[i] + (dx * q) / n), Math.round(Y[i] + (dy * q) / n), 1, 1, LAYER.BACK, 220, ROPE, MAT.ROPE, 0, 3);
           if (i > first && (i - first) % 2 === 1) {
-            const vx = X[i] - PX[i], sway = vx > 0.035 ? 2 : vx < -0.035 ? 1 : 0, col = hash2(seed ^ 0x9e, i) % 3;
-            r.sprite(pen[col * 3 + sway], Math.round(X[i]) - 4, Math.round(Y[i]) + 1, LAYER.BACK, 221);
+            // maroon / slate in turn, the second maroon every fourth flag (R4-fix X6: keep the alternation readable)
+            const vx = X[i] - PX[i], sway = vx > 0.035 ? 2 : vx < -0.035 ? 1 : 0, q = (i - first) >> 1, col = q % 2 === 1 ? 2 : q % 4 === 2 ? 1 : 0;
+            r.sprite(pen[col * 3 + sway], Math.round(X[i]) - 6, Math.round(Y[i]) + 1, LAYER.BACK, 221);
             np++;
           }
         }
       }
       stats.pennants = np;
-      // ---- waterfall: falling highlights and foam where it enters the floor ----
+      // ---- waterfall: falling highlights and foam where it enters the floor. On the BACK plane with the curtain
+      // (the hero stands in front); mist 2-3 at low emissive, so nothing here snaps to #ffffff (R4-fix P3, LOCK 3.5) ----
       for (let i = 0; i < NW; i++) {
         const o = i * 4, y = FALL.top + ((t * WF[o + 1] + WF[o + 2]) % fallH), len = Math.min(WF[o + 3], G.FLOOR - y);
-        r.rect(FALL.x + WF[o], y, 1, len, LAYER.FRONT, 20, i & 1 ? R.mist[3] : R.mist[2], MAT.FX_MOTE, 0.45, 3);
+        r.rect(FALL.x + WF[o], y, 1, len, LAYER.BACK, 230, i & 1 ? R.mist[3] : R.mist[2], MAT.FX_MOTE, 0.2, 3);
       }
       for (let i = 0; i < 9; i++) {
         const hsh = hash2(seed ^ 0xf0a, i * 131 + ((t / 5) | 0));
-        r.rect(FALL.x - 3 + (hsh % (FALL.w + 6)), G.FLOOR - 1 - ((hsh >> 8) % 4), 1 + ((hsh >> 12) & 1), 1, LAYER.FRONT, 21, (hsh >> 14) & 1 ? R.mist[4] : R.mist[3], MAT.FX_MOTE, 0.5, 3);
+        r.rect(FALL.x - 4 + (hsh % (FALL.w + 8)), G.FLOOR - 1 - ((hsh >> 8) % 9), 1 + ((hsh >> 12) & 1), 1, LAYER.BACK, 231, (hsh >> 14) & 1 ? R.mist[3] : R.mist[2], MAT.FX_MOTE, 0.2, 3);
       }
+      // the foam's cool light on the threshold (moving: it breathes with the fall)
+      r.light(FALL.x + 11, G.FLOOR - 8, 14, 60, 0x939cb2, 0.75, 0.2, false);
       // ---- Tsel's boat behind the quay: a slow 1 px bob, the lantern is a moving light ----
       const bob = ((t / 48) | 0) & 1;
       r.sprite(boat, BOAT.x, BOAT.y + bob, LAYER.BACK, 200);
       r.light(BOAT.x + 13, BOAT.y + 10 + bob, 14, 76, LAMP[3], 0.85, 0.12, false);
+      // Tsel in the boat (he bobs with it and turns his lantern face to the hero), Kaal at the anvil facing the forge
+      r.sprite(tsel[((t / 40) | 0) % 3], NPC.tsel.x - 15, NPC.tsel.y - 44 + bob, LAYER.BACK, 201, player ? player.x + 6 < NPC.tsel.x : false);
+      r.sprite(kaal[((t / 26) | 0) & 3], NPC.kaal.x - 22, NPC.kaal.y - 58, LAYER.BACK, 210, false);
       // ---- NPCs (face the hero) ----
       const hx = player ? player.x + 6 : -1e9;
       const wf = ((t / 22) | 0) & 3, up = wf === 1 || wf === 2 ? 1 : 0;

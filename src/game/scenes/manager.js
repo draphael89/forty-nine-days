@@ -27,7 +27,11 @@ export const FADE_OUT = 11, FADE_IN = 14;
  */
 
 /**
- * @param {{ renderer: any, ui: any, events: any, hudOn: () => boolean, onSwap?: (name: string) => void }} deps
+ * @param {{ renderer: any, ui: any, events: any, hudOn: () => boolean, onSwap?: (name: string) => void,
+ *           onError?: (err: any, to: string, from: string) => void, fallback?: string }} deps
+ *   R4-fix: a transition whose enter() throws or rejects no longer leaves the screen black with input locked:
+ *   the error is reported (deps.onError, else console.error) and the manager cuts to deps.fallback (default 'hub',
+ *   then 'title'); if that fails too the transition simply ends on whatever scene is installed.
  */
 export function createSceneManager(deps) {
   const { renderer, ui, events } = deps;
@@ -60,6 +64,18 @@ export function createSceneManager(deps) {
   }
 
   let seq = 0; // transition token (see cut / update)
+  let failed = 0, lastError = '';
+  /** @param {any} err @param {string} to */
+  function recover(err, to) {
+    failed++; lastError = String((err && err.message) || err);
+    const from = curName;
+    if (deps.onError) deps.onError(err, to, from); else if (typeof console !== 'undefined') console.error(`scene '${to}' failed to enter:`, err);
+    phase = 'none'; t = 0; seq++;
+    for (const name of [deps.fallback ?? 'hub', 'title']) {
+      if (name === to || !scenes.has(name)) continue;
+      try { const r = swap(name, { via: 'recover' }); if (r && typeof r.then === 'function') r.then(undefined, () => {}); phase = 'in'; t = 0; return; } catch { /* try the next one */ }
+    }
+  }
   const mgr = {
     /** @param {Scene} s */
     register(s) { scenes.set(s.name, s); return s; },
@@ -88,16 +104,30 @@ export function createSceneManager(deps) {
       phase = 'out'; t = 0; toName = name; toOpts = opts;
       return true;
     },
+    /**
+     * R4-fix: call off a fade-out that has not swapped yet (the body died while a door faded: the death plays
+     * in the room it happened in). Returns false once the swap has happened.
+     */
+    cancel() {
+      if (phase !== 'out') return false;
+      phase = 'none'; t = 0; toName = ''; toOpts = {};
+      return true;
+    },
     /** @param {number} dt @param {number} tick */
     update(dt, tick) {
       if (phase === 'out') {
         t++;
         if (cur) cur.update(dt, tick);
         if (t >= FADE_OUT) {
-          const r = swap(toName, { ...toOpts, via: toOpts.via ?? 'transition' });
+          let r;
+          const want = toName;
+          try { r = swap(toName, { ...toOpts, via: toOpts.via ?? 'transition' }); } catch (err) { recover(err, want); return; }
           // R3 FIXER: a cut() while this enter() is pending bumps seq, so the late resolution is ignored
           // instead of starting a fade-in (and locking input) on the scene the cut installed
-          if (r && typeof r.then === 'function') { const id = ++seq; phase = 'hold'; t = 0; r.then(() => { if (id === seq) { phase = 'in'; t = 0; } }); }
+          if (r && typeof r.then === 'function') {
+            const id = ++seq; phase = 'hold'; t = 0;
+            r.then(() => { if (id === seq) { phase = 'in'; t = 0; } }, (err) => { if (id === seq) recover(err, want); });
+          }
           else { phase = 'in'; t = 0; }
         }
         return;
@@ -120,7 +150,7 @@ export function createSceneManager(deps) {
       for (let i = 0; i < overlays.length; i++) overlays[i].draw(alpha);
       renderer.endFrame();
     },
-    info: () => ({ scene: curName, transition: phase === 'none' ? null : { phase, t, to: toName, veil: veilLevel() } }),
+    info: () => ({ scene: curName, transition: phase === 'none' ? null : { phase, t, to: toName, veil: veilLevel() }, ...(failed ? { failed, lastError } : {}) }),
     names: () => [...scenes.keys()],
   };
   return mgr;

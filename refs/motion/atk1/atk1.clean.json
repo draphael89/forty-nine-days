@@ -33,8 +33,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -71,8 +71,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5,
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5,
     "arm_n_up": 10.3,
     "arm_n_lo": 10.4,
     "pole_shaft": 10.2,
@@ -112,8 +112,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -151,8 +151,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -189,8 +189,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -222,8 +222,8 @@
     ]
    },
    "z": {
-    "arm_f_up": 16.4,
-    "arm_f_lo": 16.5
+    "arm_f_up": 15.4,
+    "arm_f_lo": 15.5
    },
    "show": [
     "glove_f"
@@ -255,7 +255,7 @@
   {
    "pose": "atk1_4",
    "ticks": 4,
-   "ease": "step"
+   "ease": "in4"
   },
   {
    "pose": "atk1_5",

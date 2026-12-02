@@ -9,7 +9,7 @@ import { PixelBuf } from '../../../engine/art/pixelbuf.js';
 import { MAT } from '../../../engine/art/materials.js';
 import { registerArt, hasArt } from '../../../engine/art/registry.js';
 import { R, at, r01, skull, skullPile, UNLIT_FAR } from './kit.js';
-import { nicheWall, stall, boardwalk, teeth, boneShelf, jars, offeringTable, crate, BONE_LIT, BONE_DIM } from './street.js';
+import { nicheWall, stall, boardwalk, courseStone, teeth, boneShelf, jars, offeringTable, crate, BONE_LIT, BONE_DIM } from './street.js';
 import { sootStone } from './kit.js';
 import { skullStack, pagoda, FAR_TONES } from './far.js';
 
@@ -81,7 +81,7 @@ export function bigCenserBuf() {
     let t = v < -0.55 ? 4 : v < 0 ? 3 : v < 0.55 ? 2 : 1;
     if (y === 10) t = Math.max(0, t - 2);
     const slit = (y === 7 || y === 8) && ((x + 20) % 4 === 0) && Math.abs(x) < half - 1;
-    if (slit) b.set(cx + x, y, y === 7 ? R.verm[3] : R.verm[4], MAT.LAMP, 4, 240, 0, 0);
+    if (slit) b.set(cx + x, y, y === 7 ? R.verm[2] : R.verm[3], MAT.LAMP, 4, 150, 0, 0);   // R4-fix: 240 on verm 4 snapped to #ffffff inside the grate shaft (LOCK 3.5)
     else b.set(cx + x, y, at(R.rust, y > 15 ? t - 1 : t), MAT.FIXTURE, 4 + 3 * Math.sqrt(Math.max(0, 1 - v * v)), 0, v * 0.7, (u - 0.5) * 0.6);
   }
   for (let x = -5; x <= 5; x++) { b.set(cx + x, 19, R.rust[1], MAT.FIXTURE, 3, 0); if (Math.abs(x) > 2) b.set(cx + x, 20, R.rust[0], MAT.FIXTURE, 3, 0); }
@@ -112,7 +112,7 @@ reg({ id: 'preta.stall', kind: 'prop', size: { w: 104, h: 100 }, ref: S3, refRec
 
 reg({ id: 'preta.boardwalk', kind: 'tile', size: { w: 96, h: 40 }, ref: S2, refRect: [1230, 187, 540, 230],
   notes: 'S2-preta #3 as an EDGE-ON deck (LOCK 5.1 beats the sheet): lit lip, beam face with joints and nail heads, shadow line, joist ends, soot stone below (lifted one step, rule 6.4).',
-  bake: (p, rng) => { const b = new PixelBuf(96, 40, MAT.STONE), s = rng.next(); sootStone(b, 0, 0, 96, 40, () => true, s, { base: 3, depth: (x, y) => Math.min(1, y / 40) }); boardwalk(b, 0, 0, 96, s); b.deriveNormals({ strength: 0.5 }); return b; } });
+  bake: (p, rng) => { const b = new PixelBuf(96, 40, MAT.STONE), s = rng.next(); courseStone(b, 0, 0, 96, 40, s, 0); boardwalk(b, 0, 0, 96, s); b.deriveNormals({ strength: 0.5 }); return b; } });
 
 reg({ id: 'preta.teeth', kind: 'tile', size: { w: 96, h: 48 }, ref: S2, refRect: [1822, 633, 536, 466],
   notes: 'S2-preta #8 ceiling underside: soot mass with stone teeth of varied length.',

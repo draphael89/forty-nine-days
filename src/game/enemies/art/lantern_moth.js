@@ -23,8 +23,9 @@ export const RIM_TAGS = new Set([TAG.WING_F, TAG.WING_N, TAG.BODY, TAG.RIB, TAG.
 export const CANVAS = Object.freeze({ w: 56, h: 52, ax: 28, ay: 26 });
 
 /** wing outlines in wing space: x out from the shoulder, y up negative; [x, y] */
-const UPPER = [[0, 0.8], [0.6, -1.6], [4.6, -7.0], [9.0, -10.2], [10.8, -9.8], [10.2, -7.0], [11.2, -5.0], [9.6, -3.6], [10.0, -1.6], [7.6, -1.0], [6.2, 0.8], [3.0, 1.6]];
-const LOWER = [[0, -0.4], [3.4, 0.4], [6.4, 2.0], [7.6, 4.0], [6.4, 4.8], [6.6, 6.8], [4.8, 6.0], [3.8, 7.8], [2.4, 5.8], [1.2, 6.4], [0.4, 3.2]];
+// R4-fix (characters critic 14, S6 #4): the trailing edges are TORN (2 px notches, it had 1 px ripples)
+const UPPER = [[0, 0.8], [0.6, -1.6], [4.6, -7.0], [9.0, -10.2], [10.8, -9.8], [10.4, -7.6], [8.4, -6.0], [11.2, -4.8], [8.8, -3.2], [10.2, -1.4], [7.0, -1.6], [6.4, 0.8], [3.0, 1.6]];
+const LOWER = [[0, -0.4], [3.4, 0.4], [6.4, 2.0], [7.8, 4.0], [5.6, 4.4], [6.8, 7.0], [4.4, 5.4], [3.8, 8.0], [2.2, 5.2], [1.2, 6.6], [0.4, 3.2]];
 const HOLES_U = [[6.2, -5.4], [8.2, -3.6]], HOLES_L = [[5.2, 3.6]];
 
 /**
@@ -32,7 +33,7 @@ const HOLES_U = [[6.2, -5.4], [8.2, -3.6]], HOLES_L = [[5.2, 3.6]];
  * @property {number} flap -1 (wings down) .. 1 (wings up) @property {number} fold 0..1 wings pressed together overhead
  * @property {number} glow 0..1.5 lantern brightness @property {number} tilt body tilt deg (0 = head up, 90 = head toward +x)
  * @property {number} [dive] 0 | 1 wings swept back along the body @property {number} [burn] 0..1 wings burnt away
- * @property {number} [crumple] 0..1 @property {number} [bob] px
+ * @property {number} [crumple] 0..1 @property {number} [bob] px @property {number} [stretch] px the dive stretches along its line
  */
 
 /** one wing: rotate its outline about the shoulder by `ang` (deg, + = tip up), scale the span by `sq`, mirror by `side` */
@@ -72,15 +73,17 @@ function wing(fig, sx, sy, upper, side, ang, sq, far, glow, burn) {
 export function paintLanternMoth(p) {
   const fig = new Fig(CANVAS.w, CANVAS.h, CANVAS.ax, CANVAS.ay);
   fig.outline = RUST[0];
-  const bob = p.bob ?? 0, fold = p.fold ?? 0, dive = p.dive ?? 0, burn = p.burn ?? 0, cr = p.crumple ?? 0, glow = p.glow ?? 1;
+  const bob = p.bob ?? 0, fold = p.fold ?? 0, dive = p.dive ?? 0, burn = p.burn ?? 0, cr = p.crumple ?? 0, glow = p.glow ?? 1, st = p.stretch ?? 0;
   const tilt = (p.tilt ?? 0) * D2R, tc = Math.cos(tilt), ts = Math.sin(tilt);
   const bx = (u, v) => [u * ts + v * tc, bob - u * tc + v * ts];   // u along the body toward the head, v to its right
   const sh = bx(1.0, 0);
   if (dive > 0.5) {
     // side view: a fan of wings swept back behind the nose like a flame
-    wing(fig, sh[0], sh[1], true, -1, 44 + p.flap * 8, 0.8, true, glow, burn);
-    wing(fig, sh[0], sh[1], false, -1, 62 + p.flap * 6, 1.15, false, glow, burn);
-    wing(fig, sh[0], sh[1], true, -1, 8 + p.flap * 10, 1.0, false, glow, burn);
+    // R4-fix (motion critic 17): the dive stretches along its line (longer, narrower wings; a longer body)
+    const sk = 1 + st * 0.09;
+    wing(fig, sh[0], sh[1], true, -1, 44 + p.flap * 8 - st * 3, 0.8 * sk, true, glow, burn);
+    wing(fig, sh[0], sh[1], false, -1, 62 + p.flap * 6 - st * 2, 1.15 * sk, false, glow, burn);
+    wing(fig, sh[0], sh[1], true, -1, 8 + p.flap * 10, 1.0 * sk, false, glow, burn);
   } else {
     // three-quarter view: the near pair (left) large, the far pair narrower and a step darker
     const up = p.flap * 30 + fold * 34 - cr * 34, lo = -p.flap * 14 - fold * 18 + cr * 26;
@@ -91,13 +94,17 @@ export function paintLanternMoth(p) {
     wing(fig, sh[0], sh[1], true, -1, up, sqN, false, glow, burn);
   }
   // body: a small dark segmented thing with a lit thorax
-  const a = bx(3.2, 0), b = bx(-4.6, 0);
+  const a = bx(3.2 + st * 0.5, 0), b = bx(-4.6 - st * 0.5, 0);
   const bodyS = { ramp: RUST, base: 1, lo: 0, hi: 2, mat: MAT.ACTOR, h: 9, tag: TAG.BODY };
   fig.limb(a[0], a[1], b[0], b[1], 1.3, 0.8, bodyS);
-  for (const u of [-1.0, -2.8]) { const q = bx(u, 0.3); fig.dot(q[0], q[1], RUST[0], bodyS, 9); }
+  // R4-fix (characters critic 14): a 3 px thorax between the wing roots and two hanging legs, so the open-wing
+  // frames are an insect seen from the side, not a symmetric butterfly
+  const tx0 = bx(1.4, 0); fig.ball(tx0[0], tx0[1], 1.7, 1.9, { ...bodyS, base: 2, h: 10 });
+  for (const u of [0.6, -0.8]) { const q = bx(u, 1.9), q2 = bx(u - 0.5, 2.9); fig.dot(q[0], q[1], RUST[1], bodyS, 8); fig.dot(q2[0], q2[1], RUST[1], bodyS, 8); }
+  for (const u of [-1.6, -3.2]) { const q = bx(u, 0.3); fig.dot(q[0], q[1], RUST[0], bodyS, 9); }
   const th = bx(1.2, -0.2); fig.dot(th[0], th[1], glow > 0.4 ? EMB[4] : RUST[2], { mat: MAT.ACTOR_EMISSIVE, tag: TAG.BODY, e: Math.min(1, glow) }, 10);
   // head and antennae
-  const hd = bx(4.2, 0);
+  const hd = bx(4.2 + st * 0.5, 0);
   fig.limb(hd[0], hd[1], hd[0], hd[1], 1.15, 1.15, { ...bodyS, base: 1 });
   for (const sgn of [-1, 1]) { const r1 = bx(5.8, sgn * 1.2), r2 = bx(7.0, sgn * 2.2); fig.dot(r1[0], r1[1], RUST[1], bodyS, 8); fig.dot(r2[0], r2[1], RUST[1], bodyS, 8); }
 
@@ -112,14 +119,16 @@ export function paintLanternMoth(p) {
 const M = (o) => ({ flap: 0, fold: 0, glow: 1, tilt: 14, dive: 0, burn: 0, crumple: 0, bob: 0, ...o });
 const FLAP = [1, 0.5, -0.2, -0.9, -0.3, 0.5];
 const FOLD_1 = M({ flap: 0.8, fold: 0.5, glow: 1.2, tilt: 30 }), FOLD_2 = M({ flap: 1, fold: 1, glow: 1.5, tilt: 46 }), FOLD_3 = M({ flap: 1, fold: 0.9, glow: 1.5, tilt: 46, bob: -1 });
-const DIVE_A = M({ flap: 0, dive: 1, tilt: 128, glow: 1.5 }), DIVE_B = M({ flap: 1, dive: 1, tilt: 128, glow: 1.5 });
+const DIVE_A = M({ flap: 0, dive: 1, tilt: 128, glow: 1.5, stretch: 2 }), DIVE_B = M({ flap: 1, dive: 1, tilt: 128, glow: 1.5, stretch: 2 });
+// R4-fix (motion critic 17): the fold trembles (2-weight frames, 1 px bob, the body rocking) instead of holding
+const FOLD_T1 = M({ flap: 1, fold: 1, glow: 1.5, tilt: 52, bob: 1 }), FOLD_T2 = M({ flap: 1, fold: 0.85, glow: 1.5, tilt: 40, bob: -1 });
 const HURT_A = M({ flap: -0.6, crumple: 1, tilt: -24, glow: 0.4 }), HURT_B = M({ flap: 0.2, crumple: 0.5, tilt: -6, glow: 0.7 });
 
 export const CLIPS = {
   idle: { loop: true, frames: FLAP.map((f, i) => ({ pose: M({ flap: f, bob: i === 3 ? 1 : i === 0 ? -1 : 0, glow: 1 }), ticks: 3 })) },
   walk: { loop: true, frames: FLAP.map((f) => ({ pose: M({ flap: f, tilt: 26 }), ticks: 3 })) },
   notice: { span: true, frames: [{ pose: M({ flap: 1, glow: 1.2, bob: -1 }), w: 6 }, { pose: M({ flap: 0.2, glow: 1.2 }), w: 8 }] },
-  windup: { span: true, frames: [{ pose: FOLD_1, w: 4, rim: true }, { pose: FOLD_2, w: 5, rim: true }, { pose: FOLD_3, w: 4, rim: true }, { pose: FOLD_2, w: 4, rim: true }, { pose: FOLD_3, w: 4, rim: true }] },
+  windup: { span: true, frames: [{ pose: FOLD_1, w: 4, rim: true }, { pose: FOLD_2, w: 3, rim: true }, { pose: FOLD_T1, w: 2, rim: true }, { pose: FOLD_3, w: 2, rim: true }, { pose: FOLD_T2, w: 2, rim: true }, { pose: FOLD_2, w: 2, rim: true }, { pose: FOLD_T1, w: 2, rim: true }, { pose: FOLD_3, w: 2, rim: true }, { pose: FOLD_T2, w: 2, rim: true }] },
   dive: { loop: true, frames: [{ pose: DIVE_A, ticks: 3, rim: true }, { pose: DIVE_B, ticks: 3, rim: true }] },
   hurt: { span: true, frames: [{ pose: HURT_A, w: 4 }, { pose: mixPose(HURT_A, HURT_B, 0.5), w: 4 }, { pose: HURT_B, w: 6 }] },
   stagger: { loop: true, frames: [{ pose: HURT_A, ticks: 8 }, { pose: HURT_B, ticks: 8 }] },

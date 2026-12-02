@@ -11,7 +11,7 @@
 //   read by the kit after onHit: hp (<= 0 = this hit killed it), elite (kill = hitstop tier 10)
 //   set by the kit before onHit: hit.damage already includes crit (hit.flags & HITF.CRIT) and the
 //                               plunge fall bonus; hit.knockX is signed away from the attacker
-//   hitTick (optional)          loop tick of the last hit, for poise.js flashAmt()
+//   hitTick (optional)          loop tick the last hit is first drawn on (update tick + 1), for poise.js flashAmt()
 // Kit-made targets (kit.addTarget(createTarget(...))) get strike() below as their onHit.
 
 import { Mover } from '../../engine/phys/mover.js';
@@ -50,7 +50,7 @@ export function strike(t, hit, cx) {
   const dmg = Math.max(0, Math.round(hit.damage));
   hit.damage = dmg;
   t.hp = Math.max(0, t.hp - dmg);
-  t.hitTick = cx.tick; t.lastDamage = dmg; t.hitsTaken++;
+  t.hitTick = cx.tick + 1; t.lastDamage = dmg; t.hitsTaken++;      // + 1: the loop tick this hit is first DRAWN on (the loop counts up before it renders)
   const from = Math.sign(hit.knockX) || 1;
   t.lastHitFrom = from;
   t.leanV += from * (60 + Math.min(240, Math.abs(hit.knockX)));       // the art rocks even when armour holds

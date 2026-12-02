@@ -16,11 +16,18 @@ const V = VERB.bone_broker, T = TUNING.bone_broker;
 /** where the throwing hand is, from the feet centre (px, facing right) */
 export const HAND = Object.freeze([13, -27]);
 
+/** R4-fix (combat-feel): it turns to face 18 ticks late, so getting behind it opens the weak side for a beat. */
+function turnTo(e, x) {
+  const want = x > e.cx + 1 ? 1 : x < e.cx - 1 ? -1 : e.facing;
+  if (want === e.facing) { e.turnT = 0; return; }
+  if (++e.turnT >= T.turn_delay_f) { e.facing = want; e.turnT = 0; }
+}
+
 export const boneBroker = {
   type: 'bone_broker',
   deathTicks: 64, dissolveTicks: 30,
 
-  init(e) { e.shield = true; e.thrown = 0; e.blockT = 0; },
+  init(e) { e.shield = true; e.thrown = 0; e.blockT = 0; e.turnT = 0; },
 
   update(e, world) {
     const map = world.map, p = world.player;
@@ -36,7 +43,7 @@ export const boneBroker = {
         if (!p || p.hp <= 0 || Math.abs(e.dxTo(p)) > T.lose_px) { e.target = null; e.go('idle'); return; }
         e.target = p;
         const dx = e.dxTo(p), adx = Math.abs(dx);
-        e.face(p.x + p.w / 2);
+        turnTo(e, p.x + p.w / 2);
         // keep 96 px away: back off when crowded (still facing the player), close in when far
         let moving = false;
         if (adx < V.keep_px - T.band_px) moving = groundWalk(e, map, -e.facing, e.D.speed);
@@ -50,7 +57,7 @@ export const boneBroker = {
       case 'windup': {
         // the abacus rattles, beads light wrath (rim only on the abacus: refs/locked/INDEX.md)
         e.vx = 0; e.play('windup', e.tg.dur);
-        if (!e.tg.locked && p) e.face(p.x + p.w / 2);
+        if (!e.tg.locked && p) turnTo(e, p.x + p.w / 2);
         const r = e.tg.tick();
         if (r === TG.LOCK && p) { e.tg.aimX = p.x + p.w / 2 + (p.vx ?? 0) * 0.15; e.tg.aimY = p.y + p.h / 2; e.tg.aimDir = e.facing; }
         if (r === TG.DONE) {

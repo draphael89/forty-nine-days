@@ -21,10 +21,13 @@ const px = (b, x, y, c) => b.set(x, y, c, U, 0, 0, 0, 0);
 export const BAND_W = 640, BAND_H = 230;
 export const DIVE_REALMS = Object.freeze(['preta', 'naraka', 'deva']);
 
-/** the glow a band's silhouettes are cut from: a flat core, dithered away above and below */
-function glow(b, col, x0, x1, seed) {
+/** the glow a band's silhouettes are cut from: a flat core, dithered away above and below
+ *  (R4-fix: and toward a side over `fadeL` / `fadeR` px, so two glows in one band never meet on a hard seam) */
+function glow(b, col, x0, x1, seed, fadeL = 0, fadeR = 0) {
   for (let y = 0; y < BAND_H; y++) for (let x = x0; x < x1; x++) {
-    const t = 1 - Math.abs(y - BAND_H * 0.55) / (BAND_H * 0.5) + (fbm(seed, x, 0, 90, 2) - 0.5) * 0.3;
+    let t = 1 - Math.abs(y - BAND_H * 0.55) / (BAND_H * 0.5) + (fbm(seed, x, 0, 90, 2) - 0.5) * 0.3;
+    if (fadeL > 0 && x - x0 < fadeL) t = Math.min(t, 0.55) - (1 - (x - x0) / fadeL) * 0.5;
+    if (fadeR > 0 && x1 - 1 - x < fadeR) t = Math.min(t, 0.55) - (1 - (x1 - 1 - x) / fadeR) * 0.5;
     if (t > 0.55 || (t > 0.12 && bayer(x, y) < (t - 0.12) / 0.43)) px(b, x, y, col);
   }
 }
@@ -64,8 +67,11 @@ export function paintDiveBand(realm, seed = 49) {
     }
   } else if (realm === 'naraka') {
     // the burning half (stacks and chains over a red glow) and the freezing half (ice teeth over a blue one)
-    glow(b, FIRE[0], 0, 330, seed + 3);
-    glow(b, SKYB[0], 310, BAND_W, seed + 4);
+    // R4-fix (fresh-observer): the two glows met on a hard vertical line at x = 310-330, which read as a screen wipe
+    // caught halfway. Each now thins out over 70 px toward a dark gulf between them (x 290-350), where a chain hangs.
+    glow(b, FIRE[0], 0, 296, seed + 3, 0, 70);
+    glow(b, SKYB[0], 344, BAND_W, seed + 4, 70, 0);
+    for (let y = 0; y < 150; y++) if (y % 4 < 3) px(b, 320 + ((y >> 2) & 1), y, INK[2]);
     for (let i = 0; i < 5; i++) {
       const cx = 30 + i * 64, w = 14 + (i % 2) * 8, top = 40 + Math.floor(rand01(seed + 5, i, 0) * 60);
       for (let y = top; y < BAND_H; y++) for (let x = -(w >> 1) - (y > base - 30 ? 6 : 0); x <= (w >> 1) + (y > base - 30 ? 6 : 0); x++) px(b, cx + x, y, INK[i % 2]);

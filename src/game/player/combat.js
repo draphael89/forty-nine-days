@@ -14,6 +14,10 @@
 //   buffer_from "first active frame"   a press during startup is dropped; from active f1 it is kept
 //   allow_until_recovery_f 12          ... up to recovery f12; later recovery presses are dropped.
 //                                      A kept press starts the next hit on the tick after recovery ends.
+//   CHAIN ON HIT (R4-fix, TUNING.combat.chainFromRecoveryF [4, 5]; not in the lock: request filed)
+//                                      when the kept press exists AND the hit dealt damage, hit 1 / 2 is
+//                                      cut short: the next hit's startup f1 falls on recovery f4 / f5.
+//                                      A whiff (and a blocked hit: 0 damage) plays the whole recovery.
 //   reset_idle_f 20                    after an attack ends, a press within 20 idle ticks continues
 //                                      the string (starts at once); on idle tick 21 or later it starts
 //                                      again from hit 1. Idle ticks do not count while dashing.
@@ -41,11 +45,16 @@
 //   the phase), atkT (1-based in the attack), swing 0..1 (pole sweep progress through the active
 //   frames; weapons.js arcAngle(def.arc, swing) is the pole angle), atkSerial, atkHit, comboNext,
 //   state in COMBAT_STATES while attacking / vaulting / dead, ember 0..3, fading, joss,
-//   dead, deadTicks, hurtTick (loop tick of the last hit taken: red rim 4 f).
+//   dead, deadTicks, hurtTick (the loop tick the last hit taken is FIRST DRAWN on: the update tick + 1,
+//   because the loop counts the tick up before it renders. The 2-tick white flash, the 4-tick red rim
+//   and kit.playerFlash all test `loopTick - hurtTick < n`; stamped with the update tick they showed
+//   n - 1 frames: motion #15), plungeLock (ticks until a new plunge may start after a pogo bounce).
 //
 // Events: 'x:swing' (ATK kind, feetX, feetY, facing) on the first active tick · 'x:vault' (feetX,
 //   feetY, facing) on the launch · 'player:hurt' (damage, srcX, srcY) · 'x:player-dead' (feetX, feetY)
 //   · 'x:recover' (hp won back). 'player:die' stays with the scene (play.js emits it).
+// LETHAL HIT (R4-fix, TUNING.combat.lethal): the blow that empties the bar asks for a 20 f stop and
+//   0.9 trauma instead of the hurt tier's 8 f / 0.7, and the body keeps only a third of the knockback.
 
 import { TEAM, HITF } from '../../engine/phys/hitbox.js';
 import { FERRY_POLE, ATK, HITX } from '../combat/weapons.js';
@@ -59,7 +68,7 @@ export const PLAYER_ID = 1;
 export const END = Object.freeze({ DONE: 0, DASH: 1, JUMP: 2, LAND: 3, HURT: 4, RESET: 5 });
 
 const FIELDS = Object.freeze({
-  cmb: true, id: PLAYER_ID, atk: 0, atkT: 0, atkPhase: 0, atkFrame: 0, swing: 0, atkSerial: 0, atkQueued: false, atkHit: false,
+  cmb: true, id: PLAYER_ID, atk: 0, atkT: 0, atkPhase: 0, atkFrame: 0, swing: 0, atkSerial: 0, atkQueued: false, atkHit: false, atkBlocked: false,
   comboNext: 0, comboIdle: 999, lastAtk: 0, lastEnd: 0, swings: 0,
   ember: 3, emberT: 0, fading: 0, fadeDelay: 0, joss: 0,
   deadTicks: 0, hurtTick: -9999, hurtT0: -9999, hurtT1: -9999, lastSimTick: -1,
@@ -74,12 +83,14 @@ const FIELDS = Object.freeze({
 export function createPlayerCombat(o) {
   const { controller, events, hits } = o;
   const T = controller.T, C = T.combat, W = o.weapon ?? FERRY_POLE;
+  /** @type {(hitstop: number, trauma: number, kickX?: number, kickY?: number) => void} */
   const feel = o.feel ?? (() => {});
   const god = o.god ?? (() => false);
   const DEFS = [null, W.combo[0], W.combo[1], W.combo[2], W.air, W.special];
   // + half a tick of friction: the controller decelerates before it moves, so the step lands on the px asked for
   const lungeV = C.lungePx.map((px) => Math.sqrt(2 * T.groundDecel * px) + T.groundDecel / 120);
   const shockR = T.plunge.shockwaveRadiusTiles * 16;
+  const recoilV = Math.sqrt(2 * T.groundDecel * (C.blockRecoilPx ?? 0));
   let serial = 0, tickNow = 0;
   const nextSerial = () => 64 + (serial++ % 4096);
   // what the last submitted player boxes were (for the kit's standard target reaction)
@@ -88,7 +99,7 @@ export function createPlayerCombat(o) {
   function start(p, def, input) {
     const ax = input.axisX();
     if (ax !== 0) p.facing = ax;
-    p.atk = def.kind; p.atkT = 1; p.atkQueued = false; p.atkHit = false; p.atkSerial = nextSerial(); p.swings++;
+    p.atk = def.kind; p.atkT = 1; p.atkQueued = false; p.atkHit = false; p.atkBlocked = false; p.atkSerial = nextSerial(); p.swings++;
     p.lastAtk = def.kind;
   }
 
@@ -102,6 +113,7 @@ export function createPlayerCombat(o) {
       const delivered = p.atkT > def.startup;              // it reached its first active frame
       if (why === END.HURT || why === END.RESET) p.comboNext = 0;
       else if (delivered) p.comboNext = k === ATK.C3 ? 0 : k; // k is 1-based, so k is the next 0-based index
+      if (p.atkBlocked && !p.atkHit) p.comboNext = 0;         // a blocked swing ends the string (unless it also hurt something)
     }
     if (why !== END.DONE) p.atkQueued = false;
     p.atk = 0; p.atkT = 0; p.atkPhase = 0; p.atkFrame = 0; p.swing = 0; p.comboIdle = 0; p.lastEnd = why;
@@ -160,16 +172,18 @@ export function createPlayerCombat(o) {
       const spcPress = input.pressed('special') || (gap > 0 && input.buffered('special', gap));
       const wasGrounded = p.grounded, downHeld = input.down('down');
 
-      // 1. advance the running attack; it is over after its last recovery tick
+      // 1. advance the running attack; a press inside the window is kept; the attack is over after its
+      //    last recovery tick, or (hits 1-2, the hit landed, a press is kept) from the chain frame
       let def = DEFS[p.atk];
-      if (def && ++p.atkT > def.total) { end(p, END.DONE); def = null; }
+      if (def) {
+        const rf = ++p.atkT - def.startup - def.active;
+        if (atkPress && p.atkT > def.startup && rf <= T.combo.allowUntilRecoveryF) p.atkQueued = true;
+        if (p.atkT > def.total) { end(p, END.DONE); def = null; }
+        else if (p.atkQueued && p.atkHit && def.kind <= ATK.C2 && rf >= C.chainFromRecoveryF[def.kind - 1]) { end(p, END.DONE); def = null; }
+      }
       // 2. idle ticks since the last attack (a dash keeps the index: it does not count)
       if (!def && p.dashTicks === 0 && p.comboIdle < 999) p.comboIdle++;
-      // 3. presses: buffer inside the window, or start now
-      if (def && atkPress) {
-        const rf = p.atkT - def.startup - def.active;
-        if (p.atkT > def.startup && rf <= T.combo.allowUntilRecoveryF) p.atkQueued = true;
-      }
+      // 3. start now: the kept press, or a fresh one
       if (!def && p.hurtLock === 0 && p.dashTicks === 0 && p.plungePhase === 0) {
         if (spcPress && wasGrounded && p.ember >= W.specialEmber) {
           p.ember -= W.specialEmber; start(p, W.special, input);
@@ -246,6 +260,16 @@ export function createPlayerCombat(o) {
       }
     },
 
+    /**
+     * A target BLOCKED this swing (0 damage, hit.blocked): the string ends with this hit (the next press is hit 1,
+     * after the full recovery) and a grounded body recoils TUNING.combat.blockRecoilPx. R4-fix, combat-feel F8.
+     * @param {any} p
+     */
+    onBlocked(p) {
+      if (p.atk === 0 || p.atkBlocked) return;
+      p.atkBlocked = true;
+      if (p.grounded && DEFS[p.atk]?.ground) p.vx = -p.facing * recoilV;
+    },
     /** A player hit landed with `hit.damage` > 0 (the kit calls this once per target). @param {any} p @param {any} hit */
     onDealt(p, hit) {
       p.atkHit = true;
@@ -265,13 +289,18 @@ export function createPlayerCombat(o) {
       const A = C.antiStunlock, eject = tickNow - p.hurtT1 <= A.withinF;   // the third hit inside the window
       if (!controller.hurt(p, srcX, eject ? A.ejectMult : 1)) return false;
       if (eject) p.iframes = Math.round(T.hurtIframes * A.ejectMult);
-      p.hurtT1 = p.hurtT0; p.hurtT0 = tickNow; p.hurtTick = tickNow;
+      p.hurtT1 = p.hurtT0; p.hurtT0 = tickNow; p.hurtTick = tickNow + 1;      // + 1: the tick this hit is first drawn on (header)
       if (p.atk !== 0) end(p, END.HURT);
       p.comboNext = 0; p.atkQueued = false; p.atkState = '';
       takeDamage(p, dmg, T.fadingHealth);
       events.emit('player:hurt', dmg, Math.round(srcX), Math.round(srcY));
-      feel(T.hitstop.playerHurt, T.shake.playerHurt);
-      if (p.hp <= 0) pc.kill(p);
+      const away = p.vx >= 0 ? 1 : -1, lethal = p.hp <= 0, L = C.lethal;
+      if (lethal) {
+        // the killing blow: a long stop, a hard shake, and the body drops where it stood instead of sliding off
+        p.vx *= L.knockKeep; p.vy *= L.knockKeep;
+        feel(L.hitstopF, L.trauma, away * C.kick.hurt * 2, 0);
+        pc.kill(p);
+      } else feel(T.hitstop.playerHurt, T.shake.playerHurt, away * C.kick.hurt, 0);
       return true;
     },
 

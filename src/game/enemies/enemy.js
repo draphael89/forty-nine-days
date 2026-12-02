@@ -21,6 +21,7 @@
 import { Mover } from '../../engine/phys/mover.js';
 import { createRng, hash4, hashString } from '../../engine/core/rng.js';
 import { ENEMY_DATA, ELITE, TUNING, STATES, HITF_PLUNGE, telegraphTicks, HZ } from './data.js';
+import { HITF } from '../../engine/phys/hitbox.js';
 import { createTelegraph, TG } from './director.js';
 
 const DT = 1 / HZ;
@@ -78,7 +79,7 @@ export class Enemy {
     this.cooldown = 0;
     this.attackSeq = 0; this.attackId = 0; this.attackLive = false; this.attackHit = false;
     // reactions
-    this.flashT = 0; this.knockT = 0; this.knockV = 0;
+    this.flashT = 0; this.knockT = 0; this.knockV = 0; this.knockT0 = 0;
     this.poise = 0; this.poiseT = 0;
     this.dmgMult = 1;           // set by the behaviour (stuck neck x2)
     this.lastHitFrom = 0;       // -1 / +1: side the last hit came from
@@ -190,7 +191,8 @@ export class Enemy {
   integrate(map) {
     const b = this.body;
     let vx = this.vx;
-    if (this.knockT > 0) { this.knockT--; vx += this.knockV; }
+    // R4-fix: the push decays linearly from 2 x knockV to 0 over its ticks (the same distance as a flat knockV)
+    if (this.knockT > 0) { vx += this.knockT0 > 0 ? this.knockV * 2 * (this.knockT / this.knockT0) : this.knockV; this.knockT--; }
     if (this.flyer && !this.falling) {
       b.vx = vx; b.vy = this.vy;
       b.moveX(map, vx * DT); b.moveY(map, this.vy * DT);
@@ -210,8 +212,9 @@ export class Enemy {
   updateHurt(world) {
     this.vx = 0;
     if (this.flyer && !this.falling) this.vy *= 0.8;
-    this.play('hurt', TUNING.hitstun_f);
-    if (this.st >= TUNING.hitstun_f) this.beh.afterHurt ? this.beh.afterHurt(this, world) : this.go('approach');
+    const dur = this.stDur || TUNING.hitstun_f;
+    this.play('hurt', dur);
+    if (this.st >= dur) this.beh.afterHurt ? this.beh.afterHurt(this, world) : this.go('approach');
   }
 
   updateStagger(world) {
@@ -255,6 +258,7 @@ export class Enemy {
    * @returns {boolean} true: handled (the hit system skips its default knockback)
    */
   onHit(hit) {
+    hit.blocked = false;                                              // hits are pooled: never carry a block over
     if (this.dying) { hit.damage = 0; hit.hitstop = 0; return true; }
     const world = this.sys.world;
     const pl = world?.player;
@@ -275,7 +279,9 @@ export class Enemy {
     // type reaction first: 'block' (no damage), or a damage multiplier, or a forced kill
     const r = this.beh.react ? this.beh.react(this, hit, from, plunge, world) : 1;
     if (r === 'block') {
-      hit.damage = 0; hit.hitstop = 0; this.blockT = 8;
+      // R4-fix (combat-feel): a block is felt. A short stop, and a shove back for a body that takes none otherwise.
+      hit.damage = 0; hit.hitstop = this.T.block_stop_f ?? 0; this.blockT = 8; hit.blocked = true;
+      if (this.T.block_push) this.push(-from * this.T.block_push / 2, 6);
       this.sys.events?.emit('sfx', 'hit_stone', this.cx, this.cy);
       this.sys.fx?.sparks(hit.x, hit.y, from);
       return true;
@@ -300,24 +306,37 @@ export class Enemy {
       if (this.poise >= P || plunge) { broke = true; }
     }
     if (this.beh.staggerOn?.(this, hit, from, plunge)) broke = true;
+    // R4-fix (combat-feel): the finisher's launch reaches real enemies (weapons.js gives it knock [180, 80] and
+    // hitstun 24, which only the dummy honoured): a longer stun, a decaying shove by weight, a lift for L / M walkers
+    const heavy = (hit.flags & (HITF.FINISHER | HITF.HEAVY)) !== 0, LA = TUNING.launch;
     if (broke) {
-      this.poise = 0; this.knockV = K[0] ? kv : -from * 40; this.knockT = 9;
+      this.poise = 0; this.push(K[0] ? kv : -from * 40, 9);
       this.go('stagger', '', TUNING.stagger_f);
       this.beh.onInterrupt?.(this, world);
+    } else if (interrupt && this.beh.absorbHit?.(this, hit, from)) {
+      // the hit lands but the state and its timer stay (a stuck neck stays stuck and stays x2): a 2 px flinch
+      this.push(-from * TUNING.flinch[0] / 2, TUNING.flinch[1]);
     } else if (interrupt) {
-      this.knockV = kv; this.knockT = K[1];
+      if (heavy) {
+        const k = LA.factor[this.T.weight] ?? 0;
+        this.push((kv < 0 ? -1 : 1) * LA.vx * k / 2, LA.f);
+        if (k > 0 && !this.flyer && this.grounded) this.vy = LA.vy;
+      } else this.push(kv, K[1]);
       if (this.flyer) this.vy = -40;
-      this.go('hurt', '', TUNING.hitstun_f);
+      this.go('hurt', '', heavy ? TUNING.hitstun_heavy_f : TUNING.hitstun_f);
       this.beh.onInterrupt?.(this, world);
     }
     return true;
   }
 
+  /** a decaying shove: `mean` px/s averaged over `ticks` (it starts at twice that and falls to 0) */
+  push(mean, ticks) { this.knockV = mean; this.knockT = ticks; this.knockT0 = ticks; }
+
   /** @param {any} world @param {number} [from] side the killing blow came from */
   die(world, from = 0) {
     if (this.dying) return;
     this.dying = true; this.hittable = false; this.hp = 0;
-    this.knockV = -from * (TUNING.knock[this.T.weight][0] || 30); this.knockT = 6;
+    this.push(-from * (TUNING.knock[this.T.weight][0] || 30), 6);
     this.go('dead', '', 0);
     const sys = this.sys;
     sys.events?.emit('kill', this.id, Math.round(this.cx), Math.round(this.cy));

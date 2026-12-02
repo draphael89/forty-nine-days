@@ -15,7 +15,10 @@ import { paletteFor } from './palette.js';
 export const PREVIEW_MODES = ['albedo', 'lit', 'snapped', 'normal', 'height', 'emissive', 'material'];
 
 /** Judging light. Key from the upper left, between the viewer and the art (kz > 0). No verdict needed: it is a preview. */
-export const PREVIEW_LIGHT = Object.freeze({ key: [-0.45, -0.55, 0.7], ambient: 0.35, emissive: 2.2, shoulder: 0.6 });
+// R4-fix (characters critic, forwarded by ENGINE-SHELL): emissive gain 2.2 -> 1.0. At the renderer's 2.2 the SNAPPED preview
+// blew every emitter past its ramp (eye slits and heart to white, wrath beads to pale pink) while in-room captures kept
+// them saturated: a sheet is judged at its painted steps, so an emitter shows at albedo x (ambient + 1).
+export const PREVIEW_LIGHT = Object.freeze({ key: [-0.45, -0.55, 0.7], ambient: 0.35, emissive: 1.0, shoulder: 0.6 });
 
 /** @type {Map<string, { lut: Uint8Array, palette: number[] }>} */
 const LUTS = new Map();

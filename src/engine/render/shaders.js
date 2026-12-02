@@ -77,6 +77,7 @@ void main() {
   ivec2 local = screen + v_off;
   if (any(lessThan(local, ivec2(0))) || any(greaterThanEqual(local, v_size))) discard;
   vec4 c, d;
+  float fl = 0.0;
   if ((v_flags & 2u) != 0u) {            // solid colour (particles, rects)
     c = unpack8(v_b.x); d = unpack8(v_b.y);
     if (c.a == 0.0) discard;
@@ -90,10 +91,16 @@ void main() {
     c.rgb *= tint.rgb;
     d.g = min(1.0, d.g + tint.a);                    // emissive add
     c.rgb = mix(c.rgb, flash.rgb, flash.a);          // hit flash keeps height/normal (shape)
-    d.g = max(d.g, flash.a * 0.6);
+    // R4-fix (combat-feel): the flash used to RAISE emissive (max(e, 0.6 a)), so a struck enemy fed the bloom
+    // and read as a white slab with a wide glow. It now LOWERS emissive by its amount and the light pass
+    // draws the flashed share flat (G2.g low 7 bits), so the flash is the actor's silhouette and nothing more.
+    d.g *= 1.0 - flash.a;
+    fl = flash.a;
   }
   o0 = c; o1 = d;
-  o2 = vec4(float(v_layer) / 255.0, 0.0, float(v_z) / 255.0, 1.0);
+  // G2: layer, tag (bit 7 = hero-tagged instance, IF.HERO; low 7 bits = flash amount), z
+  float tag = ((v_flags & 4u) != 0u ? 128.0 : 0.0) + floor(fl * 127.0 + 0.5);
+  o2 = vec4(float(v_layer) / 255.0, tag / 255.0, float(v_z) / 255.0, 1.0);
 }`;
 
 /** HUD: unlit, written as painted (no snap; HUD art uses the ui ramps). */
@@ -186,6 +193,17 @@ float sunVis(vec2 wc, bool solid) {   // wc = world pixel centre (play layer)
   for (int k = -1; k <= 1; k++) acc += soakVis(t - skyHit(c + k), solid, u_sunSoak);
   return quantVis(acc / 3.0);
 }
+// R4-fix (style-preta, blind-ab): the same visibility averaged over five columns 4 px apart (17 px across the beam).
+// Thin grate bars high above cannot throw a full umbra; mixing this in turns black bar stripes into a soft band.
+float sunVisWide(vec2 wc, bool solid) {
+  if (u_skyOn == 0) return 1.0;
+  vec2 d = u_skyBasis.xy, uu = vec2(-d.y, d.x);
+  float s = dot(wc, uu) - u_skyBasis.z, t = dot(wc, d);
+  int c = int(floor(s));
+  float acc = 0.0;
+  for (int k = -2; k <= 2; k++) acc += soakVis(t - skyHit(c + k * 4), solid, u_sunSoak);
+  return acc / 5.0;
+}
 // signed px past the beam's first occluder at wc: < 0 still in the beam, 0 at the hit, > 0 behind it
 // (nearest hit of the 3 columns, like sunVis; -1e9 when the beam never lands)
 float sunDepth(vec2 wc) {
@@ -232,8 +250,11 @@ float vnoise(vec2 p) {
  * atmosphere) or a debug view.
  */
 export const FS_LIGHT = `${HEAD}
-layout(std140) uniform Lights { vec4 lpos[${MAX_LIGHTS}]; vec4 lcol[${MAX_LIGHTS}]; vec4 ldir[${MAX_LIGHTS}]; vec4 lhdr; };
+layout(std140) uniform Lights { vec4 lpos[${MAX_LIGHTS}]; vec4 lcol[${MAX_LIGHTS}]; vec4 ldir[${MAX_LIGHTS}]; vec4 lhdr; vec4 lfx[${MAX_LIGHTS}]; };
 uniform sampler2D u_g0, u_g1, u_g2, u_mat, u_occ;
+uniform vec4 u_heroRim;      // R4-fix: rim colour (rgb, lit units) and strength (0 = off) for hero-tagged pixels
+uniform ivec2 u_heroRimDir;  // screen-space direction TO the room's cool light, each -1 / 0 / 1 (y down)
+uniform vec2 u_heroL;        // lowest / highest light (max channel) a hero-tagged, non-emissive pixel may take (y <= 0: off)
 uniform highp usampler2D u_polar;
 uniform int u_th, u_view, u_A, u_pcf, u_shadowOn;
 uniform ivec2 u_playCam;
@@ -241,7 +262,7 @@ uniform ivec4 u_occRect;
 uniform vec3 u_ambient, u_void, u_sunCol, u_shaftCol;
 uniform vec4 u_sun;          // to-light x, y (y down), z, on
 uniform float u_emissive, u_shoulder, u_store, u_wrap, u_backZ, u_farAmbient, u_rimK, u_specK, u_penumbra, u_sunFar, u_falloff, u_soak;
-uniform float u_landK, u_landDepth, u_landReach, u_landBands;
+uniform float u_landK, u_landDepth, u_landReach, u_landBands, u_barSoft;
 out vec4 o;
 ${SUNVIS}
 const int OCCLUDER = 1, RECEIVES = 2, UNLIT = 8, FOLIAGE = 16, METAL = 32, MOTE = 64, EMITTER = 128;
@@ -312,6 +333,7 @@ void main() {
     bool wrapAll = (flags & FOLIAGE) != 0;
     if (u_sun.w > 0.5) {
       sunV = receives ? sunVis(wc, solid) : 1.0;
+      if (u_barSoft > 0.0 && receives) sunV = mix(sunV, sunVisWide(wc, solid), u_barSoft);
       vec3 l = u_sun.xyz;
       float ndl = mote ? 1.0 : wrapAll ? 0.5 + 0.5 * dot(N, l) : max((dot(N, l) + u_wrap) / (1.0 + u_wrap), 0.0);
       float rim = mRim * (1.0 - N.z) * (1.0 - N.z) * max(dot(N.xy, l.xy), 0.0);
@@ -349,6 +371,17 @@ void main() {
       else { att = 1.0 - d2 / r2; att *= att; }
       vec4 ld = ldir[i];
       if (ld.w > -1.5 && d2 > 0.25) att *= smoothstep(ld.w, ld.z, dot(normalize(-dv.xy), ld.xy));
+      // R4-fix slat cookie (LOCK 4.4): the light falling below this lamp is cut into hard bands that fan out
+      // from it, as a rail's posts or a shelf's slats would cut it (lfx: spacing rad, dark share, darkness, phase)
+      // spacing > 0: bands that many rad apart fanning out below the light (phase lf.w);
+      // spacing < 0: upright bands every |spacing| px, from lf.w px above the light downward (a low floor pool)
+      vec4 lf = lfx[i];
+      if (lf.x > 0.0 && sp.y - lp.y > 3.0) {
+        float th = atan(sp.x - lp.x, sp.y - lp.y);                   // 0 = straight down
+        if (fract(th / lf.x + 0.5 + lf.w) < lf.y) att *= 1.0 - lf.z;
+      } else if (lf.x < 0.0 && sp.y - lp.y > -lf.w) {
+        if (fract((sp.x - lp.x) / -lf.x + 0.5) < lf.y) att *= 1.0 - lf.z;
+      }
       if (att <= 0.0) continue;
       vec4 lc = lcol[i];
       int slot = int(lc.w + 0.5);
@@ -366,9 +399,37 @@ void main() {
       Ls += lc.rgb * att * sh * mSpec * pow(max(dot(N, H), 0.0), mGloss) * max(dot(N, l), 0.0);
     }
   }
+  // R4-fix (LOCK 6.4, characters / motion / style critics): the hero's own pixels.
+  //  - light on its non-emissive pixels is held between u_heroL.x and u_heroL.y (max channel, tint kept): the ink
+  //    cloak never rides up the ramp onto the wall's values under a lantern, the bone mask never sinks in a dark room
+  //  - the outermost pixel on the side facing the room's cool light takes the rim colour (hero_ink step 3)
+  //  - the hit flash (any actor) is drawn flat: the flashed share of the pixel ignores light and bloom
+  int tag = int(g2.g * 255.0 + 0.5);
+  bool hero = tag >= 128 && !unlit;
+  float flashA = float(tag & 127) / 127.0;
+  if (hero && u_heroL.y > 0.0 && e < 0.05) {
+    float m = max(max(L.r, L.g), L.b);
+    // two thirds of the light's tint is taken out first: the heart's own cyan on the brown pole read green, and on
+    // the ink cloak it pulled the snap onto the water blues (style-hub V3)
+    L = mix(vec3(m), L, 0.35);
+    // dark paint (the ink cloak, albedo luma under ~0.2) is held to u_heroL.y, so after the snap it sits on hero_ink
+    // steps 0-1 whatever lantern it passes; light paint (the bone mask) may take full light and never sinks under
+    // u_heroL.x, so the mask stays the brightest thing on the hero in a dark room
+    float pale = smoothstep(0.2, 0.5, dot(c.rgb, vec3(0.299, 0.587, 0.114)));
+    float hi = mix(u_heroL.y, 1.15, pale), lo = mix(u_heroL.y * 0.6, u_heroL.x, pale);
+    if (m > hi) { L *= hi / m; Ls *= hi / m; }
+    else if (m < lo) L *= lo / max(m, 1e-3);
+  }
   vec3 spec = (flags & METAL) != 0 ? Ls * c.rgb * 2.0 : Ls;
   vec3 lit = c.rgb * shoulder(L) + spec;
   if ((flags & EMITTER) != 0) lit = max(lit, c.rgb);   // emitters never sink below their paint
+  if (hero && u_heroRim.a > 0.0 && e < 0.05) {
+    bool edge = false;
+    if (u_heroRimDir.x != 0) { ivec2 p = q + ivec2(u_heroRimDir.x, 0); edge = edge || !(texelFetch(u_g0, p, 0).a > 0.0 && texelFetch(u_g2, p, 0).g > 0.49); }
+    if (u_heroRimDir.y != 0) { ivec2 p = q - ivec2(0, u_heroRimDir.y); edge = edge || !(texelFetch(u_g0, p, 0).a > 0.0 && texelFetch(u_g2, p, 0).g > 0.49); }
+    if (edge) lit = max(lit, u_heroRim.rgb * u_heroRim.a);
+  }
+  if (flashA > 0.0) lit = mix(lit, c.rgb, flashA);
   vec3 col = lit;
   if (u_view == ${VIEW.albedo}) col = c.rgb;
   else if (u_view == ${VIEW.normal}) col = vec3(N.xy * 0.5 + 0.5, N.z);
@@ -457,7 +518,7 @@ uniform float u_fogAmt[8];
 uniform float u_sat[3];
 uniform float u_air[5];
 uniform float u_shaftK, u_shaftBands, u_shaftNoise, u_dustK, u_dustDensity, u_bloomK, u_fogGrad, u_horizon, u_vignette, u_fogAnchor;
-uniform float u_shaftOpen, u_shaftWide;
+uniform float u_shaftOpen, u_shaftWide, u_bloomFar;
 uniform float u_bandY[8];     // per layer: layer-world y that maps to screen y 0 when the camera is mid-room (R3 FIXER)
 out vec4 o;
 ${SUNVIS}
@@ -505,6 +566,14 @@ void main() {
   if (u_bloomOn == 1) {
     vec2 uv = (vec2(sp + u_bloomOff) + 0.5) * 0.5 / u_bloomSize;
     bl = texture(u_bloom, uv).rgb * u_bloomK;
+    // R4-fix (style-preta, blind-ab; LOCK 4.1): a warm halo ADDED over a cool far plane lands between the two hues
+    // and snapped to a dark slate disc round the lantern. Over far planes and open air the halo now lifts the
+    // backdrop along the backdrop's OWN hue (a lighter step of the same haze), scaled by u_bloomFar.
+    if (u_bloomFar < 1.0 && (empty || layer < 3)) {
+      float bm = dot(bl, vec3(0.2126, 0.7152, 0.0722)), cl = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      vec3 own = cl > 0.004 ? c / cl : vec3(1.0);
+      bl = mix(own * bm * 0.6, bl, u_bloomFar);
+    }
   }
   c += bl;
   c = c * u_gain + u_lift;
@@ -535,8 +604,13 @@ void main() {
  * several ticks. The waterline comes from the room-static water map (shading.js buildWaterMap).
  */
 export const FS_POST = `${HEAD}
-layout(std140) uniform Lights { vec4 lpos[${MAX_LIGHTS}]; vec4 lcol[${MAX_LIGHTS}]; vec4 ldir[${MAX_LIGHTS}]; vec4 lhdr; };
+layout(std140) uniform Lights { vec4 lpos[${MAX_LIGHTS}]; vec4 lcol[${MAX_LIGHTS}]; vec4 ldir[${MAX_LIGHTS}]; vec4 lhdr; vec4 lfx[${MAX_LIGHTS}]; };
 uniform sampler2D u_comp, u_g0, u_g2, u_mat, u_wmap;
+// R4-fix (style-hub L2 / L5): far planes in the water, cast-shadow bands across it, reflections never at source value
+uniform float u_wFar, u_wFarScale, u_wFarSkip, u_wRefMax;
+uniform int u_nWSh;
+uniform vec4 u_wSh[4];        // shadow band: x at the waterline (target px), dx per px of depth, half width, darkness
+uniform vec3 u_wShCol;
 uniform int u_th, u_view, u_tick, u_waterOn, u_nRip, u_nShim, u_wScale, u_wHold, u_shimHold;
 uniform ivec2 u_playCam, u_tsize;
 uniform ivec4 u_wRect;        // water map: world origin x, y, size w, h
@@ -605,16 +679,42 @@ void main() {
     }
     // the mirrored scene pixel: same column (+ the 1 px slides), u_wScale rows per px of depth
     ivec2 rs = ivec2(sp.x + wob + rdx, yw - 1 - d * u_wScale - u_playCam.y);
-    vec3 ref = vec3(0.0); float valid = 0.0;
+    vec3 ref = vec3(0.0); float valid = 0.0, strength = u_wReflect;
+    bool nearFar = true;                              // the near mirror row shows sky or a far plane (or nothing)
     if (rs.y >= 0 && rs.x >= 0 && rs.x < u_tsize.x) {
       ivec2 rq = ivec2(rs.x, u_th - 1 - rs.y);
       int sl = layerAt(rq);
+      nearFar = texelFetch(u_g0, rq, 0).a == 0.0 || sl < 3;
       if (sl != 7) { ref = texelFetch(u_comp, rq, 0).rgb; valid = 1.0; srcLayer = float(sl); }   // foreground silhouettes are in front of the water
+    }
+    // far planes (R4-fix, LOCK 4.4 / 4.8): where the near mirror row holds only sky or a far plane, the water shows
+    // the far planes instead, in the SAME column: u_wFarScale scene rows per px of depth, starting u_wFarSkip px
+    // above the waterline (what the quay's own reflection hides), at u_wFar strength. So a moon and a wheel high in
+    // the far sky lie as a flattened disc and arc directly under themselves, broken by the same ripple slides.
+    if (u_wFar > 0.0 && nearFar && d > 0) {
+      ivec2 fs = ivec2(rs.x, yw - 1 - u_playCam.y - int(u_wFarSkip) - int(float(d) * u_wFarScale));
+      if (fs.y >= 0 && fs.x >= 0 && fs.x < u_tsize.x) {
+        ivec2 fq = ivec2(fs.x, u_th - 1 - fs.y);
+        bool fe = texelFetch(u_g0, fq, 0).a == 0.0;
+        int fl = layerAt(fq);
+        if (fe || fl < 3) { ref = texelFetch(u_comp, fq, 0).rgb; valid = 1.0; strength = u_wFar; srcLayer = fe ? 254.0 : float(fl); }
+      }
     }
     float df = clamp(float(d) / u_wFade, 0.0, 1.0);
     if (u_wBands > 0.5) df = floor(df * u_wBands + 0.5) / u_wBands;
+    // LOCK 4.8: a reflection is never at source value. The composite is HDR, so an emitter's core (above 1) used to
+    // survive the darkening and snap to the same colour as its source: clamp to u_wRefMax first, then darken.
+    if (u_wRefMax > 0.0) ref = min(ref, vec3(u_wRefMax * u_store));
     ref = mix(ref, ref * u_wTint, u_wTintAmt) * (1.0 - u_wDark) * (1.0 - u_wDeep * df);
-    c = mix(own, ref, u_wReflect * valid * (d == 0 ? 0.4 : 1.0));   // the surface row keeps its painted line
+    c = mix(own, ref, strength * valid * (d == 0 ? 0.4 : 1.0));   // the surface row keeps its painted line
+    // cast-shadow bands across the water (the hub Wheel's spoke shadows): flat bands of the room's darkest water,
+    // widening toward the viewer, slid by the same ripple rows as the reflections
+    for (int i = 0; i < 4; i++) {
+      if (i >= u_nWSh || d == 0) break;
+      vec4 S = u_wSh[i];
+      float bx = S.x + float(d) * S.y;
+      if (abs(float(sp.x + wob + rdx) + 0.5 - bx) < S.z + float(d) * 0.06) { c = mix(c, u_wShCol * u_store, S.w); kind = 5.0; }
+    }
     // glints: a short streak directly under each light, broken row by row
     vec3 gl = vec3(0.0);
     if (u_wGlint > 0.0 && d > 0) {
@@ -634,7 +734,7 @@ void main() {
       }
     }
     c += (gl * u_wGlint + u_wRing * (ring * u_wRingK)) * u_store;
-    kind = ring > 0.0 ? 3.0 : (dot(gl, vec3(1.0)) > 0.02 ? 2.0 : 1.0);
+    kind = ring > 0.0 ? 3.0 : (dot(gl, vec3(1.0)) > 0.02 ? 2.0 : (kind > 4.5 ? 5.0 : 1.0));
     dbg = mix(vec3(0.05, 0.16, 0.42), vec3(0.02, 0.05, 0.16), df) + (valid > 0.5 ? vec3(0.0) : vec3(0.45, 0.0, 0.0));
     if (wob != 0 || rdx != 0) dbg += vec3(0.0, 0.22, 0.2);
     dbg += gl * u_wGlint + vec3(ring);
@@ -671,10 +771,10 @@ void main() {
 /** Snap: OKLab LUT + 4x4 Bayer anchored to each layer's world pixels, with the LUT's dead zone.
  *  Output alpha = layer id (255 empty) for the present pass's per-layer fractions. */
 export const FS_SNAP = `${HEAD}
-uniform sampler2D u_comp, u_pal, u_g2, u_g0;
+uniform sampler2D u_comp, u_pal, u_g2, u_g0, u_mat;
 uniform sampler3D u_lut;
 uniform ivec2 u_layerCam[8];
-uniform int u_th, u_snap;
+uniform int u_th, u_snap, u_cyanGuard;
 uniform float u_load;
 out vec4 o;
 const float BAYER[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
@@ -692,7 +792,25 @@ void main() {
   float thr = (BAYER[(w.y & 3) * 4 + (w.x & 3)] + 0.5) / 16.0;
   float wt = l.b * 0.5;
   int idx = int(round((wt > thr ? l.g : l.r) * 255.0));
-  o = vec4(texelFetch(u_pal, ivec2(idx, 0), 0).rgb, la);
+  vec4 pc = texelFetch(u_pal, ivec2(idx, 0), 0);
+  // R4-fix (characters; LOCK 3.2): soul-cyan is the hero's. The palette texture marks the reserved cyan steps
+  // (alpha < 0.75). A pixel that is not on the actor / effect layers, not painted in an actor or effect material
+  // (ids 128..191: the hero's reflection in Yid's glass) and not water (its reflection there) may not land on one:
+  // its colour is re-snapped with most, then all, of its chroma removed, so a cold white grate highlight lands on a
+  // neutral top step instead of #7ff6ff.
+  if (u_cyanGuard == 1 && pc.a < 0.75 && layer != 5 && layer != 6) {
+    bool water = false;
+    if (!empty) { int mat = int(texelFetch(u_g0, q, 0).a * 255.0 + 0.5); water = (mat >= 128 && mat < 192) || (int(texelFetch(u_mat, ivec2(mat, 0), 0).a * 255.0 + 0.5) & 4) != 0; }
+    if (!water) {
+      float lum = dot(c, vec3(0.2126, 0.7152, 0.0722));
+      for (int k = 0; k < 2; k++) {
+        ivec3 c2 = ivec3(round(clamp(k == 0 ? mix(vec3(lum), c, 0.3) : vec3(lum), 0.0, 1.0) * 63.0));
+        vec4 p2 = texelFetch(u_pal, ivec2(int(round(texelFetch(u_lut, ivec3(c2.b, c2.g, c2.r), 0).r * 255.0)), 0), 0);
+        if (p2.a >= 0.75) { pc = p2; break; }
+      }
+    }
+  }
+  o = vec4(pc.rgb, la);
 }`;
 
 /**

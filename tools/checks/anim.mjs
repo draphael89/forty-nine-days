@@ -290,4 +290,33 @@ const countOutline = (rig, b) => { let n = 0; for (let i = 0; i < b.w * b.h; i++
   else pass('chain-r4', `floor holds every node at or above y 6 (free chain reaches ${base.maxY.toFixed(1)}: control); drift carries the tail ${(base.endX - drift.endX).toFixed(1)} px sideways; the travelling wave is deterministic and keeps segments within ${wave.len.toFixed(2)} px of their length`);
 }
 
+// ---- R4-fix: the taut chain, the lit top edge (rimTop), the 'in4' ease, the outline rim ---------------------------------
+{
+  const { createChain, resetChain, stepChain } = await import('../../src/engine/anim/chain.js');
+  const { RAMPS } = await import('../../src/engine/art/palette.js');
+  const { MAT } = await import('../../src/engine/art/materials.js');
+  const drag = (o) => { const c = createChain({ n: 6, seg: 3.2, gravity: 150, damping: 0.88, wind: 0, maxBend: 0.61, ...o }); resetChain(c, 0, 0, -1, 0.3); let x = 0, worst = 0; for (let t = 0; t < 90; t++) { x += 140 / 60 * (t < 60 ? 1 : -1); stepChain(c, 1 / 60, x, 0, t); let len = 0; for (let i = 1; i < c.n; i++) len += Math.hypot(c.x[i] - c.x[i - 1], c.y[i] - c.y[i - 1]); worst = Math.max(worst, len); } return worst; };
+  const taut = drag({ taut: true, iters: 4 }), loose = drag({ taut: false, iters: 3 }), rest = 5 * 3.2;
+  // a two-part rig: a dark capsule with rimTop
+  const INKR = 'hero.hero_ink', ink = [...RAMPS[INKR]];
+  const def = { id: 'rim.test', H: 10, buf: { w: 24, h: 24, ax: 12, ay: 20 }, joints: [{ name: 'root', parent: null, off: [0, 0], rest: 0 }, { name: 'a', parent: 'root', off: [-5, 0], rest: 0 }, { name: 'b', parent: 'root', off: [5, 0], rest: 0 }],
+    parts: [{ name: 'bar', kind: 'capsule', a: 'a', b: 'b', r0: 2.5, r1: 2.5, ramp: INKR, base: 1, minIdx: 1, mat: MAT.ACTOR_CLOTH, h: 4, unshaded: true, rimTop: 3 }], rest: { root: [0, -6], rot: {} } };
+  const rig = createRig(def), p = createPose(rig); p.root[0] = 0; p.root[1] = -6;
+  const count = (o) => { const b = rigBuffer(rig); rasterize(rig, p, b, o); let rim = 0, under = 0, red = 0; for (let i = 0; i < b.w * b.h; i++) { if (!b.color[i * 4 + 3]) continue; const c = (b.color[i * 4] << 16) | (b.color[i * 4 + 1] << 8) | b.color[i * 4 + 2]; if (c === ink[3]) { rim++; if (rig.partId[i - b.w] === 255) under++; } if (c === 0xe06a6a) red++; } return { rim, under, red }; };
+  const on = count({}), off = count({ noRim: true }), hurt = count({ rim: 0xe06a6a });
+  // in4: a hold that lets go late
+  const ease = (e) => { const c = loadClip({ id: 't', rig: 'rim.test', loop: false, frames: [{ pose: { root: [0, 0] }, ticks: 10, ease: e }, { pose: { root: [0, 10] }, ticks: 1 }] }); const q = createPose(rig); rig.sample(c, 5, q); return q.root[1]; };
+  const in4 = ease('in4'), lin = ease('linear');
+  const errs = [];
+  if (taut > rest * 1.02) errs.push(`taut chain reached ${taut.toFixed(2)} px (rest ${rest})`);
+  if (on.rim < 8 || on.rim !== on.under) errs.push(`rimTop: ${on.rim} rim px, ${on.under} under the outline`);
+  if (hurt.red < 20) errs.push(`outline rim: ${hurt.red} px took the rim colour`);
+  if (Math.abs(in4 - 0.625) > 1e-6) errs.push(`in4 at half way = ${in4} (want 0.625 of 10)`);
+  if (errs.length) fail('anim-r4-fix', errs.join('; '));
+  else if (loose <= rest * 1.02) fail('anim-r4-fix', 'CONTROL PASSED: the chain without `taut` did not stretch either');
+  else if (off.rim !== 0) fail('anim-r4-fix', 'CONTROL PASSED: noRim still painted a rim');
+  else if (Math.abs(lin - 5) > 1e-6) fail('anim-r4-fix', 'CONTROL PASSED: the linear ease did not read 5 at half way');
+  else pass('anim-r4-fix', `a taut 16 px chain dragged at 140 px/s and reversed stays ${taut.toFixed(2)} px long (not taut: ${loose.toFixed(1)} px, control); rimTop paints ${on.rim} px, all directly under the outline (noRim: 0, control); the outline rim recolours ${hurt.red} outline px; 'in4' is ${in4} of 10 at half way (linear ${lin}, control)`);
+}
+
 process.exit(failed ? 1 : 0);

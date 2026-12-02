@@ -30,7 +30,7 @@ export default {
   },
   tiles: g.rows(),
   hooks: PRETA_HOOKS,
-  fgTop: 24,
+  fgTop: 30,
   markers: [
     { type: 'spawn', id: 'start', x: 3.5, y: 18 },
     { type: 'door', id: 'west', x: 0, y: 18, h: 3, side: 'left', to: { room: 'ash_stair', door: 'east' } },
@@ -54,10 +54,14 @@ export default {
     d('hang', 44, 60, { w: 70, n: 3, len: 60 }),
     d('hang', 500, 44, { w: 60, n: 3, len: 40 }),
     d('hang', 210, 22, { w: 60, n: 3, len: 30 }),
+    // R4-fix (style-preta, garden): chains from the roof either side of the shaft (S1-preta-miragefountain)
+    d('hang', 250, 10, { w: 50, n: 3, len: 96 }),
+    d('hang', 420, 10, { w: 70, n: 4, len: 110 }),
+    d('hang', 110, 70, { w: 40, n: 2, len: 80 }),
 
     d('grate', 344, 0, { w: 72 }),
     d('fountain', 140, FLOOR, { w: 104 }),
-    d('fountain', 320, FLOOR, { w: 116 }),
+    d('fountain', 320, FLOOR, { w: 124, h: 96 }),
     d('fountain', 492, FLOOR, { w: 100 }),
     d('censer', 322, 4, { len: 186, big: true, amp: 1.2 }),
     d('shelf', 2, 152, { cols: 2, rows: 5 }),
@@ -77,8 +81,8 @@ export default {
     { type: 'light', kind: 'pool', x: 92 / 16, y: 282 / 16, z: 28, radius: 110, color: '#ffa860', intensity: 0.8 },
     { type: 'light', kind: 'pool', x: 520 / 16, y: 282 / 16, z: 28, radius: 120, color: '#ffa860', intensity: 0.87 },
 
-    ...[[40, 1.0, 0], [112, 1.25, 1], [250, 0.8, 0], [470, 1.1, 0], [560, 0.85, 1], [700, 1.2, 0]].map(([x, s, lid]) => d('fgpot', x, 0, { s, lid: !!lid })),
-    ...[[14, 80, 30], [330, 50, 12], [640, 80, 30]].map(([x, w, dd]) => d('fgmass', x, 0, { w, d: dd })),
+    ...[[40, 1.2, 0, 'heap'], [118, 1.2, 1, 'jar'], [146, 0.9, 0, 'round'], [262, 0.9, 0, 'bowls'], [470, 1.0, 0, 'broken'], [560, 1.0, 1, 'round'], [640, 1.0, 0, 'post'], [700, 1.2, 0, 'heap']].map(([x, s, lid, pot]) => d('fgpot', x, 0, { s, lid: !!lid, pot })),
+    ...[[14, 90, 46], [330, 50, 12], [640, 90, 46]].map(([x, w, dd]) => d('fgmass', x, 0, { w, d: dd })),
     d('fgrope', 0, 0, { pts: [[300, 340], [410, 346], [520, 338]] }),
   ],
   env: {
@@ -87,5 +91,8 @@ export default {
     voidColor: '#1a2326', fogColor: '#2b3a3d', fogAmt: [0, 0, 0, 0, 0, 0, 0, 0], fgColor: '#0e0b0a',
     parallax: PARALLAX.map((p) => [...p]),
     sun: { angle: 258, color: '#9fb3ab', intensity: 1.15 },
+    // R4-fix: the far planes are painted at final palette values, so the far saturation squash is off (it pushed
+    // teal 0 onto the blue-violet #22242c); shaft dust at half strength so a mote never snaps to #ffffff (LOCK 3.5)
+    look: { sat: [1, 1, 1], dustK: 0.22 },
   },
 };

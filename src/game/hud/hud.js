@@ -37,8 +37,13 @@ export const HUD_LAYOUT = Object.freeze({
 /** A zeroed state object for callers to fill and reuse. @returns {HudState} */
 export function hudState() {
   return { hp: 100, maxHp: 100, fading: 0, embers: 3, emberMax: 3, emberT: 0, masks: ['ox', null], activeMask: 0, swapCd: 0, swapCdMax: 300,
-    joss: 0, day: 1, place: '', affliction: null, afflictionValue: 0, mode: 'room', beads: 0 };
+    joss: 0, day: 1, place: '', affliction: null, afflictionValue: 0, mode: 'room', beads: 0,
+    // R4-fix: labels > 0 = ticks the one-time element labels stay up; emberFlash > 0 = an Ember was just spent;
+    // age = ticks in this scene (the gold header dims once the place has been read)
+    labels: 0, emberFlash: 0, age: 0 };
 }
+/** ticks the gold header (DAY n / THE FORD OF LAMPS) stays gold before it dims to stone (blind-ab: the HUD out-shone the scene) */
+export const HEADER_GOLD_F = 300;
 
 const DAY_STR = Array.from({ length: 50 }, (_, i) => `DAY ${i}`);
 const NUMS = Array.from({ length: 10000 }, (_, i) => String(i));
@@ -113,8 +118,16 @@ export function createHud(renderer, ui) {
     // Ember pips (S9a #3): full, re-kindling, empty
     const px = HUD_LAYOUT.pips[0] + OX, py = HUD_LAYOUT.pips[1] + OY, pitch = HUD_LAYOUT.pips[2];
     for (let i = 0; i < s.emberMax; i++) {
-      const lvl = i < s.embers ? 4 : i === s.embers ? Math.min(3, Math.floor(s.emberT * 4)) : 0;
+      let lvl = i < s.embers ? 4 : i === s.embers ? Math.min(3, Math.floor(s.emberT * 4)) : 0;
+      // R4-fix (fresh-observer): the Ember just spent blinks out (it used to vanish silently)
+      if (s.emberFlash > 0 && i === s.embers && ((s.emberFlash >> 2) & 1)) lvl = 4;
       hud.sprite(pips[lvl], px + i * pitch, py, false, WHITE);
+    }
+    // R4-fix (fresh-observer): one-time labels on a save's first run: what the pips are and which key spends them
+    if (s.labels > 0 && s.mode === 'room') {
+      const lx = px + s.emberMax * pitch + 4;
+      const w = ui.keycap('C', lx, py + 1);
+      ui.print('EMBERS: VAULT', lx + w + 3, py + 2, 'small', ui.UIC.text, ui.UIC.ink0, -1, 0, -1, 'stone');
     }
   }
 
@@ -131,6 +144,10 @@ export function createHud(renderer, ui) {
         hud.sprite(sweeps[k], x + 2, sy + 2, false, WHITE);
       }
     }
+    if (s.labels > 0 && s.mode === 'room') {
+      ui.print('MASK WORN', sx + (SLOT.size >> 1), sy + SLOT.size + 3, 'small', ui.UIC.text, ui.UIC.ink0, -1, 1, -1, 'stone');
+      ui.print('EMPTY', sx + pitch + (SLOT.size >> 1), sy + SLOT.size + 3, 'small', ui.UIC.dim, ui.UIC.ink0, -1, 1, -1, 'stone');
+    }
   }
 
   function drawCounters(s, tick) {
@@ -139,20 +156,22 @@ export function createHud(renderer, ui) {
     if (s.mode === 'hub') {
       const w = ui.layout('THE FORD OF LAMPS', 'display', 'gold').w;
       hud.sprite(lamps[(tick >> 3) % 3], dx - (w >> 1) - 19, dy - 5, false, WHITE);
-      ui.print('THE FORD OF LAMPS', dx + 8, dy, 'display', 0, -1, -1, 1, -1, 'gold');
+      // R4-fix (blind-ab): the gold header was the brightest, most saturated thing on screen; it dims once read
+      ui.print('THE FORD OF LAMPS', dx + 8, dy, 'display', 0, -1, -1, 1, -1, s.age > HEADER_GOLD_F ? 'dim' : 'gold');
       ui.print(BEADS_STR[Math.min(199, s.beads)] ?? '', dx + 8, dy + 15, 'small', U.dim, U.ink0, -1, 1, -1, 'stone');
     } else {
       const str = DAY_STR[Math.max(0, Math.min(49, s.day))];
       const w = ui.layout(str, 'display', 'gold').w;
       hud.sprite(lamps[(tick >> 3) % 3], dx - (w >> 1) - 19, dy - 5, false, WHITE);
-      ui.print(str, dx + 8, dy, 'display', 0, -1, -1, 1, -1, 'gold');
+      ui.print(str, dx + 8, dy, 'display', 0, -1, -1, 1, -1, s.age > HEADER_GOLD_F ? 'dim' : 'gold');
       if (s.place) ui.print(s.place, dx + 8, dy + 15, 'small', U.dim, U.ink0, -1, 1, -1, 'stone');
     }
     // Joss (run currency; lost on death, so the hub shows none)
     if (s.mode !== 'hub') {
       const jx = HUD_LAYOUT.joss[0] + OX, jy = HUD_LAYOUT.joss[1] + OY;
       hud.sprite(coin, jx, jy, false, WHITE);
-      ui.print(NUMS[Math.max(0, Math.min(9999, s.joss | 0))], jx + 17, jy + 1, 'display', 0, -1, -1, 0, -1, 'pearl');
+      const jw = ui.print(NUMS[Math.max(0, Math.min(9999, s.joss | 0))], jx + 17, jy + 1, 'display', 0, -1, -1, 0, -1, 'pearl');
+      if (s.labels > 0 && s.mode === 'room') ui.print('JOSS', jx + 17 + (jw || 10) + 6, jy + 4, 'small', U.text, U.ink0, -1, 0, -1, 'stone');
     }
     // the realm's affliction
     const a = s.affliction ? AFFLICTIONS[s.affliction] : null;

@@ -133,6 +133,8 @@ export const needleNeck = {
     return true;
   },
 
+  /** R4-fix (combat-feel): a hit on the stuck neck does not free it. The punish window keeps its timer and its x2. */
+  absorbHit(e) { return e.state === 'recover' && e.sub === 'stuck'; },
   onInterrupt(e) { e.dmgMult = 1; e.ext = 0; if (e.joss) { e.joss.claimed = 0; e.joss = null; } },
   afterHurt(e) { e.cooldown = Math.max(e.cooldown, 20); e.go('approach'); },
   onDeathStart(e) { if (e.joss) { e.joss.claimed = 0; e.joss = null; } },

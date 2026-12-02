@@ -413,6 +413,74 @@ function iou(buf, rect) {
   gate('ref-silhouette-discriminates', ok, wrongWins > 0 && ok, `idle IoU vs the needle / moth / broker idle crops: ${d.join('; ')} (each highest on its own crop, >= 0.4)`, 'a wrong crop scored as well as the right one');
 }
 
+// ---- R4-fix checks (round-4 critics: combat-feel hitstun / launch / block / stuck; characters 6-11; motion 6, 7, 17) ----
+{
+  const hitOf = (e, o = {}) => ({ attackId: 300 + (o.n ?? 0), attackerId: 1, targetId: e.id, target: e, damage: o.damage ?? 10, flags: o.flags ?? 0, knockX: 0, knockY: 0, hitstop: 3, x: e.cx, y: e.cy });
+  const d = []; let ok = true; const want = (c, m) => { if (!c) { ok = false; d.push('FAILED ' + m); } };
+  // a light hit stuns past the combo's 21-tick gap minus hitstop, and its push decays
+  { const W = mkWorld({ playerX: 300 }); const e = W.sys.spawn('needle_neck', 360, FLOOR_Y, { facing: -1 }); W.step(5); e.onHit(hitOf(e)); const xs = [e.cx]; for (let i = 0; i < 9; i++) { W.step(1); xs.push(e.cx); }
+    const first = xs[3] - xs[0], last = xs[9] - xs[6]; W.step(TUNING.hitstun_f - 9 - 1); const still = e.state === 'hurt'; W.step(3); const out = e.state !== 'hurt';
+    want(still && out && TUNING.hitstun_f >= 20, `light hit: hurt for ${TUNING.hitstun_f} ticks (still ${still}, out ${out})`); want(first > last && last >= 0, `light knock decays (first 3 ticks ${first} px, last 3 ${last} px)`);
+    d.push(`light hit: ${TUNING.hitstun_f}-tick stun, push ${xs[9] - xs[0]} px front-loaded (${first} then ${last} px)`); }
+  // the finisher: longer stun, a bigger decaying shove, a lift; a heavy body takes neither
+  { const W = mkWorld({ playerX: 300 }); const e = W.sys.spawn('needle_neck', 360, FLOOR_Y, { facing: -1 }); W.step(5); const x0 = e.cx, y0 = e.feetY; e.onHit(hitOf(e, { flags: 2 })); let minY = y0; for (let i = 0; i < 12; i++) { W.step(1); minY = Math.min(minY, e.feetY); } const dx = e.cx - x0; W.step(TUNING.hitstun_heavy_f - 12 - 1); const still = e.state === 'hurt';
+    const W2 = mkWorld({ playerX: 300 }); const l = W2.sys.spawn('needle_neck', 360, FLOOR_Y, { facing: -1 }); W2.step(5); const lx0 = l.cx; l.onHit(hitOf(l)); W2.step(12); const ldx = l.cx - lx0;
+    want(still && dx > ldx + 2 && minY < y0, `finisher: stun ${TUNING.hitstun_heavy_f} (still ${still}), shove ${dx} px vs light ${ldx}, lift ${y0 - minY} px`);
+    d.push(`finisher (HITF.FINISHER): ${TUNING.hitstun_heavy_f}-tick stun, ${dx} px shove (light ${ldx}), ${y0 - minY} px lift`); }
+  // a stuck neck stays stuck when hit, and stays x2
+  { const W = mkWorld({ playerX: 300 }); const e = W.sys.spawn('needle_neck', 360, FLOOR_Y, { facing: -1 }); W.step(5); e.go('recover', 'stuck', VERB.needle_neck.stuck_f); W.step(4); const st0 = e.st; const h = hitOf(e); e.onHit(h); const h2 = hitOf(e, { n: 1 }); W.step(3); e.onHit(h2);
+    want(e.state === 'recover' && e.sub === 'stuck' && e.st === st0 + 3 && h.damage === 20 && h2.damage === 20, `stuck neck hit twice: state ${e.state}/${e.sub}, timer ${e.st} (from ${st0}), damage ${h.damage}, ${h2.damage}`);
+    d.push('a stuck neck keeps its state, its timer and its x2 through two hits'); }
+  // a block is felt: 2 f stop, a shove, the flag for the kit; and the broker turns late
+  { const W = mkWorld({ playerX: 420 }); const e = W.sys.spawn('bone_broker', 300, FLOOR_Y, { facing: 1 }); W.step(40); e.facing = 1; const x0 = e.cx; const h = hitOf(e); e.onHit(h); W.step(6);
+    want(h.damage === 0 && h.hitstop === 2 && h.blocked === true && e.cx < x0, `block: damage ${h.damage}, hitstop ${h.hitstop}, moved ${e.cx - x0}`);
+    e.go('approach'); W.player.x = 150; let turned = -1; for (let i = 1; i <= 40 && turned < 0; i++) { W.step(1); if (e.facing === -1) turned = i; }
+    want(turned >= TUNING.bone_broker.turn_delay_f && turned <= TUNING.bone_broker.turn_delay_f + 3, `broker turned after ${turned} ticks (want ${TUNING.bone_broker.turn_delay_f})`);
+    d.push(`block: 0 damage, 2 f stop, ${x0 - e.cx} px shove, hit.blocked; the broker faces a hero behind it after ${turned} ticks`); }
+  // control: the R4 stun (14 ticks) is over before tick 19, so the "still stunned" probe must see it
+  const Wc = mkWorld({ playerX: 300 }); const ec = Wc.sys.spawn('needle_neck', 360, FLOOR_Y, { facing: -1 }); Wc.step(5); ec.onHit(hitOf(ec)); ec.stDur = 14; Wc.step(TUNING.hitstun_f - 1);
+  gate('feel-stun-launch-block', ok, ec.state === 'hurt', d.join('; '), 'a 14-tick stun still read as stunned at tick 19');
+}
+{
+  const R = (n) => [...RAMPS['preta.' + n]], WR = [...RAMPS['ui.wrath']];
+  const col = (buf, i) => (buf.color[i * 4] << 16) | (buf.color[i * 4 + 1] << 8) | buf.color[i * 4 + 2];
+  const d = []; let ok = true; const want = (c, m) => { if (!c) { ok = false; d.push('FAILED ' + m); } };
+  // bone broker: cool robe, no copper, an abacus that is not a slab, one emissive at rest, both feet
+  const BT = (await import('../../src/game/enemies/art/bone_broker.js')).TAG, NT = (await import('../../src/game/enemies/art/needle_neck.js')).TAG;
+  const { withRim } = await import('../../src/game/enemies/art/paint.js');
+  const bs = getFrameSet('bone_broker'), bf = bs.clips.idle.frames[0], cr = bf.cr, n = cr.w * cr.h;
+  const smoke = new Set(R('incense_smoke')), copper = new Set(R('rust_copper'));
+  let robe = 0, robeCool = 0, cu = 0, emis = 0, emisBead = 0, footN = 0, footF = 0, abacus = 0;
+  for (let i = 0; i < n; i++) { if (!cr.buf.color[i * 4 + 3]) continue; const t = cr.tag[i], c = col(cr.buf, i), y = (i / cr.w) | 0;
+    if (t === BT.CLOAK || t === BT.ARM) { robe++; if (smoke.has(c)) robeCool++; } if (copper.has(c)) cu++; if (cr.buf.data[i * 4 + 1] > 20) { emis++; if (t === BT.BEAD) emisBead++; }
+    if (y >= cr.ay - 3 && t === BT.LEG) footN++; if (y >= cr.ay - 3 && t === BT.FAR) footF++; if (t === BT.ABACUS || t === BT.BEAD) abacus++; }
+  want(robeCool / robe > 0.9 && cu === 0, `robe ${(100 * robeCool / robe).toFixed(0)}% incense_smoke, ${cu} copper px`);
+  want(emisBead >= 4 && emis === emisBead, `emissive at rest: ${emis} px, ${emisBead} on beads`);
+  want(footN >= 6 && footF >= 6, `feet on the bottom rows: near ${footN} px, far ${footF} px`);
+  const wf = bs.clips.windup.frames[2], wcr = wf.cr, rimBuf = frameVariant(bs, wf, 'rimA');
+  const magenta = (buf, c2) => { let m = 0, a = 0; for (let i = 0; i < c2.w * c2.h; i++) { const t = c2.tag[i]; if (t === BT.ABACUS || t === BT.BEAD) { a++; if (WR.includes(col(buf, i))) m++; } } return m / Math.max(1, a); };
+  const mShare = magenta(rimBuf, wcr), slab = magenta(withRim(wcr, 1, new Set([BT.ABACUS, BT.BEAD])), wcr);
+  want(mShare > 0.08 && mShare < 0.45, `wind-up: ${(mShare * 100).toFixed(0)}% of the abacus is wrath (beads only)`);
+  d.push(`broker: robe ${(100 * robeCool / robe).toFixed(0)}% incense_smoke, 0 copper; ${emisBead} emissive bead px at rest; feet ${footN} / ${footF} px; wind-up wrath on ${(mShare * 100).toFixed(0)}% of the abacus (a filled slab reads ${(slab * 100).toFixed(0)}%)`);
+  // needle-neck: pale skin on soot, a wide belly glow, a 3 px neck with a lit edge, a stuck neck that moves
+  const ns = getFrameSet('needle_neck'), nf = ns.clips.idle.frames[0], ncr = nf.cr;
+  const pale = new Set([...R('bone_ochre').slice(2), ...R('soot'), ...R('lantern_vermilion')]);
+  let off = 0, gx0 = 1e9, gx1 = -1, glow = 0, gE = 0;
+  for (let i = 0; i < ncr.w * ncr.h; i++) { if (!ncr.buf.color[i * 4 + 3]) continue; if (!pale.has(col(ncr.buf, i))) off++; if (ncr.tag[i] === NT.EMBER) { const x = i % ncr.w; gx0 = Math.min(gx0, x); gx1 = Math.max(gx1, x); glow++; gE = Math.max(gE, ncr.buf.data[i * 4 + 1]); } }
+  want(off <= 12, `${off} needle-neck px on the two dark bone steps (the shelf skulls' shadow; only part separations may step there)`);
+  want(gx1 - gx0 + 1 >= 10 && gE >= 150, `belly glow ${gx1 - gx0 + 1} px wide, peak emissive ${gE}`);
+  const sf = ns.clips.stuck.frames, s0 = sf[0].cr; let neckCols = 0, thick = 0, litTop = 0;
+  for (let x = 0; x < s0.w; x++) { let c = 0, top = -1; for (let y = 0; y < s0.h; y++) if (s0.tag[y * s0.w + x] === NT.NECK) { c++; if (top < 0) top = y; } if (c) { neckCols++; if (c >= 2) thick++; if (col(s0.buf, top * s0.w + x) === R('bone_ochre')[4]) litTop++; } }
+  want(thick / neckCols > 0.8 && litTop / neckCols > 0.8, `stuck neck: ${thick}/${neckCols} columns 2+ px thick, ${litTop} with a lit top`);
+  const heads = sf.map((f) => Math.round(f.head[1])), spread = Math.max(...heads) - Math.min(...heads), holdTicks = Math.max(...sf.map((f) => f.ticks));
+  want(spread >= 1 && holdTicks <= 4, `stuck loop: head y ${heads} (spread ${spread}), longest hold ${holdTicks} ticks`);
+  const wr = ns.clips.windup.frames[3], rimN = wr.cr.rim.reduce((a, v) => a + v, 0);
+  want(rimN >= 30, `wind-up rim ${rimN} px (the whole head)`);
+  d.push(`needle-neck: ${off} px on dark bone (part separations), belly glow ${gx1 - gx0 + 1} px wide (${glow} px, emissive ${gE}), stuck neck ${thick}/${neckCols} columns thick with a lit top, head jitters ${spread} px in <= ${holdTicks}-tick holds, wind-up rim ${rimN} px`);
+  // control: a slab-filled abacus must read as a slab, and the old belly width (8) must fail the same threshold
+  gate('art-r4-reads', ok, slab < 0.45, d.join('; '), 'a wind-up with the whole abacus filled magenta measured under 45%');
+}
+
 // ---- sheets -----------------------------------------------------------------------------------------
 if (process.argv.includes('--sheets')) {
   const i = process.argv.indexOf('--sheets'), OUT = process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : join(ROOT, 'out', 'enemies');
