@@ -1,0 +1,399 @@
+{
+ "id": "hero.stillness",
+ "rig": "hero.v2",
+ "loop": true,
+ "poses": {
+  "stillness_0": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "neck": 3,
+    "head": 8,
+    "shoulder_n": -17.55,
+    "elbow_n": -75.85,
+    "shoulder_f": -46.22,
+    "elbow_f": -84.9,
+    "hip_n": -15.36,
+    "knee_n": 30.72,
+    "ankle_n": -15.36,
+    "hip_f": -15.36,
+    "knee_f": 30.72,
+    "ankle_f": -15.36,
+    "weapon": -86.6
+   },
+   "tr": {
+    "pole": [
+     -3.5,
+     0
+    ],
+    "grip_f": [
+     11,
+     0
+    ],
+    "c_hb": [
+     -1,
+     1.5
+    ],
+    "c_bk": [
+     0,
+     0.6
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5
+   },
+   "emis": {
+    "heart": 1
+   },
+   "show": [
+    "glove_f",
+    "mask_shut"
+   ],
+   "hide": [
+    "mask"
+   ]
+  },
+  "stillness_1": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "neck": 3,
+    "head": 8,
+    "shoulder_n": -17.55,
+    "elbow_n": -75.85,
+    "shoulder_f": -46.22,
+    "elbow_f": -84.9,
+    "hip_n": -15.36,
+    "knee_n": 30.72,
+    "ankle_n": -15.36,
+    "hip_f": -15.36,
+    "knee_f": 30.72,
+    "ankle_f": -15.36,
+    "weapon": -86.6
+   },
+   "tr": {
+    "pole": [
+     -3.5,
+     0
+    ],
+    "grip_f": [
+     11,
+     0
+    ],
+    "c_hb": [
+     -1,
+     1.5
+    ],
+    "c_bk": [
+     0,
+     0.6
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5
+   },
+   "emis": {
+    "heart": 0.75
+   },
+   "show": [
+    "glove_f",
+    "mask_shut"
+   ],
+   "hide": [
+    "mask"
+   ]
+  },
+  "stillness_2": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "neck": 3,
+    "head": 8,
+    "shoulder_n": -17.55,
+    "elbow_n": -75.85,
+    "shoulder_f": -46.22,
+    "elbow_f": -84.9,
+    "hip_n": -15.36,
+    "knee_n": 30.72,
+    "ankle_n": -15.36,
+    "hip_f": -15.36,
+    "knee_f": 30.72,
+    "ankle_f": -15.36,
+    "weapon": -86.6
+   },
+   "tr": {
+    "pole": [
+     -3.5,
+     0
+    ],
+    "grip_f": [
+     11,
+     0
+    ],
+    "c_hb": [
+     -1,
+     1.5
+    ],
+    "c_bk": [
+     0,
+     0.6
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5
+   },
+   "emis": {
+    "heart": 0.5
+   },
+   "show": [
+    "glove_f",
+    "mask_shut"
+   ],
+   "hide": [
+    "mask"
+   ]
+  },
+  "stillness_3": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "neck": 3,
+    "head": 8,
+    "shoulder_n": -17.55,
+    "elbow_n": -75.85,
+    "shoulder_f": -46.22,
+    "elbow_f": -84.9,
+    "hip_n": -15.36,
+    "knee_n": 30.72,
+    "ankle_n": -15.36,
+    "hip_f": -15.36,
+    "knee_f": 30.72,
+    "ankle_f": -15.36,
+    "weapon": -86.6
+   },
+   "tr": {
+    "pole": [
+     -3.5,
+     0
+    ],
+    "grip_f": [
+     11,
+     0
+    ],
+    "c_hb": [
+     -1,
+     1.5
+    ],
+    "c_bk": [
+     0,
+     0.6
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5
+   },
+   "emis": {
+    "heart": 0.35
+   },
+   "show": [
+    "glove_f",
+    "mask_shut"
+   ],
+   "hide": [
+    "mask"
+   ]
+  },
+  "stillness_4": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "neck": 3,
+    "head": 8,
+    "shoulder_n": -17.55,
+    "elbow_n": -75.85,
+    "shoulder_f": -46.22,
+    "elbow_f": -84.9,
+    "hip_n": -15.36,
+    "knee_n": 30.72,
+    "ankle_n": -15.36,
+    "hip_f": -15.36,
+    "knee_f": 30.72,
+    "ankle_f": -15.36,
+    "weapon": -86.6
+   },
+   "tr": {
+    "pole": [
+     -3.5,
+     0
+    ],
+    "grip_f": [
+     11,
+     0
+    ],
+    "c_hb": [
+     -1,
+     1.5
+    ],
+    "c_bk": [
+     0,
+     0.6
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5
+   },
+   "emis": {
+    "heart": 0.5
+   },
+   "show": [
+    "glove_f",
+    "mask_shut"
+   ],
+   "hide": [
+    "mask"
+   ]
+  },
+  "stillness_5": {
+   "root": [
+    0,
+    -15
+   ],
+   "rot": {
+    "neck": 3,
+    "head": 8,
+    "shoulder_n": -17.55,
+    "elbow_n": -75.85,
+    "shoulder_f": -46.22,
+    "elbow_f": -84.9,
+    "hip_n": -15.36,
+    "knee_n": 30.72,
+    "ankle_n": -15.36,
+    "hip_f": -15.36,
+    "knee_f": 30.72,
+    "ankle_f": -15.36,
+    "weapon": -86.6
+   },
+   "tr": {
+    "pole": [
+     -3.5,
+     0
+    ],
+    "grip_f": [
+     11,
+     0
+    ],
+    "c_hb": [
+     -1,
+     1.5
+    ],
+    "c_bk": [
+     0,
+     0.6
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5
+   },
+   "emis": {
+    "heart": 0.75
+   },
+   "show": [
+    "glove_f",
+    "mask_shut"
+   ],
+   "hide": [
+    "mask"
+   ]
+  }
+ },
+ "frames": [
+  {
+   "pose": "stillness_0",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "stillness_1",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "stillness_2",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "stillness_3",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "stillness_4",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "stillness_5",
+   "ticks": 8,
+   "ease": "step"
+  }
+ ],
+ "events": [],
+ "ik": {
+  "foot_n": [
+   [
+    0,
+    47
+   ]
+  ],
+  "foot_f": [
+   [
+    0,
+    47
+   ]
+  ],
+  "hand_n": [
+   [
+    0,
+    47
+   ]
+  ],
+  "hand_f": [
+   [
+    0,
+    47
+   ]
+  ]
+ },
+ "source": {
+  "authored": "hand-keyed (targets + rig IK)",
+  "ref": "S4b #13",
+  "critique": "refs/motion/stillness/CRITIQUE.md",
+  "fixes": [
+   "one pose for all six keys",
+   "far leg straight, feet together",
+   "spine 0 (idle is 3)",
+   "far hand on the pole",
+   "heart pulse keyed, scarf simulated"
+  ],
+  "speed": 0,
+  "vy": 0,
+  "cleaned": true
+ }
+}

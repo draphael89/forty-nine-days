@@ -10,10 +10,10 @@ depend on it.
 |---|---|
 | `seed=<int>` | run seed (default: fixed constant in dev, random from the clock only in shipped play) |
 | `paused=1` | boot paused: nothing advances until `__game.step(n)` or `__game.pause(false)` |
-| `scene=title\|hub\|room\|boss\|gallery` | start scene (default `title`) |
-| `realm=<id>&room=<id>` | which room for `scene=room` |
+| `scene=title\|hub\|dive\|room\|death\|boss\|gallery` | start scene (default `title`). R4: `dive` plays day 1 and lands in the first room by itself; `room` starts on day 2 unless `day=` is given; `boss` / `gallery` still fall back to the test room |
+| `realm=<id>&room=<id>` | which room for `scene=room` (R4 rooms: `lantern_street`, `ash_stair`, `incense_garden`, `test`, `test2`; `scene=hub` takes `room=hub` (default, the Ford of Lamps) or `room=hub_placeholder`) |
 | `x=<px>&y=<px>` | spawn position override |
-| `view=final\|lit\|albedo\|normal\|height\|emissive\|light\|shadow\|fog\|layer\|material\|occluder\|depth\|bloom` | debug view shown on screen (`__game.views()` is authoritative; `lit` = composite before the palette snap) |
+| `view=final\|lit\|albedo\|normal\|height\|emissive\|light\|shadow\|fog\|layer\|material\|occluder\|depth\|bloom\|water` | debug view shown on screen (`__game.views()` is authoritative; `lit` = composite before the palette snap) |
 | `nohud=1` | hide HUD |
 | `q=low\|med\|high` | quality tier. **`high` currently renders byte-identically to `med`** (only a radiance-cascades stub differs), so a `high` perf number measures `med`. With no `q`, the saved Quality setting applies |
 | `save=0` | saves and settings live in memory only (R3). Use it whenever a browser profile is reused: saved deaths, seen lines and settings change hub HUD text and dialogue, so frames differ across loads otherwise. The gate tools use fresh profiles |
@@ -64,6 +64,35 @@ the test room; `cheat('kill-all')` returns `{ killed: 0 }`; `cheat('boon')` retu
 (placeholder rig), `enemies` (always `[]`), `music`, `npcs`, `room:hub`. Check `info().stubs` before trusting
 a result that touches one of these.
 
+## R4 additions (slice integration)
+
+**Cheats:** `warp <trigger id | door id | spawn id | 'exit'>` (stand at a named place of the current room; `'exit'` = the exit
+door, right side first; returns `{ x, y, kind, side?, id? }`), `flow <from> <event> [to]` (reroute one flow edge, `''` restores;
+returns `{ log, reroutes }`), `hud { joss, embers, emberT, swapCd, masks, activeMask, affliction, day }`, `boon-offer [light]`,
+`hurt [n]` (damage through the Fading-health path, ignores i-frames and god), `kill` (the hero dies through the combat kit:
+kneel, dissolve, then the death scene 88 ticks later), `kill-all` (live: kills every enemy in the room, `{ killed }`),
+`menu pause|settings|close`. `hp 0` also kills through the kit. `god` makes enemy boxes and hazards miss the hero.
+
+**info():** `enemies: [{ id, type, x, y, hp, state, sub, facing, elite, trait, rim, token }]` (live),
+`run { day, realm, hp, joss, embers, masks, swapCd }`, `shell.flow { log, reroutes }`, `shell.dive { t, phase, reduced }`,
+`shell.death { phase, ... }`, `shell.title { sel, item, confirm, canContinue }`, `shell.play { fading, combat (kit.info: atk,
+phase, frame, comboNext, ember, joss, dead, deadTicks, stats { hits, damage, crits, kills, lastStop, lastTrauma, hurts }),
+cfx, wave { now, last, alive, cleared }, feel { stops, frames, lastStop, lastTrauma, hitstopLeft }, zone, dialogue, card,
+heartRadius, dead }`, `render.{ water, ripples, shimmer, post, lookDropped }`.
+
+**Stubs left at R4:** `scene=boss|gallery`, `cheat:boon`, `music`, `hud:run` (masks, swap, affliction and boon cards are
+display-only). `player`, `enemies`, `npcs`, `room:hub` and `room:lantern_street` are no longer stubs.
+
+**Hitstop and step(n):** frozen ticks count as ticks (`info().tick` advances, the sim does not). A scripted press made
+during a stop is kept (the kit widens its buffers by the gap). Presses during an attack's startup are dropped: a bot that
+wants a full combo taps `attack` every 5-6 ticks instead of timing each press.
+
+**Enemies in gates:** rooms with enemy markers fight back. A gate that tests flow rather than combat should set
+`cheat('god', true)` for the walk (shell.mjs scene-flow does) or call `cheat('kill-all')`. Doors do not lock.
+
+**determinism.mjs --query scene=title:** frames are identical across boots, but the seed control cannot pass there (the
+title is one fixed painting). Use a room or `scene=hub` query for the seed control.
+
 Determinism: with the same URL and the same scripted input, `hash()` after `step(n)` must be
 identical across fresh page loads. Every random choice goes through the seeded RNG; nothing in
 simulation or art reads `Math.random`, `Date.now` or `performance.now`.
@@ -75,7 +104,14 @@ simulation or art reads `Math.random`, `Date.now` or `performance.now`.
 | `node tools/serve.mjs --port 5173` | static server for `samsara/` (no cache) |
 | `node tools/capture.mjs --query "scene=room&realm=ossuary&room=r01" --script "right:40,jump:1,wait:20,shot:a,strip:12:4:run" --views final,light --scale 2` | headless captures through the handle; see the header of the file for the script grammar |
 | `node tools/fal.mjs ...` | the only gateway to fal.ai (ledger + cap); see `tools/README-fal.md` |
+| `node tools/determinism.mjs --query "scene=hub&save=0&mute=1"` | two fresh boots, same script, hashes of 3 views at 10 checkpoints + a seed control |
+| `node tools/perf.mjs --gpu metal --seconds 14 --walk 2.5 --mash attack --query "scene=room&room=lantern_street&god=1&save=0&mute=1"` | real-time perf; `--walk` / `--mash` (R4) put it in a fight and the report carries enemies / hits / kills / hitstops |
+| `node tools/review/compare.mjs --a <capture> --b <reference>` | same-size pair: value maps, palette distance, framing numbers (tools/review/README.md) |
+| `node tools/review/strip.mjs --script "right:36" --frames 12 --every 3` | motion strip locked on the hero, plus a world-fixed strip with the camera taken out (`--pre` runs an uncaptured lead-in) |
+| `node tools/sheets.mjs --stats` | ramp hops and snapped speckle per painted piece |
 
 Headless browser rules: only Playwright's `chrome-headless-shell` (never the system Chrome),
 `--gpu swiftshader` for deterministic captures, `--gpu metal` for performance numbers, and never
-broad `pkill`; `tools/cdp.mjs` kills only the browser it started.
+broad `pkill`; `tools/cdp.mjs` kills only the browser it started. Critics capture with `nohud=1` (or pass
+`--hud-a samsara` to tools/review/compare.mjs) before measuring a frame: the HUD moves the brightest cell, the corner
+numbers and p95.

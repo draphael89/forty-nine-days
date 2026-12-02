@@ -1,42 +1,76 @@
-// Title scene: the carved FORTY-NINE DAYS logo over the live, slowly drifting Ford of Lamps (the
-// Emberwick content digest §6.3 draws its title over the first room with the HUD world hidden).
-// Menu: Wake (enter the hub), Settings, Forget everything (wipe the save; asks to confirm).
-// Input comes from the sim tick (input.pressed), ignored for the first 18 ticks.
+// Title scene (reference: refs/locked/S9b): the Ford of Lamps at night, painted in code
+// (title_art.js), with FORTY-NINE DAYS in block display glyphs and the menu
+// CONTINUE / NEW JOURNEY / OPTIONS under it, the hero's heart as the cursor.
+//
+// The painting is one flat sprite plus the foreground frame (which drifts a few pixels, so the
+// planes separate), and small things move on top of it: the lamp flames flicker on seeded noise
+// at 3-7 Hz, mist drifts over the far water at 4 px/s (WORLD_BIBLE §4), the waterfall runs, the
+// water glints, the soul's scarf streams. Everything is advanced by the scene's own tick counter,
+// never a clock, and every pixel is a hub / hero / ui palette colour.
+//
+// Input comes from the sim tick (input.pressed), ignored for the first 18 ticks. One OK press on
+// a fresh save starts a new journey (the hub).
 //
 // Owner: SHELL.
 
-import { parseRoom } from '../../engine/world/room.js';
-import { bakeRoom } from '../../engine/world/bake.js';
-import { paletteFor } from '../../engine/art/palette.js';
-import { createTypewriter } from '../../engine/ui/typewriter.js';
+import { paletteFor, rampAt } from '../../engine/art/palette.js';
+import { resolveEnv } from '../../engine/world/room.js';
+import { rand01 } from '../../engine/core/rng.js';
+import { paintTitle, paintFallFrames, paintMistStrip, TITLE, SOUL_ANCHOR } from './title_art.js';
 import { inputCommand } from './menus.js';
 
-const TAGLINE = 'Seven times seven days between death and birth.';
-const ITEMS = ['Wake', 'Settings', 'Forget everything'];
-const CONFIRM = ['Keep my beads', 'Forget'];
+const TAGLINE = 'SEVEN TIMES SEVEN DAYS BETWEEN DEATH AND BIRTH';
+const ITEMS = ['CONTINUE', 'NEW JOURNEY', 'OPTIONS'];
+const CONFIRM = ['Keep my beads', 'Begin again'];
+const TITLE_SEED = 49;
+const WHITE = 0xffffff;
+const ZERO = Object.freeze({ x: 0, y: 0 });
 
 /**
- * @param {import('./play.js').ShellCtx & { settingsPanel: any, wipeSave: () => void }} sh
+ * @param {import('./play.js').ShellCtx & { settingsPanel: any, wipeSave: () => void, flowGo: (ev: string, opts?: any) => boolean }} sh
  */
 export function createTitleScene(sh) {
   const { renderer, loop, ui } = sh;
-  /** @type {any} */ let baked = null;
-  /** @type {any} */ let room = null;
-  let t = 0, sel = 0, confirm = -1, logo = null;
-  const cam = { x: 0, y: 0 };
-  const tw = createTypewriter(TAGLINE, { cps: 30 });
+  const hud = renderer.hud, atlas = renderer.atlas;
+  /** @type {any} */ let art = null;
+  let t = 0, sel = 1, confirm = -1;
+  const lampHi = rampAt('hub.butter_lamp', 4), lampMid = rampAt('hub.butter_lamp', 3), lampLo = rampAt('hub.butter_lamp', 2), glint = rampAt('hub.mist_silver', 2);
+  const mistCut = [{ page: 0, x: 0, y: 0, w: 1, h: 9 }, { page: 0, x: 0, y: 0, w: 1, h: 9 }];
+  const MIST_X0 = 124, MIST_X1 = 374;
+
+  function bake() {
+    if (art) return art;
+    const p = paintTitle(TITLE_SEED);
+    const add = (k, b) => atlas.add(`title.${k}`, b, 'static');
+    const mist = add('mist', paintMistStrip(TITLE_SEED, 256));
+    art = {
+      back: add('back', p.back), fg: add('fg', p.fg), logo: add('logo', p.logo), soul: p.soul.map((b, i) => add(`soul.${i}`, b)),
+      fall: paintFallFrames(TITLE_SEED).map((b, i) => add(`fall.${i}`, b)), mist, lamps: p.lamps,
+      // where the water glints: fixed spots on the far water, seeded
+      glints: Array.from({ length: 18 }, (_, i) => ({ x: 140 + Math.floor(rand01(TITLE_SEED + 801, i, 0) * 220), y: TITLE.waterY + 6 + Math.floor(rand01(TITLE_SEED + 802, i, 0) * 34) })),
+    };
+    return art;
+  }
+  const canContinue = () => sh.save.meta.deaths > 0 || sh.save.meta.runs > 0;
+
+  /** one mist strip, drifting and clipped to the water between the walls (no allocation) */
+  function drawMist(reg, cut, x, y) {
+    const x0 = Math.max(x, MIST_X0), x1 = Math.min(x + reg.w, MIST_X1);
+    if (x1 <= x0) return;
+    cut.page = reg.page; cut.x = reg.x + (x0 - x); cut.y = reg.y; cut.w = x1 - x0; cut.h = reg.h;
+    hud.sprite(cut, x0, y, false, WHITE);
+  }
 
   const scene = {
     name: 'title',
     enter() {
-      const def = sh.rooms.hub;
-      room = parseRoom(def);
-      baked = bakeRoom(room, sh.streams().seedFor('room:title', 0));
-      renderer.setPalette(paletteFor(room.env.palette));
-      renderer.setEnv(room.env);
-      renderer.setRoom(baked.layers);
-      logo = ui.bakeLogo('FORTY-NINE DAYS', { scale: 3 });
-      t = 0; sel = 0; confirm = -1; tw.reset(TAGLINE);
+      bake();
+      const env = resolveEnv({}, 'hub');
+      renderer.setPalette(paletteFor('hub'));
+      renderer.setEnv(env);
+      renderer.setSun(null);
+      renderer.setRoom([]);
+      t = 0; confirm = -1; sel = canContinue() ? 0 : 1;
       sh.audio.ambience('title');
       sh.audio.music('title');
       loop.resetAccumulator();
@@ -44,7 +78,6 @@ export function createTitleScene(sh) {
     exit() {},
     update() {
       t++;
-      tw.update(1);
       if (t < 18 || sh.manager.busy()) return;
       if (sh.settingsPanel.open) { const c = inputCommand(sh.input); if (c) sh.settingsPanel.command(c); return; }
       const c = inputCommand(sh.input);
@@ -52,55 +85,61 @@ export function createTitleScene(sh) {
       if (confirm >= 0) {
         if (c === 'up' || c === 'down') { confirm = 1 - confirm; sh.audio.sfx('ui_move'); }
         else if (c === 'back' || (c === 'ok' && confirm === 0)) { confirm = -1; sh.audio.sfx('ui_back'); }
-        else if (c === 'ok') { sh.wipeSave(); confirm = -1; sh.audio.sfx('bell'); sh.events.emit('ui:toast', 'Everything is forgotten.'); }
+        else if (c === 'ok') { sh.wipeSave(); confirm = -1; sh.audio.sfx('bell'); sh.flowGo('new', { via: 'title', spawn: 'shore' }); }
         return;
       }
-      if (c === 'up') { sel = (sel + ITEMS.length - 1) % ITEMS.length; sh.audio.sfx('ui_move'); }
-      else if (c === 'down') { sel = (sel + 1) % ITEMS.length; sh.audio.sfx('ui_move'); }
+      const off = canContinue() ? 0 : 1;      // CONTINUE is skipped while there is nothing to continue
+      if (c === 'up') { do { sel = (sel + ITEMS.length - 1) % ITEMS.length; } while (sel === 0 && off); sh.audio.sfx('ui_move'); }
+      else if (c === 'down') { do { sel = (sel + 1) % ITEMS.length; } while (sel === 0 && off); sh.audio.sfx('ui_move'); }
       else if (c === 'ok') {
         sh.audio.sfx('ui_select');
-        if (sel === 0) { sh.audio.sfx('bell'); sh.manager.go('hub', { via: 'title' }); }
-        else if (sel === 1) { sh.settingsPanel.open = true; sh.settingsPanel.sel = 0; }
-        else { confirm = 0; }
+        if (sel === 0) { sh.audio.sfx('bell'); sh.flowGo('continue', { via: 'title', spawn: 'shore' }); }
+        else if (sel === 1) { if (canContinue()) confirm = 0; else { sh.audio.sfx('bell'); sh.flowGo('new', { via: 'title', spawn: 'shore' }); } }
+        else { sh.settingsPanel.open = true; sh.settingsPanel.sel = 0; }
       }
     },
     frozen() {},
     /** @param {number} _alpha */
     draw(_alpha) {
-      if (!room) return;
-      // slow deterministic drift along the Ford (title tick, never a clock)
-      const span = Math.max(0, room.pxW - 640);
-      cam.x = Math.round(span * (0.5 + 0.45 * Math.sin(t / 900))) ; cam.y = Math.max(0, room.pxH - 360);
-      renderer.beginFrame(cam, loop.tick);
-      renderer.drawChunks();
-      for (const l of baked.lights) renderer.addLight(l);
-      const U = ui.UIC;
-      // darken the top and bottom bands so the logo and menu read (dither, palette-safe)
-      ui.dither(0, 0, 640, 44, 12); ui.dither(0, 44, 640, 24, 8); ui.dither(0, 68, 640, 16, 4);
-      ui.dither(0, 300, 640, 60, 12); ui.dither(0, 284, 640, 16, 6);
-      if (sh.settingsPanel.open) { sh.settingsPanel.draw(t); return; }
-      if (logo) renderer.hud.sprite(logo, 320 - (logo.w >> 1), 46, false, 0xffffff);
-      // tagline with gold rules growing out from it
-      const grow = Math.min(70, Math.max(0, (t - 20) * 2));
-      const tw2 = ui.layout(TAGLINE, 'body').w >> 1;
-      if (grow > 0) { ui.rule(320 - tw2 - 10 - grow, 106, grow, U.gold0); ui.rule(320 + tw2 + 10, 106, grow, U.gold0); }
-      ui.print(TAGLINE, 320, 102, 'body', U.text, U.ink0, -1, 1, tw.done ? -1 : tw.shown, 'stone');
+      const A = bake(), U = ui.UIC;
+      renderer.beginFrame(ZERO, loop.tick);
+      hud.sprite(A.back, 0, 0, false, WHITE);
+      // lamp flames: each holds a state for 9-20 ticks (3-7 Hz), drawn as one or two pixels over the paint
+      for (let i = 0; i < A.lamps.length; i++) {
+        const l = A.lamps[i], period = 9 + (i * 7) % 12, k = rand01(TITLE_SEED + 811, i, ((t + i * 5) / period) | 0);
+        if (k < 0.3) hud.rect(l.x, l.y - 2, 1, 1, lampMid);                       // the flame stands taller
+        else if (k < 0.5) { hud.rect(l.x, l.y - 1, 1, 1, lampLo); hud.rect(l.x, l.y + 1, 1, 1, lampMid); }   // it ducks
+        else if (k > 0.86) hud.rect(l.x + ((i & 1) ? 1 : -1), l.y, 1, 1, lampHi); // it leans
+      }
+      // mist drifting right over the far water at 4 px/s
+      const mx = Math.floor((t * 4) / 60) % 256;
+      drawMist(A.mist, mistCut[0], MIST_X0 - 256 + mx, TITLE.waterY - 6); drawMist(A.mist, mistCut[1], MIST_X0 + mx, TITLE.waterY - 6);
+      // glints on the water: a few at a time
+      for (let i = 0; i < A.glints.length; i++) { const g = A.glints[i]; if (rand01(TITLE_SEED + 821, i, ((t + i * 13) / 22) | 0) < 0.22) hud.rect(g.x, g.y, 2, 1, glint); }
+      hud.sprite(A.fall[((t / 5) | 0) % 3], 612, 92, false, WHITE);
+      const soul = A.soul[((t / 11) | 0) % 3];
+      hud.sprite(soul, TITLE.hero.x - SOUL_ANCHOR.x, TITLE.hero.feetY - SOUL_ANCHOR.y, false, WHITE);
+      // the frame drifts a few pixels: the nearest plane moves most (parallax 1.3)
+      hud.sprite(A.fg, -12 + Math.round(Math.sin(t / 420) * 5), 0, false, WHITE);
+      if (sh.settingsPanel.open) { ui.veil(9); sh.settingsPanel.draw(t); return; }
+      hud.sprite(A.logo, TITLE.logo.x, TITLE.logo.y, false, WHITE);
+      const cx = TITLE.logo.x + (A.logo.w >> 1);
+      ui.print(TAGLINE, cx, TITLE.logo.y + A.logo.h + 2, 'small', U.dim, U.ink0, -1, 1, -1, 'stone');
       if (confirm >= 0) {
-        ui.panel(220, 214, 200, 64, 'plate');
-        ui.print('Forget every death and bead?', 320, 222, 'body', U.bright, U.ink0, -1, 1, -1, 'stone');
-        ui.menu(CONFIRM, 320, 240, confirm, 1, t, 0, 14);
+        ui.panel(cx - 104, 150, 208, 62, 'ink');
+        ui.print('Begin again? Every bead is forgotten.', cx, 159, 'body', U.bright, U.ink0, -1, 1, -1, 'stone');
+        ui.menu(CONFIRM, cx, 178, confirm, 1, t, 0, 14);
       } else {
-        ui.panel(250, 222, 140, 54, 'plate');
-        ui.menu(ITEMS, 320, 230, sel, 1, t, 0, 14);
+        ui.menu(ITEMS, cx, TITLE.menu.y, sel, 1, t, canContinue() ? 0 : 1, 17, 'display');
       }
       const deaths = sh.save.meta.deaths;
-      if (deaths > 0) ui.print(deathLabel(deaths), 320, 286, 'small', U.dim, U.ink0, -1, 1, -1, 'stone');
-      ui.print('R3 BUILD', 8, 348, 'small', U.dim, U.ink0, -1, 0, -1, 'stone');
-      let kx = 470;
-      kx += ui.keycap('Z', kx, 346) + 3; kx += ui.print('select', kx, 347, 'small', U.dim, U.ink0, -1, 0, -1, 'stone') + 8;
-      kx += ui.keycap('Esc', kx, 346) + 3; ui.print('pause', kx, 347, 'small', U.dim, U.ink0, -1, 0, -1, 'stone');
+      if (deaths > 0 && confirm < 0) ui.print(deathLabel(deaths), cx, TITLE.menu.y + 56, 'small', U.dim, U.ink0, -1, 1, -1, 'stone');
+      ui.print('R4 BUILD', 8, 350, 'small', U.dim, -1, -1, 0, -1, 'stone');
+      let kx = 548;
+      kx += ui.keycap('Z', kx, 348) + 3; kx += ui.print('SELECT', kx, 349, 'small', U.dim, -1, -1, 0, -1, 'stone') + 8;
+      kx += ui.keycap('ESC', kx, 348) + 3; ui.print('PAUSE', kx, 349, 'small', U.dim, -1, -1, 0, -1, 'stone');
     },
-    info: () => ({ realm: 'hub', room: null, title: { sel, confirm, tagline: tw.shown, settings: sh.settingsPanel.open } }),
+    info: () => ({ realm: 'hub', room: null, title: { sel, item: ITEMS[sel], confirm, canContinue: canContinue(), settings: sh.settingsPanel.open, lamps: art ? art.lamps.length : 0 } }),
   };
   return scene;
 }

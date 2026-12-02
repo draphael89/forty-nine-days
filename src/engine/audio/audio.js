@@ -361,7 +361,8 @@ export function createAudio(opts = {}) {
         events.on('player:heal', () => sfx('lamp_light')),
         events.on('hit', (a, b, dmg, flags) => sfx((flags & 4) ? 'slash_heavy' : 'hit_flesh')),
         events.on('kill', (id, x, y) => { sfx('enemy_hurt', posOpt(x, y)); duck(0.7, 0.15, 0.02, 0.4); }),
-        events.on('telegraph', () => sfx('telegraph')),
+        // INTEGRATOR R4: enemies emit ('telegraph', id, kind, ticks); each kind has its own voice (synth.js)
+        events.on('telegraph', (id, kind) => sfx(kind === 'bite' ? 'preta_bite' : kind === 'fold' ? 'moth_fold' : kind === 'rattle' ? 'abacus_rattle' : 'telegraph')),
         events.on('pickup', () => sfx('pickup')),
         events.on('door:open', () => sfx('door_open')),
       ];

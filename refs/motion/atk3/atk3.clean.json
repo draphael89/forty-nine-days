@@ -1,0 +1,338 @@
+{
+ "id": "hero.atk3",
+ "rig": "hero.v2",
+ "loop": false,
+ "poses": {
+  "atk3_0": {
+   "root": [
+    -0.5,
+    -13
+   ],
+   "rot": {
+    "spine": 10,
+    "neck": -4,
+    "shoulder_n": -41.27,
+    "elbow_n": -120.77,
+    "shoulder_f": 32.25,
+    "elbow_f": -124.22,
+    "hip_n": -46.53,
+    "knee_n": 63.81,
+    "ankle_n": -17.28,
+    "hip_f": -20.53,
+    "knee_f": 65.59,
+    "ankle_f": -45.06,
+    "weapon": 22.04
+   },
+   "tr": {
+    "grip_f": [
+     1,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "atk3_1": {
+   "root": [
+    -2,
+    -14.5
+   ],
+   "rot": {
+    "spine": -10,
+    "neck": 6,
+    "shoulder_n": 138.26,
+    "elbow_n": -66.83,
+    "shoulder_f": 55.59,
+    "elbow_f": -148.74,
+    "hip_n": -29.79,
+    "knee_n": 21.39,
+    "ankle_n": 8.4,
+    "hip_f": -16.96,
+    "knee_f": 42.72,
+    "ankle_f": -25.76,
+    "weapon": 53.57
+   },
+   "tr": {
+    "pole": [
+     3,
+     0
+    ],
+    "grip_f": [
+     -1.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5,
+    "arm_n_up": 10.3,
+    "arm_n_lo": 10.4,
+    "pole_shaft": 10.2,
+    "pole_ferrule": 10.25
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "atk3_2": {
+   "root": [
+    -1,
+    -15
+   ],
+   "rot": {
+    "spine": -4,
+    "neck": 2,
+    "shoulder_n": -162.23,
+    "elbow_n": -70.69,
+    "shoulder_f": -9.58,
+    "elbow_f": -158.17,
+    "hip_n": -19.55,
+    "knee_n": 10.04,
+    "ankle_n": 9.52,
+    "hip_f": -4.46,
+    "knee_f": 25.77,
+    "ankle_f": -21.31,
+    "weapon": 33.32
+   },
+   "tr": {
+    "pole": [
+     3,
+     0
+    ],
+    "grip_f": [
+     -1.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5,
+    "arm_n_up": 10.3,
+    "arm_n_lo": 10.4,
+    "pole_shaft": 10.2,
+    "pole_ferrule": 10.25
+   },
+   "show": [
+    "glove_f"
+   ],
+   "smear": true
+  },
+  "atk3_3": {
+   "root": [
+    1,
+    -15
+   ],
+   "rot": {
+    "spine": 6,
+    "shoulder_n": -126.2,
+    "elbow_n": -67.83,
+    "shoulder_f": -25.44,
+    "elbow_f": -151.22,
+    "hip_n": -20.36,
+    "knee_n": 28.04,
+    "ankle_n": -7.68,
+    "hip_f": 16.29,
+    "knee_f": 0.43,
+    "ankle_f": -16.72,
+    "weapon": 25.83
+   },
+   "tr": {
+    "pole": [
+     4,
+     0
+    ],
+    "grip_f": [
+     -0.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5,
+    "arm_n_up": 10.3,
+    "arm_n_lo": 10.4,
+    "pole_shaft": 10.2,
+    "pole_ferrule": 10.25
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "atk3_4": {
+   "root": [
+    2.5,
+    -10.5
+   ],
+   "rot": {
+    "spine": 30,
+    "neck": -16,
+    "shoulder_n": -26.66,
+    "elbow_n": -47.04,
+    "shoulder_f": 14.68,
+    "elbow_f": -76.79,
+    "hip_n": -49.99,
+    "knee_n": 99.99,
+    "ankle_n": -49.99,
+    "hip_f": -9.69,
+    "knee_f": 82.23,
+    "ankle_f": -72.54,
+    "weapon": -30.31
+   },
+   "tr": {
+    "pole": [
+     2.2,
+     0
+    ],
+    "grip_f": [
+     2,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  },
+  "atk3_5": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 4,
+    "shoulder_n": -21.23,
+    "elbow_n": -70.59,
+    "shoulder_f": 11.96,
+    "elbow_f": -60.47,
+    "hip_n": -29.87,
+    "knee_n": 37.98,
+    "ankle_n": -8.1,
+    "hip_f": -4.65,
+    "knee_f": 35.28,
+    "ankle_f": -30.64,
+    "weapon": -32.18
+   },
+   "tr": {
+    "grip_f": [
+     1,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5
+   },
+   "show": [
+    "glove_f"
+   ]
+  }
+ },
+ "frames": [
+  {
+   "pose": "atk3_0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "atk3_1",
+   "ticks": 5,
+   "ease": "step"
+  },
+  {
+   "pose": "atk3_2",
+   "ticks": 1,
+   "ease": "step",
+   "smear": true
+  },
+  {
+   "pose": "atk3_3",
+   "ticks": 2,
+   "ease": "linear"
+  },
+  {
+   "pose": "atk3_4",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "atk3_5",
+   "ticks": 14,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "sfx",
+   "id": "swing_wind"
+  },
+  {
+   "tick": 9,
+   "type": "hitbox_on",
+   "id": "atk3",
+   "box": [
+    -37,
+    -59,
+    81,
+    61
+   ]
+  },
+  {
+   "tick": 9,
+   "type": "sfx",
+   "id": "swing"
+  },
+  {
+   "tick": 14,
+   "type": "hitbox_off",
+   "id": "atk3"
+  },
+  {
+   "tick": 9,
+   "type": "camera_shake"
+  }
+ ],
+ "ik": {
+  "foot_n": [
+   [
+    0,
+    35
+   ]
+  ],
+  "foot_f": [
+   [
+    0,
+    35
+   ]
+  ],
+  "hand_f": [
+   [
+    0,
+    35
+   ]
+  ]
+ },
+ "source": {
+  "authored": "hand-keyed (targets + rig IK)",
+  "ref": "S4b #7 (wind-up), #9 (slam)",
+  "critique": "refs/motion/atk3/CRITIQUE.md",
+  "fixes": [
+   "six frames, not seven",
+   "no pinned-foot stretch: the lunge is the body's own motion (COMBAT), both feet stay planted under it",
+   "near arm behind the hood on the overhead keys (the \"beak\" with no face)",
+   "far arm z over the cloak",
+   "hands never past the butt"
+  ],
+  "speed": 0,
+  "vy": 0,
+  "cleaned": true
+ }
+}

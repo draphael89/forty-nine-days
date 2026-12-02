@@ -19,7 +19,7 @@ const IRON = PALETTE_SETS.hub.wet_stone;
 const MAX_BANNERS = 4, MAX_CHAINS = 4, MAX_EMITTERS = 16;
 
 /**
- * @param {{ events: { on: (t: string, fn: (...a: any[]) => void) => any } }} deps
+ * @param {{ events: { on: (t: string, fn: (...a: any[]) => void) => any }, land?: boolean }} deps
  */
 export function createRoomFx(deps) {
   const parts = createParticles({ capacity: 2048 });
@@ -38,7 +38,8 @@ export function createRoomFx(deps) {
   let cloth = CLOTH_RAMP.hub, lamp = LAMP_RAMP.hub;
   const stats = { landBursts: 0, stepPuffs: 0, dashTicks: 0 };
 
-  deps.events.on('player:land', (x, y, vy) => { if (!active) return; stats.landBursts++; parts.emit(T.land, x + 6, y + 27, (vy ?? 0) > 380 ? 12 : 6); });
+  // INTEGRATOR R4: deps.land === false leaves the landing puff to the combat FX's painted dust (src/game/fx), so dust never doubles
+  deps.events.on('player:land', (x, y, vy) => { if (!active || deps.land === false) return; stats.landBursts++; parts.emit(T.land, x + 6, y + 27, (vy ?? 0) > 380 ? 12 : 6); });
   deps.events.on('player:step', (x, y) => { if (!active) return; stats.stepPuffs++; parts.emit(T.step, x, y - 1, 2); });
   deps.events.on('player:dash', (x, y, dir) => { if (!active) return; verlet.puff(x + 6, y + 14, 64, 900, 24); void dir; });
 

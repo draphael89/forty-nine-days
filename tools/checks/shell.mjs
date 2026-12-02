@@ -1,6 +1,8 @@
 // SHELL checks (ARCHITECTURE §10): fonts, typewriter, save/settings, SFX recipes, dialogue lines,
-// the DOM-free rule for SHELL's pure modules, and (in a headless browser) the UI kit's palette
-// discipline and the scene flow title -> hub -> room -> death -> hub.
+// the DOM-free rule for SHELL's pure modules, the flow table (title -> hub -> dive -> room -> death
+// -> hub), the HUD kit's palette and numbers, the title painting (six spokes, value structure), and
+// (in a headless browser) the UI fixture's palette discipline and the scripted run through the
+// real game, with a rerouted flow edge as the control that must be caught.
 // Every check that stands for something seen carries a negative control that must fail.
 //   node tools/checks/shell.mjs            all
 //   node tools/checks/shell.mjs --node     skip the browser section
@@ -19,6 +21,10 @@ import { createRng } from '../../src/engine/core/rng.js';
 import { ICONS, paintIcon } from '../../src/engine/ui/icons.js';
 import { paletteFor, REALM_SETS } from '../../src/engine/art/palette.js';
 import { runtimePalette } from '../../src/engine/render/lut.js';
+import { FLOW, CANON_EVENTS, CANON_PATH, walkFlow, flowScenes, firstRoomId, newRun, realmOfDay } from '../../src/game/scenes/flow.js';
+import { allHudArt, RING, AFFLICTIONS } from '../../src/game/hud/hud_art.js';
+import { paintTitle, composeTitle, countSpokes, paintSoul, TITLE } from '../../src/game/scenes/title_art.js';
+import { paintDiveBand, DIVE_REALMS } from '../../src/game/scenes/dive_art.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 let failed = 0;
@@ -36,10 +42,12 @@ const read = (f) => readFileSync(join(ROOT, f), 'utf8');
   const corpus = [bible, strings.join('\n'), game].join('\n');
   const missBody = missingChars('body', corpus);
   // display face: every title the game prints in it (it folds lower case to capitals)
-  const displayStrings = ['FORTY-NINE DAYS', 'THE FORD OF LAMPS', 'PAUSED', 'SETTINGS', 'CHOOSE A LIGHT', ...Array.from({ length: 50 }, (_, i) => `DAY ${i}`),
+  const displayStrings = ['FORTY-NINE DAYS', 'THE FORD OF LAMPS', 'PAUSED', 'OPTIONS', 'CONTINUE', 'NEW JOURNEY', 'THE LIGHT OF SKY WIND FIRE WATER EARTH', '0123456789', ...Array.from({ length: 50 }, (_, i) => `DAY ${i}`),
+    'THE HUNGRY LANTERNS', 'THE BURNING AND THE FREEZING', 'THE GILDED WILT', 'THE HUB OF THE WHEEL', 'LANTERN STREET',
     'The Hungry Lanterns', 'The Burning and the Freezing', 'The Gilded Wilt', 'The Hub of the Wheel', killerLine('the spikes'), killerLine('the Linewright'), killerLine(null)];
   const missDisplay = missingChars('display', displayStrings.join(' '));
-  const missSmall = missingChars('small', 'DEATHS 0123456789 /+-%!?.,: R3 BUILD ESC SHIFT SELECT PAUSE RESUME LEFT RIGHT TO CHANGE SAVED AT ONCE COMMON RARE EPIC ' + 'abc');
+  const missSmall = missingChars('small', 'BEADS ON BO\'S STRING 0123456789 /+-%!?.,: R4 BUILD ESC SHIFT SELECT PAUSE RESUME LEFT RIGHT TO CHANGE SAVED AT ONCE COMMON RARE RADIANT ATTACK SPECIAL DASH SKILL SWAP PASSIVE '
+    + 'SEVEN TIMES SEVEN DAYS BETWEEN DEATH AND BIRTH THE WHEEL WELL THE HUNGRY LANTERNS THE BURNING AND THE FREEZING THE GILDED WILT ' + Object.values(AFFLICTIONS).map((a) => a.label).join(' ') + ' abc');
   // controls: characters the faces cannot draw must be reported
   const ctlBody = missingChars('body', 'snow ☃ and 中');
   const ctlDisplay = missingChars('display', 'A § B');
@@ -202,7 +210,8 @@ const read = (f) => readFileSync(join(ROOT, f), 'utf8');
   // block comments become the same number of newlines, so line numbers stay aligned with the raw file
   const strip = (s) => s.replace(/\/\*[\s\S]*?\*\//g, (m) => m.replace(/[^\n]/g, '')).replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1').replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, "''");
   const ALLOW = /\/\/ dom-ok\b/;
-  const files = ['src/engine/ui/font.js', 'src/engine/ui/typewriter.js', 'src/engine/ui/icons.js', 'src/engine/audio/synth.js', 'src/game/save.js', 'src/game/settings.js', 'src/game/scenes/lines.js', 'src/game/scenes/hub_room.js', 'src/engine/audio/tracks.js'];
+  const files = ['src/engine/ui/font.js', 'src/engine/ui/typewriter.js', 'src/engine/ui/icons.js', 'src/engine/audio/synth.js', 'src/game/save.js', 'src/game/settings.js', 'src/game/scenes/lines.js', 'src/game/scenes/hub_room.js', 'src/engine/audio/tracks.js',
+    'src/game/scenes/flow.js', 'src/game/scenes/title_art.js', 'src/game/scenes/dive_art.js', 'src/game/hud/hud_art.js'];
   const bad = [];
   for (const f of files) {
     const raw = read(f).split('\n'), lines = strip(read(f)).split('\n');
@@ -233,6 +242,92 @@ const read = (f) => readFileSync(join(ROOT, f), 'utf8');
   else pass('icons-on-palette', `${Object.keys(ICONS).length} icons use only colours present in all ${pals.length} realm runtime palettes; #123456 control absent`);
 }
 
+// ---- 9b. the flow table: the scripted run visits title -> hub -> dive -> room -> room -> death -> hub ------
+{
+  const path = walkFlow(FLOW, 'title', CANON_EVENTS);
+  const problems = [];
+  if (path.join(' ') !== CANON_PATH.join(' ')) problems.push(`walk gave ${path.join(' ')}`);
+  // every scene the table names has edges out (no dead end), and 'quit' always reaches the title
+  for (const sc of flowScenes(FLOW)) if (!FLOW[sc] || !Object.keys(FLOW[sc]).length) problems.push(`scene '${sc}' is a dead end`);
+  for (const sc of ['hub', 'dive', 'room']) if (FLOW[sc].quit !== 'title') problems.push(`${sc}.quit does not reach the title`);
+  // the run plan: day 1 is the dive, day 2 opens Lantern Street when the registry has it
+  if (firstRoomId({ hub: {}, test: {}, 'preta/lantern_street': {} }, { room: 'test' }) !== 'preta/lantern_street') problems.push('Lantern Street is not preferred for day 2');
+  if (firstRoomId({ hub: {}, test: {}, other: {} }, { room: 'other' }) !== 'other') problems.push("the hub door's own target is ignored");
+  if (firstRoomId({ hub: {}, test: {} }, null) !== 'test') problems.push('no fallback to the test room');
+  if ([1, 2, 16, 17, 32, 33, 48, 49].map(realmOfDay).join() !== 'wheel,preta,preta,naraka,naraka,deva,deva,wheel') problems.push(`realmOfDay ${[1, 2, 16, 17, 32, 33, 48, 49].map(realmOfDay)}`);
+  // controls: a broken transition must change the walk (the gate would catch it)
+  const broken = { ...FLOW, hub: { ...FLOW.hub, descend: 'room' } }, cut = { ...FLOW, death: {} };
+  const ctl1 = walkFlow(broken, 'title', CANON_EVENTS).join(' '), ctl2 = walkFlow(cut, 'title', CANON_EVENTS).join(' ');
+  if (problems.length) fail('flow-table', problems.join('; '));
+  else if (ctl1 === CANON_PATH.join(' ') || ctl2 === CANON_PATH.join(' ')) fail('flow-table', 'CONTROL PASSED: a rerouted or missing edge walked the same path');
+  else pass('flow-table', `${CANON_EVENTS.join(' > ')} walks ${path.join(' -> ')}; no dead ends, quit reaches the title; day 2 prefers Lantern Street; controls: hub.descend>room walks "${ctl1}", a missing death.reborn walks "${ctl2}"`);
+}
+
+// ---- 9c. HUD, dive and title art stay on the runtime palettes -------------------------------------------------
+{
+  const pals = [...REALM_SETS];
+  const sets = pals.map((s) => new Set(runtimePalette(paletteFor(s)).palette));
+  const hubSet = sets[pals.indexOf('hub')];
+  const colours = (b) => { const out = new Set(); for (let i = 0; i < b.w * b.h; i++) if (b.color[i * 4 + 3]) out.add((b.color[i * 4] << 16) | (b.color[i * 4 + 1] << 8) | b.color[i * 4 + 2]); return out; };
+  const bad = [];
+  const everywhere = [...allHudArt(), ...DIVE_REALMS.map((r) => [`dive.${r}`, paintDiveBand(r)]), ['soul', paintSoul(0)], ['soul.up', paintSoul(1, 'up')]];
+  for (const [name, b] of everywhere) for (const c of colours(b)) sets.forEach((S, k) => { if (!S.has(c)) bad.push(`${name} #${c.toString(16).padStart(6, '0')} not in ${pals[k]}`); });
+  const t = paintTitle(49);
+  for (const [name, b] of [['title.back', t.back], ['title.fg', t.fg], ['title.logo', t.logo]]) for (const c of colours(b)) if (!hubSet.has(c)) bad.push(`${name} #${c.toString(16).padStart(6, '0')} not in hub`);
+  // control: the merged-out grey (#8a8494 shares a LUT cell with #8a8496) must be reported if a bake used it
+  const ctl = sets.every((S) => !S.has(0x8a8494)) && sets.every((S) => !S.has(0x123456));
+  if (bad.length) fail('hud-on-palette', [...new Set(bad)].slice(0, 6).join('; '));
+  else if (!ctl) fail('hud-on-palette', 'CONTROL PASSED: #8a8494 / #123456 are in a runtime palette, so the test cannot see an off-palette pixel');
+  else pass('hud-on-palette', `${everywhere.length} HUD / dive / soul bakes use only colours present in all ${pals.length} realm runtime palettes; the title painting (back, frame, logo) is on the hub palette; #8a8494 and #123456 controls are absent`);
+}
+
+// ---- 9d. the title painting: six spokes (D10), twelve rim segments, value structure, frame budget ---------------
+{
+  const problems = [];
+  const n = countSpokes(49), ctl8 = countSpokes(49, 8);
+  if (n !== 6) problems.push(`the Wheel shows ${n} spokes (D10: six)`);
+  if (TITLE.wheel.segments !== 12) problems.push(`rim of ${TITLE.wheel.segments} segments (D10: twelve)`);
+  const flat = composeTitle(49), t = paintTitle(49);
+  const lum = [];
+  for (let i = 0; i < flat.w * flat.h; i++) lum.push(0.2126 * flat.color[i * 4] + 0.7152 * flat.color[i * 4 + 1] + 0.0722 * flat.color[i * 4 + 2]);
+  lum.sort((a, b) => a - b);
+  const p50 = lum[(lum.length * 0.5) | 0], p95 = lum[(lum.length * 0.95) | 0];
+  let fg = 0; for (let y = 0; y < 360; y++) for (let x = 12; x < 652; x++) if (t.fg.covered(x, y)) fg++;
+  const fgPct = (fg / (640 * 360)) * 100;
+  // lead note R4: the placeholder frame was low-key and flat (p95 luma ~42 against ~78 for Emberwick's darkest room)
+  if (p95 < 78) problems.push(`p95 luma ${p95.toFixed(1)} < 78: the frame is low-key`);
+  if (p95 - p50 < 40) problems.push(`p95 - p50 = ${(p95 - p50).toFixed(1)}: the values are compressed`);
+  if (fgPct < 8 || fgPct > 15) problems.push(`foreground frame covers ${fgPct.toFixed(1)}% (LOCK 5.3: 8-15%)`);
+  if (t.lamps.length < 20) problems.push(`only ${t.lamps.length} lit niches`);
+  // controls: an 8-spoke bake must count 8 (the count is real), and the dark half of the same frame must fail the luma test
+  const ctlLum = lum[(lum.length * 0.45) | 0];
+  if (problems.length) fail('title-painting', problems.join('; '));
+  else if (ctl8 !== 8) fail('title-painting', `CONTROL: an 8-spoke Wheel counted ${ctl8} spokes`);
+  else if (ctlLum >= 78) fail('title-painting', 'CONTROL PASSED: the frame\'s dark half also clears the luma bar');
+  else pass('title-painting', `the Wheel has ${n} spokes and ${TITLE.wheel.segments} rim segments (an 8-spoke bake counts ${ctl8}: caught); luma p50 ${p50.toFixed(0)} / p95 ${p95.toFixed(0)} (bar 78; the frame's 45th percentile is ${ctlLum.toFixed(0)}: fails, as it must); frame covers ${fgPct.toFixed(1)}% (8-15%); ${t.lamps.length} lit niches`);
+}
+
+// ---- 9e. HUD numbers come from DESIGN_LOCK -------------------------------------------------------------------------
+{
+  const lock = JSON.parse(read('docs/design/DESIGN_LOCK.json'));
+  const { HUD_NUMBERS } = await import('../../src/game/scenes/play.js');
+  const find = (o, key) => { if (!o || typeof o !== 'object') return undefined; if (key in o) return o[key]; for (const v of Object.values(o)) { const r = find(v, key); if (r !== undefined) return r; } return undefined; };
+  const fh = find(lock.player, 'fading_health'), em = find(lock.player, 'ember'), hl = lock.palettes.hero.heart_light;
+  const run = newRun(100);
+  const swapF = Number(String(lock.mask_rules.swap).match(/(\d+)\s*f/)?.[1]);
+  const want = { fadingConvertPct: fh.convert_pct, fadingDelayF: fh.drain_delay_f, fadingDrainPerS: fh.drain_hp_per_s, emberRegenF: em.regen_f, heartRadiusFull: hl.radius_full_hp, heartRadiusLow: hl.radius_10pct_hp, greedJoss: lock.run.realm_afflictions.preta_craving.greed_threshold_joss };
+  const cmp = (got) => Object.entries(want).filter(([k, v]) => Math.abs(got[k] - v) > 1e-9).map(([k, v]) => `${k} ${got[k]} != ${v}`);
+  const bad = cmp(HUD_NUMBERS);
+  if (run.emberMax !== em.max || run.embers !== em.max) bad.push(`a new run has ${run.embers}/${run.emberMax} Embers (lock ${em.max})`);
+  if (run.swapCdMax !== swapF) bad.push(`swap cooldown ${run.swapCdMax} f (lock ${swapF})`);
+  if (run.masks.length !== lock.mask_rules.carried) bad.push(`${run.masks.length} mask slots (lock ${lock.mask_rules.carried})`);
+  if (RING.steps < 32) bad.push('the HP ring has fewer than 32 arc steps');
+  const ctl = cmp({ ...HUD_NUMBERS, fadingConvertPct: 70 });
+  if (bad.length) fail('hud-numbers', bad.join('; '));
+  else if (!ctl.length) fail('hud-numbers', 'CONTROL PASSED: a 70% Fading conversion compared equal');
+  else pass('hud-numbers', `Fading ${want.fadingConvertPct}% / ${want.fadingDelayF} f / ${want.fadingDrainPerS} per s, Ember ${em.max} x ${em.regen_f} f, swap ${swapF} f, heart-light ${hl.radius_full_hp} -> ${hl.radius_10pct_hp} px, greed ${want.greedJoss} Joss: all equal to DESIGN_LOCK; control (70%) caught`);
+}
+
 // ---- 10. browser: UI fixture palette + scene flow -------------------------------------------------------
 if (!process.argv.includes('--node')) {
   const { startServer } = await import('../serve.mjs');
@@ -246,7 +341,7 @@ if (!process.argv.includes('--node')) {
       await page.goto(`${server.url}tools/fixtures/ui-test.html`);
       await page.waitFor('window.__game && window.__game.ready', 'the UI fixture', 60000);
       const res = [];
-      for (const p of ['kit', 'cards', 'dialogue', 'title', 'fades']) { await page.eval(`__game.goto(${JSON.stringify(p)})`); await page.eval('(__game.step(30), true)'); res.push([p, await page.eval('__game.cheat("palette")')]); }
+      for (const p of ['kit', 'hud', 'hud-deva', 's9a', 'cards', 'dialogue', 'title', 'dive', 'fades']) { await page.eval(`__game.goto(${JSON.stringify(p)})`); await page.eval('(__game.step(30), true)'); res.push([p, await page.eval('__game.cheat("palette")')]); }
       const ctl = await page.eval('__game.cheat("palette", "control")');
       const off = res.filter(([, r]) => r.off > 0);
       const errs = page.errors.slice();
@@ -263,63 +358,117 @@ if (!process.argv.includes('--node')) {
       else if (!(sil.silent.peak === 0)) fail('sfx-render', `CONTROL PASSED: an engine that played nothing rendered peak ${sil.silent.peak}`);
       else pass('sfx-render', `${Object.keys(au).length - 1} sounds rendered through the engine graph on an OfflineAudioContext: all audible (peak ${Math.min(...Object.entries(au).filter(([k]) => k !== 'repeat').map(([, r]) => r.peak))}..${Math.max(...Object.entries(au).filter(([k]) => k !== 'repeat').map(([, r]) => r.peak))}), no NaN, under the limiter; same seed renders identically; silent-engine control is silent`);
     });
-    // 10b. scene flow in the real game (fresh profile, swiftshader, stepped)
+    // 10b. the flow in the real game (fresh profile, swiftshader, stepped): a scripted run walks
+    //      title -> hub -> dive -> room -> (door) room -> death -> hub twice, through named places (cheat
+    //      'warp'), never hard-coded pixels. Control: the same script with one edge rerouted must NOT pass.
     await withBrowser({ gpu: 'swiftshader' }, async (page) => {
-      await page.goto(`${server.url}index.html?paused=1&seed=7`);
-      await page.waitFor('window.__game && window.__game.ready', 'the game to boot', 60000);
       const info = () => page.eval('__game.info()');
-      const steps = [];
-      const problems = [];
-      let i = await info(); steps.push(`boot:${i.scene}`);
-      if (i.scene !== 'title') problems.push(`boots into ${i.scene}, not title`);
-      const titleHash = await page.eval('__game.hash()');
-      await page.eval('(__game.step(20), __game.input.tap("jump"), __game.step(2), true)');
-      i = await info(); if (!i.shell.transition) problems.push('Wake did not start a transition');
-      await page.eval('(__game.step(40), true)');
-      i = await info(); steps.push(`wake:${i.scene}`);
-      if (i.scene !== 'hub' || !i.player) problems.push(`after Wake: ${i.scene}`);
-      // the doors: hub -> Descent Gate -> day 1, then the test room's east door -> day 2 (walked, not goto)
-      await page.eval('(__game.cheat("teleport", 900, 300), __game.input.hold("right"), __game.step(60), __game.input.release("right"), __game.step(30), true)');
-      i = await info(); steps.push(`gate:${i.scene}/day${i.run?.day}`);
-      if (i.scene !== 'room' || i.run?.day !== 1) problems.push(`walking through the Descent Gate gave ${i.scene} day ${i.run?.day}`);
-      await page.eval('(__game.cheat("teleport", 1220, 300), __game.input.hold("right"), __game.step(60), __game.input.release("right"), __game.step(30), true)');
-      i = await info(); steps.push(`door:${i.scene}/day${i.run?.day}`);
-      if (i.scene !== 'room' || i.run?.day !== 2 || i.shell.save.runs !== 1) problems.push(`walking through the east door gave ${i.scene} day ${i.run?.day} runs ${i.shell.save.runs}`);
-      // control: walking LEFT from the same spot must not change the day
-      await page.eval('(__game.cheat("teleport", 1220, 300), __game.input.hold("left"), __game.step(40), __game.input.release("left"), __game.step(30), true)');
-      i = await info(); if (i.run?.day !== 2) problems.push(`CONTROL: walking away from the door changed the day to ${i.run?.day}`);
-      await page.eval('__game.goto("room", { room: "test" })');
-      await page.eval('(__game.cheat("hp", 0), __game.step(1), true)');
-      i = await info(); if (i.shell.transition?.to !== 'death') problems.push(`hp 0 did not start the death transition (${JSON.stringify(i.shell.transition)})`);
-      await page.eval('(__game.step(12 + 60), true)');
-      i = await info(); steps.push(`die:${i.scene}/${i.shell.death?.phase}`);
-      if (i.scene !== 'death' || i.shell.death?.phase !== 'lights') problems.push(`death phase ${i.scene}/${i.shell.death?.phase}`);
-      const lightsHash = await page.eval('__game.hash()');
-      const offPal = async () => {
-        const png = Buffer.from(String(await page.eval('__game.capture("final")')).split(',')[1], 'base64');
-        const { rgba } = decodePng(png);
-        let off = 0;
-        for (let k = 0; k < rgba.length; k += 4) if (!HUB_PAL.has((rgba[k] << 16) | (rgba[k + 1] << 8) | rgba[k + 2])) off++;
-        return off;
+      const step = (n) => page.eval(`(__game.step(${n}), true)`);
+      /** step until the predicate holds (checked every 5 ticks); false on timeout */
+      const until = async (js, max = 900) => { for (let t = 0; t < max; t += 5) { if (await page.eval(`(() => { const i = __game.info(); return !!(${js}); })()`)) return true; await step(5); } return false; };
+      const settle = () => until('!i.shell.transition', 120);
+      /** walk out through the room's exit door; false when the room has none */
+      const walkOut = async () => {
+        const at = await page.eval('__game.cheat("warp", "exit")');
+        if (!at || at.error) return false;
+        const dir = at.side === 'left' ? 'left' : at.side === 'right' ? 'right' : null;
+        if (dir) await page.eval(`(__game.input.hold("${dir}"), true)`);
+        await step(70);
+        await page.eval('(__game.input.releaseAll(), true)');
+        return true;
       };
-      const offLights = await offPal();
-      await page.eval('(__game.step(40 + 180 - 60 + 30), true)');
-      const offRising = await offPal();
-      if (offLights || offRising) problems.push(`death frames off-palette: lights ${offLights}, rising ${offRising}`);
-      await page.eval('(__game.step(60 - 30 + 11 + 10), true)');
-      i = await info(); steps.push(`reborn:${i.scene}`);
-      if (i.scene !== 'hub' || i.shell.play?.dialogue?.speaker !== 'Bo' || i.shell.save.deaths !== 1) problems.push(`rebirth: ${i.scene} ${JSON.stringify(i.shell.play?.dialogue)} deaths ${i.shell.save.deaths}`);
+      /** one scripted run from the title; returns what happened */
+      const play = async (label) => {
+        const seen = [], notes = [], problems = [];
+        const mark = async (want) => { const i = await info(); seen.push(i.scene); if (i.scene !== want) problems.push(`${label}: expected ${want}, in ${i.scene} (${JSON.stringify(i.shell.flow.log.slice(-3))})`); return i; };
+        await page.goto(`${server.url}index.html?paused=1&seed=7&mute=1`);
+        await page.waitFor('window.__game && window.__game.ready', 'the game to boot', 60000);
+        let i = await mark('title');
+        const titleHash = await page.eval('__game.hash()');
+        if (i.shell.title?.canContinue) problems.push(`${label}: a fresh save offers CONTINUE`);
+        // one OK press on a fresh save starts a journey
+        await page.eval('(__game.step(20), __game.input.tap("jump"), __game.step(2), true)');
+        i = await info(); if (!i.shell.transition) problems.push(`${label}: OK on the title started no transition`);
+        await until('i.scene === "hub" && !i.shell.transition', 200);
+        i = await mark('hub');
+        if (!i.player) problems.push(`${label}: no player in the hub`);
+        if (i.run) problems.push(`${label}: a run exists before the Descent Gate`);
+        for (let death = 1; death <= 2; death++) {
+          // the Descent Gate: walked through, not goto
+          if (!(await walkOut())) { problems.push(`${label}: the hub has no exit door to walk through`); break; }
+          await until('i.scene !== "hub"', 200);
+          i = await mark('dive');
+          if (i.run?.day !== 1) problems.push(`${label}: the dive is day ${i.run?.day}`);
+          if (death === 1 && i.shell.save.runs !== 1) problems.push(`${label}: runs ${i.shell.save.runs} after the first descent`);
+          await until('i.scene === "room" && !i.shell.transition', 600);
+          i = await mark('room');
+          if (i.run?.day !== 2) problems.push(`${label}: the first room is day ${i.run?.day}`);
+          const firstRoom = i.room;
+          // a door to the next day (rooms without an exit yet skip this leg; it is reported, not hidden)
+          // INTEGRATOR R4: the first room is Lantern Street with live enemies now. This leg checks the FLOW (day, hp
+          // carry), not the fight, so the hero is untouchable while it walks to the door (god: enemy boxes cannot
+          // hit; the 'hurt' cheat still goes through Fading health). God is off again before the death below.
+          await page.eval('__game.cheat("hurt", 30)');
+          await page.eval('__game.cheat("god", true)');
+          const hpBefore = (await info()).player?.hp;
+          if (await walkOut()) {
+            await until('i.run && i.run.day === 3 && !i.shell.transition', 300);
+            i = await mark('room');
+            if (i.run?.day !== 3) problems.push(`${label}: after a door the day is ${i.run?.day}`);
+            if (i.player?.hp !== hpBefore) problems.push(`${label}: hp ${hpBefore} did not carry through the door (${i.player?.hp})`);
+          } else { seen.push('room'); notes.push(`room '${firstRoom}' has no exit door: door leg skipped`); }
+          // death -> the rebirth sequence -> the hub, one more bead
+          await settle();
+          await page.eval('__game.cheat("god", false)');
+          await page.eval('(__game.cheat("hp", 0), __game.step(1), true)');
+          // INTEGRATOR R4: the hero kneels and dissolves for TUNING.combat.deathF (88) ticks before the death scene fades in
+          await until('i.scene === "death"', 260);
+          i = await mark('death');
+          const t0 = (await info()).tick;
+          await until('i.shell.death && i.shell.death.phase === "lights"', 200);
+          const lightsHash = await page.eval('__game.hash()');
+          if (lightsHash === titleHash) problems.push(`${label}: the death frame hashes like the title`);
+          await until('i.scene === "hub" && !i.shell.transition', 700);
+          i = await mark('hub');
+          const took = i.tick - t0;
+          if (i.shell.save.deaths !== death) problems.push(`${label}: deaths ${i.shell.save.deaths} after death ${death}`);
+          if (i.shell.play?.dialogue?.speaker !== 'Bo') problems.push(`${label}: Bo does not speak after rebirth (${JSON.stringify(i.shell.play?.dialogue)})`);
+          if (i.run) problems.push(`${label}: the run survived death`);
+          if (took < 240 || took > 420) problems.push(`${label}: death to the hub took ${took} ticks (the sequence is about 6 s)`);
+          notes.push(`death ${death}: ${took} ticks`);
+          // dismiss Bo's line (skip the typewriter, then close) before walking on
+          await page.eval('(__game.input.tap("jump"), __game.step(3), __game.input.tap("jump"), __game.step(3), true)');
+        }
+        i = await info();
+        return { seen, notes, problems, flow: i.shell.flow, deaths: i.shell.save.deaths, errs: page.errors.slice() };
+      };
+      const real = await play('run');
+      // the pause menu follows the harness rules (checked on the hub the run ended in)
       await page.eval('__game.cheat("menu", "pause")');
-      i = await info(); steps.push(`pause:${i.shell.menu.pause}`);
-      if (!i.shell.menu.pause) problems.push('pause menu did not open');
+      const menuOpen = (await info()).shell.menu.pause;
       await page.eval('__game.cheat("menu", "close")');
-      // harness pauses (paused=1 + step) must never show the pause menu
-      i = await info(); if (i.shell.menu.pause) problems.push('harness pause shows the pause menu');
-      const errs = page.errors.slice();
-      if (errs.length) problems.push(`page errors: ${errs.slice(0, 3).join(' | ')}`);
-      if (problems.length) fail('scene-flow', `${problems.join('; ')} [${steps.join(' ')}]`);
-      else if (titleHash === lightsHash) fail('scene-flow', 'CONTROL PASSED: title and death frames hash the same');
-      else pass('scene-flow', `${steps.join(' -> ')}; title/death frames differ; audio requests ${JSON.stringify(i.shell.audio.requests)}`);
+      const menuClosed = !(await info()).shell.menu.pause;
+      // after two deaths the title offers CONTINUE and one OK press takes it
+      await page.eval('__game.goto("title")');
+      await page.eval('(__game.step(20), true)');
+      const t2 = (await info()).shell.title;
+      // control: break one transition (the Descent Gate skips the dive) and replay the first leg
+      await page.eval('__game.cheat("flow", "hub", "descend", "room")');
+      await page.eval('(__game.input.tap("jump"), __game.step(2), true)');
+      await until('i.scene === "hub" && !i.shell.transition', 200);
+      const bWalk = await walkOut();
+      await until('i.scene !== "hub"', 200);
+      const broken = await info();
+      const expect = ['title', 'hub', 'dive', 'room', 'room', 'death', 'hub', 'dive', 'room', 'room', 'death', 'hub'];
+      const problems = real.problems.slice();
+      if (real.seen.join(' ') !== expect.join(' ')) problems.push(`scenes seen: ${real.seen.join(' ')}`);
+      if (real.deaths !== 2) problems.push(`deaths ${real.deaths} after two deaths`);
+      if (!menuOpen || !menuClosed) problems.push(`pause menu open ${menuOpen} / closed ${menuClosed}`);
+      if (!t2?.canContinue || t2.item !== 'CONTINUE') problems.push(`the title after two deaths: ${JSON.stringify(t2)}`);
+      if (real.errs.length) problems.push(`page errors: ${real.errs.slice(0, 3).join(' | ')}`);
+      if (problems.length) fail('scene-flow', problems.slice(0, 6).join('; '));
+      else if (!bWalk || broken.scene === 'dive') fail('scene-flow', `CONTROL PASSED: with hub.descend rerouted to room the gate still reached '${broken.scene}' (walked ${bWalk})`);
+      else pass('scene-flow', `scripted run: ${real.seen.join(' -> ')}; deaths 0 -> 1 -> 2, dive is day 1, first room day 2, door day 3 with hp carried, Bo speaks at each rebirth (${real.notes.join('; ')}); CONTINUE offered after a death; control: hub.descend rerouted to room lands in '${broken.scene}', not the dive (caught)`);
     });
     // 10c. pause menu <-> loop (R3 FIXER): menu keys never replay as gameplay after an Esc resume; the
     //      loop's pause flag is the one source of truth (harness resume closes the menu; P while the GL

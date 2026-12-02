@@ -303,7 +303,9 @@ function roomDef(id, w, h, opts = {}) {
 // ---- 7. DOM-free: every world module and the player controller (core.mjs scans only room/bake/camera) ----
 {
   const { readdirSync } = await import('node:fs');
-  const FORBIDDEN = /\b(document|window|navigator|localStorage|sessionStorage|requestAnimationFrame|XMLHttpRequest|Image\(|fetch\()|\bperformance\.now\b|\bDate\.now\b|\bMath\.random\b|\bnew Date\b/;
+  // INTEGRATOR R4 (contract requests COMBAT / RENDER -> PHYS): whole words only. An identifier that merely starts
+  // with a DOM name (`windowF`) is not the DOM global; `window.x`, `document.y` and the planted control still match.
+  const FORBIDDEN = /\b(document|window|navigator|localStorage|sessionStorage|requestAnimationFrame|XMLHttpRequest)\b|\b(Image\(|fetch\()|\bperformance\.now\b|\bDate\.now\b|\bMath\.random\b|\bnew Date\b/;
   const strip = (src) => src.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(^|[^:'"`\\])\/\/.*$/gm, '$1').replace(/'(?:\\.|[^'\\])*'|"(?:\\.|[^"\\])*"|`(?:\\.|[^`\\])*`/g, "''");
   const files = [...readdirSync(join(ROOT, 'src/engine/world')).map((f) => `src/engine/world/${f}`), ...readdirSync(join(ROOT, 'src/game/player')).map((f) => `src/game/player/${f}`)].filter((f) => f.endsWith('.js'));
   const bad = [];

@@ -1,0 +1,94 @@
+{
+ "id": "hero.hurt",
+ "rig": "hero.v2",
+ "loop": false,
+ "poses": {
+  "hurt_0": {
+   "root": [
+    -1,
+    -15
+   ],
+   "rot": {
+    "spine": -24,
+    "neck": -6,
+    "head": -20,
+    "shoulder_n": 50,
+    "elbow_n": -50,
+    "shoulder_f": 45,
+    "elbow_f": -50,
+    "hip_n": -55.11,
+    "knee_n": 57.09,
+    "ankle_n": -23.98,
+    "hip_f": -38.79,
+    "knee_f": 46.05,
+    "ankle_f": -13.26,
+    "weapon": -116
+   },
+   "tr": {
+    "c_hf": [
+     3.5,
+     -1.5
+    ],
+    "c_hb": [
+     1,
+     1.5
+    ]
+   }
+  },
+  "hurt_1": {
+   "root": [
+    -0.5,
+    -14.6
+   ],
+   "rot": {
+    "spine": -8,
+    "neck": -2,
+    "head": -8,
+    "shoulder_n": 15,
+    "elbow_n": -40,
+    "shoulder_f": 15,
+    "elbow_f": -40,
+    "hip_n": -41.97,
+    "knee_n": 55.86,
+    "ankle_n": -23.89,
+    "hip_f": -28.02,
+    "knee_f": 51.5,
+    "ankle_f": -15.48,
+    "weapon": -127
+   },
+   "tr": {
+    "c_hf": [
+     2,
+     -1
+    ]
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "hurt_0",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "hurt_1",
+   "ticks": 8,
+   "ease": "step"
+  }
+ ],
+ "events": [],
+ "ik": {},
+ "source": {
+  "authored": "hand-keyed (targets + rig IK)",
+  "ref": "CRITIQUE hurt (interim spec)",
+  "critique": "refs/motion/hurt/CRITIQUE.md",
+  "fixes": [
+   "torso and head thrown back, arms trail (the reference reached forward)",
+   "far arm keyed on both keys (it popped to rest)",
+   "head keyed"
+  ],
+  "speed": 0,
+  "vy": 0,
+  "cleaned": true
+ }
+}

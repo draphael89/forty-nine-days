@@ -199,3 +199,102 @@ export function sunDirFromAngle(angleDeg) {
   const a = (angleDeg * Math.PI) / 180;
   return [Math.cos(a), -Math.sin(a)];
 }
+
+// ---- water (R4 RENDER; rendering.md §5.5, LOCK 4.8) ---------------------------------------------
+
+/** deepest water depth the map stores (the byte holds depth + 1; 0 = not water) */
+export const WATER_MAX_DEPTH = 254;
+/** px searched below a ripple's y for a water surface */
+export const RIPPLE_SEARCH = 64;
+
+/**
+ * @typedef {{ map: Uint8Array, w: number, h: number, ox: number, oy: number, count: number }} WaterMap
+ *   world px (ox, oy) is texel (0, 0); texel = 0 (not water) or 1 + px below the surface row of its
+ *   vertical run (the surface row itself holds 1), saturating at 255
+ */
+
+/**
+ * Room-static water map from the parallax-1 layers of a room (back wall .. front): every pixel
+ * whose material has the WATER flag, with its depth below the top of its own vertical run of
+ * water. The post pass reads the waterline of a water pixel from it with one tap, so reflections
+ * mirror about a WORLD row and never crawl. Returns null when the room has no water.
+ * @param {{ layer: number, buf: { w: number, h: number, color: Uint8Array }, x: number, y: number }[]} layers
+ * @param {Uint8Array} table material table (256*4) @param {number} [minLayer] @param {number} [maxLayer] @param {number} [maxSize]
+ * @returns {WaterMap | null}
+ */
+export function buildWaterMap(layers, table, minLayer = 3, maxLayer = 6, maxSize = 8192) {
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  const water = (L) => L.layer >= minLayer && L.layer <= maxLayer;
+  for (const L of layers) {
+    if (!water(L)) continue;
+    const b = L.buf, c = b.color;
+    for (let y = 0; y < b.h; y++) for (let x = 0; x < b.w; x++) {
+      const m = c[(y * b.w + x) * 4 + 3];
+      if (!m || !(table[m * 4 + 3] & MATF.WATER)) continue;
+      const wx = L.x + x, wy = L.y + y;
+      if (wx < x0) x0 = wx; if (wx + 1 > x1) x1 = wx + 1; if (wy < y0) y0 = wy; if (wy + 1 > y1) y1 = wy + 1;
+    }
+  }
+  if (!(x1 > x0 && y1 > y0)) return null;
+  const w = Math.min(maxSize, x1 - x0), h = Math.min(maxSize, y1 - y0);
+  const map = new Uint8Array(w * h);
+  let count = 0;
+  for (const L of layers) {
+    if (!water(L)) continue;
+    const b = L.buf, c = b.color;
+    for (let y = 0; y < b.h; y++) {
+      const my = L.y + y - y0;
+      if (my < 0 || my >= h) continue;
+      for (let x = 0; x < b.w; x++) {
+        const m = c[(y * b.w + x) * 4 + 3];
+        if (!m || !(table[m * 4 + 3] & MATF.WATER)) continue;
+        const mx = L.x + x - x0;
+        if (mx >= 0 && mx < w && !map[my * w + mx]) { map[my * w + mx] = 1; count++; }
+      }
+    }
+  }
+  // 1 = water -> 1 + depth below the top of the vertical run
+  for (let x = 0; x < w; x++) {
+    let run = 0;
+    for (let y = 0; y < h; y++) {
+      const i = y * w + x;
+      if (map[i]) { map[i] = Math.min(255, run + 1); run++; } else run = 0;
+    }
+  }
+  return { map, w, h, ox: x0, oy: y0, count };
+}
+
+/** Depth of world pixel (wx, wy) below its water surface: 0 on the surface row, -1 when not water. */
+export const waterDepthAt = (wm, wx, wy) => {
+  const x = wx - wm.ox, y = wy - wm.oy;
+  return x >= 0 && y >= 0 && x < wm.w && y < wm.h ? wm.map[y * wm.w + x] - 1 : -1;
+};
+
+/**
+ * The water surface a ripple belongs to: the first water pixel at or below (wx, wy - 4) in that
+ * column, within RIPPLE_SEARCH px. Returns the surface row, the run's depth (capped) and the ring
+ * centre a few px below the surface (so the flattened ring lies inside the strip), or null.
+ * @param {WaterMap | null} wm @param {number} wx @param {number} wy world px
+ * @returns {{ surfaceY: number, depth: number, cx: number, cy: number } | null}
+ */
+export function rippleAnchor(wm, wx, wy) {
+  if (!wm) return null;
+  const x = Math.round(wx), y = Math.round(wy);
+  for (let py = y - 4; py <= y + RIPPLE_SEARCH; py++) {
+    const d = waterDepthAt(wm, x, py);
+    if (d < 0) continue;
+    const surfaceY = py - d;
+    let depth = 0;
+    while (depth < RIPPLE_SEARCH && waterDepthAt(wm, x, surfaceY + depth) >= 0) depth++;
+    return { surfaceY, depth, cx: x, cy: surfaceY + Math.max(1, Math.min(6, Math.floor(depth * 0.3))) };
+  }
+  return null;
+}
+
+/**
+ * World row a water pixel `depth` px below the surface row `surfaceY` mirrors (the post pass's
+ * mapping): the row just above the surface for depth 0, then `scale` rows per px of depth
+ * (whole rows only, so a reflection never invents a colour).
+ * @param {number} surfaceY @param {number} depth @param {number} scale
+ */
+export const reflectSourceY = (surfaceY, depth, scale) => surfaceY - 1 - Math.floor(depth * scale);

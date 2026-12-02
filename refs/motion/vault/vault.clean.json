@@ -1,0 +1,249 @@
+{
+ "id": "hero.vault",
+ "rig": "hero.v2",
+ "subclips": {
+  "vault": {
+   "id": "hero.vault",
+   "rig": "hero.v2",
+   "loop": false,
+   "poses": {
+    "vault_0": {
+     "root": [
+      0.5,
+      -14
+     ],
+     "rot": {
+      "spine": 8,
+      "shoulder_n": -37.83,
+      "elbow_n": -66.3,
+      "shoulder_f": 17.91,
+      "elbow_f": -135.96,
+      "hip_n": -34.37,
+      "knee_n": 50.56,
+      "ankle_n": -16.19,
+      "hip_f": -6.36,
+      "knee_f": 44,
+      "ankle_f": -37.64,
+      "weapon": 16.13
+     },
+     "tr": {
+      "grip_f": [
+       1,
+       0
+      ]
+     },
+     "z": {
+      "arm_f_up": 16.4,
+      "arm_f_lo": 16.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    },
+    "vault_1": {
+     "root": [
+      1.5,
+      -12.5
+     ],
+     "rot": {
+      "spine": 18,
+      "neck": -8,
+      "shoulder_n": -17.68,
+      "elbow_n": -110.08,
+      "shoulder_f": -94.65,
+      "elbow_f": -179.88,
+      "hip_n": -43.11,
+      "knee_n": 75.82,
+      "ankle_n": -32.72,
+      "hip_f": -9.66,
+      "knee_f": 63.81,
+      "ankle_f": -54.15,
+      "weapon": 57.76
+     },
+     "tr": {
+      "pole": [
+       -0.6,
+       0
+      ],
+      "grip_f": [
+       1,
+       0
+      ]
+     },
+     "z": {
+      "arm_f_up": 16.4,
+      "arm_f_lo": 16.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    },
+    "vault_2": {
+     "root": [
+      0,
+      -15.5
+     ],
+     "rot": {
+      "spine": 30,
+      "neck": -18,
+      "shoulder_n": -7.08,
+      "elbow_n": -46,
+      "shoulder_f": 31.61,
+      "elbow_f": -125.55,
+      "hip_n": -8.1,
+      "knee_n": 37.98,
+      "ankle_n": 20.13,
+      "hip_f": -9.66,
+      "knee_f": 63.81,
+      "ankle_f": 5.85,
+      "weapon": 11.08
+     },
+     "tr": {
+      "pole": [
+       -6,
+       0
+      ],
+      "grip_f": [
+       2,
+       0
+      ]
+     },
+     "z": {
+      "arm_f_up": 16.4,
+      "arm_f_lo": 16.5
+     },
+     "show": [
+      "glove_f"
+     ]
+    }
+   },
+   "frames": [
+    {
+     "pose": "vault_0",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "vault_1",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "vault_2",
+     "ticks": 3,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 6,
+     "type": "vault_launch"
+    }
+   ],
+   "ik": {
+    "foot_n": [
+     [
+      0,
+      5
+     ]
+    ],
+    "foot_f": [
+     [
+      0,
+      5
+     ]
+    ],
+    "hand_f": [
+     [
+      0,
+      8
+     ]
+    ]
+   },
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "DESIGN_LOCK weapons.ferry_pole.special",
+    "critique": null,
+    "fixes": [],
+    "speed": 0,
+    "vy": 0,
+    "cleaned": true
+   }
+  },
+  "vault_fly": {
+   "id": "hero.vault_fly",
+   "rig": "hero.v2",
+   "loop": true,
+   "poses": {
+    "vault_fly_0": {
+     "root": [
+      0,
+      -15.5
+     ],
+     "rot": {
+      "spine": 28,
+      "neck": -20,
+      "shoulder_n": -11.01,
+      "elbow_n": -105.65,
+      "shoulder_f": -60,
+      "elbow_f": -40,
+      "hip_n": -37.64,
+      "knee_n": 93.22,
+      "ankle_n": -15.58,
+      "hip_f": -12.12,
+      "knee_f": 70.63,
+      "ankle_f": 11.49,
+      "weapon": -26.35
+     }
+    },
+    "vault_fly_1": {
+     "root": [
+      0,
+      -15.5
+     ],
+     "rot": {
+      "spine": 28,
+      "neck": -20,
+      "shoulder_n": -11.01,
+      "elbow_n": -105.65,
+      "shoulder_f": -70,
+      "elbow_f": -35,
+      "hip_n": -43.36,
+      "knee_n": 99.4,
+      "ankle_n": -16.04,
+      "hip_f": -10.44,
+      "knee_f": 74.01,
+      "ankle_f": 6.43,
+      "weapon": -26.35
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "vault_fly_0",
+     "ticks": 5,
+     "ease": "step"
+    },
+    {
+     "pose": "vault_fly_1",
+     "ticks": 5,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "ik": {},
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "S4b #11 (the leap)",
+    "critique": null,
+    "fixes": [],
+    "speed": 250,
+    "vy": -200,
+    "cleaned": true
+   }
+  }
+ },
+ "source": {
+  "cleaned": true
+ }
+}

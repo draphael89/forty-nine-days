@@ -5,7 +5,10 @@
 // (pixel-lighting-pipeline locked practice). They are priors from rendering.md, the starter
 // and the Emberwick digest. Each is URL-overridable: the URL key is the lower-cased name
 // (e.g. ?bloomk=0.5&vignette=0&skin=4); array values take comma lists (?sat=0.4,0.6,0.8).
-// The renderer merges, in order: LOOK_DEFAULTS < URL (lookFromSearch) < createRenderer opts.look.
+// The renderer merges, in order: LOOK_DEFAULTS < the room's env.look (per-room overrides, R4) <
+// URL (lookFromSearch) < createRenderer opts.look. The URL beats the room on purpose: a blind A/B
+// varies one value on the same room. Room-level colours (fog per layer, water tint, shaft colour,
+// grade) have their own URL keys in envFromSearch below.
 
 /** @type {Readonly<Record<string, number | number[]>>} */
 export const LOOK_DEFAULTS = Object.freeze({
@@ -33,6 +36,9 @@ export const LOOK_DEFAULTS = Object.freeze({
   shaftK: 0.35,         // god-ray strength in air pixels
   shaftBands: 3,        // shafts posterised to this many flat levels (Emberwick ships 3)
   shaftNoise: 0.4,      // share of the shaft modulated by slow drifting density noise
+  shaftOpen: 1.0,       // R4: shaft + dust strength under OPEN sky (no occluder within shaftWide px across the beam);
+                        // 1 = shafts everywhere the sun reaches, 0 = only real beams (a moonlit court keeps a clean sky)
+  shaftWide: 32,        // R4: px across the beam searched for a shadow edge when shaftOpen < 1
   air: [0.45, 0.6, 0.8, 1.0, 1.0],  // air depth in front of layers 0,1,2,3 and empty pixels
   dustK: 0.5,           // dust mote sparkle inside shafts
   dustDensity: 0.004,   // share of air pixels that hold a mote
@@ -47,7 +53,39 @@ export const LOOK_DEFAULTS = Object.freeze({
                         // palette-edge ellipse; 0 until a post-snap ramp step-down exists (rendering.md §6.3)
   gradeK: 0.12,         // per-realm gain toward the key light colour
   liftK: 0.03,          // per-realm lift toward the fog colour
+  // -- per-room env multipliers (R4; no blind verdict yet) --
+  ambientK: 1.0,        // multiplier on the room's ambient colour (no blind verdict yet)
+  fogK: 1.0,            // multiplier on every layer's fog amount (no blind verdict yet)
+  // -- shaft landing: where a sun beam meets its first occluder (R4, LOCK 4.4; no blind verdict yet) --
+  landK: 2.0,           // extra beam light on the landing patch, x the shaft colour (no blind verdict yet)
+  landDepth: 10,        // px the patch glows into the solid it lands on (no blind verdict yet)
+  landReach: 26,        // px before the hit in which back wall / actors inside the beam brighten (no blind verdict yet)
+  landBands: 3,         // patch fall-off posterised to this many flat levels; 0 = smooth (no blind verdict yet)
+  // -- mirror water (R4, rendering.md §5.5, LOCK 4.8; no blind verdict yet) --
+  waterK: 1,            // 0 switches the water pass off: water shows as painted (the checks' control)
+  waterReflect: 0.88,   // share of the mirrored scene in a water pixel (no blind verdict yet)
+  waterScale: 1,        // scene rows mirrored per px of water depth, whole number: 1 = the true mirror of the locked
+                        // S1-ford-shore sheet; a shallow strip under tall lights may want 2-3 (no blind verdict yet)
+  waterTintAmt: 0.5,    // how far the reflection is multiplied toward the room's water tint (no blind verdict yet)
+  waterDark: 0.22,      // darkening of every reflection (no blind verdict yet)
+  waterDeep: 0.5,       // further darkening at waterFade px of depth (no blind verdict yet)
+  waterFade: 40,        // px of depth over which waterDeep is reached (no blind verdict yet)
+  waterBands: 5,        // depth darkening posterised to this many flat levels; 0 = smooth (no blind verdict yet)
+  waterWobble: 0.07,    // share of water rows that slide 1 px each way (calm water is never mirror-perfect; no blind verdict yet)
+  waterHold: 8,         // ticks a wobble / glint-break pattern is held (no blind verdict yet)
+  waterGlint: 0.55,     // light streak directly under each point light, x light colour (no blind verdict yet)
+  waterGlintMax: 36,    // deepest px below the surface a glint is centred at (no blind verdict yet)
+  waterRing: 0.5,       // ripple-ring highlight, x the room's ring colour (no blind verdict yet)
+  rippleSpeed: 0.3,     // ring radius growth in px per tick (no blind verdict yet)
+  rippleLife: 84,       // ticks a ripple lives (no blind verdict yet)
+  waterAnchor: 1,       // 1 = wobble anchored to world px; 0 = screen px (crawls on pans: the check's control)
+  // -- heat shimmer (R4, rendering.md §5.6; no blind verdict yet) --
+  shimmerK: 1.0,        // multiplier on every shimmer region's strength; 0 = off (no blind verdict yet)
+  shimmerHold: 4,       // ticks a shimmer pattern is held (15 Hz; no blind verdict yet)
 });
+
+/** Look keys that are whole numbers in the shaders (rounded when merged). */
+const INT_KEYS = Object.freeze(['waterScale', 'waterHold', 'shimmerHold', 'shadowLevels', 'shaftBands', 'landBands', 'waterBands']);
 
 /** Quality tiers (rendering.md §4.5). High is Medium plus a radiance-cascades STUB. */
 export const QUALITY = Object.freeze({
@@ -101,6 +139,63 @@ export function mergeLook(...layers) {
     for (const [k, v] of Object.entries(L)) {
       if (!(k in out) || v === undefined || v === null) continue;
       out[k] = Array.isArray(v) ? v.slice() : v;
+    }
+  }
+  for (const k of INT_KEYS) if (typeof out[k] === 'number') out[k] = Math.round(out[k]);
+  return out;
+}
+
+/**
+ * Keep only the entries of a room's `env.look` that are real look values of the right shape
+ * (finite numbers; arrays of the default's length). Unknown keys and bad values are dropped, so a
+ * typo in a room file can never poison the look; `dropped` lists them for the caller to report.
+ * @param {Record<string, any> | null | undefined} obj
+ * @returns {{ look: Record<string, number | number[]>, dropped: string[] }}
+ */
+export function sanitizeLook(obj) {
+  /** @type {Record<string, number | number[]>} */
+  const look = {};
+  const dropped = [];
+  for (const [k, v] of Object.entries(obj ?? {})) {
+    const def = LOOK_DEFAULTS[k];
+    if (def === undefined) { dropped.push(k); continue; }
+    if (Array.isArray(def)) {
+      if (Array.isArray(v) && v.length === def.length && v.every(Number.isFinite)) look[k] = v.slice(); else dropped.push(k);
+    } else if (typeof v === 'number' && Number.isFinite(v)) look[k] = v; else dropped.push(k);
+  }
+  return { look, dropped };
+}
+
+/** URL keys of room-env overrides (blind A/B on one room): colours are rrggbb, lists are comma separated. */
+export const ENV_URL_KEYS = Object.freeze({
+  ambient: 'vec3',      // ?ambient=0.3,0.3,0.4   replaces the room's ambient (before ambientK)
+  fogcolor: 'color',    // ?fogcolor=2b3a3d       every layer's fog colour
+  fogamt: 'vec8',       // ?fogamt=.7,.45,.2,.12,0,0,0,.7
+  gain: 'vec3',         // ?gain=1,0.98,0.94      grade gain (replaces the key-colour grade)
+  lift: 'vec3',         // ?lift=0.01,0.01,0.02   grade lift
+  watertint: 'color',   // ?watertint=1c2d4a
+  waterring: 'color',   // ?waterring=9fb3ab
+  shaftcolor: 'color',  // ?shaftcolor=ffb070     beam + landing patch colour
+});
+
+/**
+ * Parse room-env overrides from a URL query string (see ENV_URL_KEYS). Bad values are ignored.
+ * @param {string} search
+ * @returns {{ ambient?: number[], fogcolor?: number, fogamt?: number[], gain?: number[], lift?: number[], watertint?: number, waterring?: number, shaftcolor?: number }}
+ */
+export function envFromSearch(search) {
+  /** @type {Record<string, any>} */
+  const out = {};
+  const params = new URLSearchParams(search || '');
+  for (const [key, kind] of Object.entries(ENV_URL_KEYS)) {
+    const raw = params.get(key);
+    if (raw === null || raw === '') continue;
+    if (kind === 'color') {
+      const m = /^#?([0-9a-fA-F]{6})$/.exec(raw);
+      if (m) out[key] = parseInt(m[1], 16);
+    } else {
+      const n = kind === 'vec8' ? 8 : 3, v = raw.split(',').map(Number);
+      if (v.length === n && v.every(Number.isFinite)) out[key] = v;
     }
   }
   return out;

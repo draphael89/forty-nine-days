@@ -324,6 +324,7 @@ bakeArtCached(id, params, seed)  clearArtCache()  getArt(id)  hasArt(id)  artIds
 Upload: `renderer.atlas.add(key, buf, 'static') -> Region`. The key convention is `id|variant|frame|facing`.
 
 ### 4.6 Renderer (`render/renderer.js`; R3 milestone-1 subset IMPLEMENTED, RENDER deepens it)
+> R4 additions (mirror water, ripples, shimmer, shaft landing, per-room look, `setScale`): see §12.6.
 
 **Layer model** (`render/layers.js`, DOM-free):
 
@@ -469,6 +470,7 @@ loadClip(json) -> Clip   clipLength(clip) -> ticks   clipEvents(clip, fromTick, 
 ## 6. World
 
 ### 6.1 Room format v1 (IMPLEMENTED: `world/room.js` `parseRoom(def)`)
+> R4 additions (room `hooks`, the R4 env keys, enemy waves, the `rest:censer` trigger): see §12.2 and §12.3.
 ```js
 export default {
   format: 1, id: 'lantern_street', realm: 'preta', kind: 'combat'|'vertical'|'traversal'|'gauntlet'|'elite'|'shop'|'rest'|'boss'|...,
@@ -580,6 +582,8 @@ Hit order is by entity id, so it is deterministic. Each entity's sub-pixel state
 ## 7. Game layer
 
 ### 7.1 `createGame(deps)` (R3 PLACEHOLDER; SHELL keeps the shape)
+> R4: scenes are `title, hub, dive, room, death`; every in-game scene change goes through the flow table; the play scene runs
+> the combat kit and the enemies. See §12.1, §12.4 and §12.5.
 ```js
 createGame({ renderer, input, loop, events, debug, flags, createController?, rooms?, storage? }) -> { update(dt, tick), frozen(dt, tick), render(alpha), goto(scene, opts) -> Promise, info() }
 // main.js (R3) passes createController: (t) => createPlayerController(resolveTuning(t)) and rooms: ROOMS (src/game/rooms/index.js,
@@ -637,6 +641,7 @@ audio.attach(events)                            // listens to 'sfx', 'music', 'a
 - Audio runs outside the sim and never feeds back into it.
 
 ## 9. UI (SPEC, SHELL)
+> R4: the HUD moved to `src/game/hud`; kit changes are listed in §12.8.
 All UI draws through `renderer.hud`, in 640×360 screen px. Fonts are ASCII-art glyphs painted
 into `PixelBuf`s and added to the atlas `'static'` group: 3×5 and 5×7 per DESIGN_LOCK `palettes.ui.font`.
 ```js
@@ -689,6 +694,7 @@ ui.typewriter(id, str, { cps: 42 })             // advanced by the sim tick, not
 core check fails: make a contract request to move it.
 
 ## 11. Known gaps at R3 (for the lead)
+> The R4 state (what the slice closed, what is open now) is §12.10.
 - **These run in the build but have no automated check:**
   - the world-anchored dither (crawl-free motion);
   - flipX normal mirroring;
@@ -711,3 +717,140 @@ core check fails: make a contract request to move it.
 - R3 integration gaps: the hero is ART's PLACEHOLDER rig (idle + run; other states are single INTEGRATOR poses); HP resets
   on every room enter (play.js `spawnPlayer`); hub masonry and back wall share tones, so platforms barely read in albedo;
   look values (ambient, sun, bloom) in the test rooms have no verdict.
+
+---
+
+## 12. R4 slice: the contract as built (INTEGRATOR, 2026-12-02)
+
+What the eight R4 builders and the slice integrator added on top of §1-§11. Where this section and an
+earlier one disagree, this one is what the code does.
+
+### 12.1 Registry, run set, flow
+- `src/game/rooms/index.js`: `ROOMS` = `test`, `test2`, `hub` (the Ford of Lamps, `rooms/hub/hub_room.js`; `ford` is an
+  alias), `hub_placeholder` (SHELL's 60x24 R3 hub), `lantern_street`, `ash_stair`, `incense_garden` (`rooms/preta`).
+  `RUN_SET` = the three preta rooms (one closed loop); `TEST_SET` = `test`, `test2`. `main.js` validates both with
+  `validateWorld` at boot (errors -> `info().stubs.rooms` + console).
+- Scenes: `title`, `hub`, `dive`, `room`, `death`. Scene changes in play go ONLY through `sh.flowGo(event, opts)` against
+  `src/game/scenes/flow.js` (`FLOW`, `walkFlow`, `firstRoomId`, `newRun`): `title --continue|new--> hub --descend--> dive
+  (day 1) --land--> room (day 2 = `lantern_street`) --door--> room (day + 1) ...; room --die--> death --reborn--> hub
+  (deaths + 1); hub | dive | room --quit--> title`. A door whose `to.room` is not registered leads back into the same room.
+- A hub needs: spawn `shore` (falls back to `start`), trigger `gate`, one door with `to` (right side preferred).
+
+### 12.2 Room hooks and env (format v1 additions)
+```js
+def.hooks = { bake?(room, baked, seed), runtime?({ renderer, events, room, baked, seed }) -> { update(dt, tick, player), draw(renderer, loopTick, cam, player), exit?() }, npcs?: true }
+```
+- `hooks.bake` runs after `bakeRoom` + `dressRoom`, before `renderer.setRoom`: it may repaint or replace `baked.layers` and
+  append `baked.lights`. `hooks.runtime` is built after the room fx; `npcs: true` means the runtime draws the NPC bodies.
+  Decor vocabularies of the two realms: headers of `src/game/art/hub/*.js` and `src/game/art/preta/dress.js`, `runtime.js`.
+- `resolveEnv` passes `look`, `fogColors`, `grade`, `shaft`, `water`, `shimmer` through verbatim (renderer validates).
+- Triggers the play scene knows: `npc:<id>` (Speak / Look), `gate` (Descend), `rest:censer` (Rest: once per visit,
+  +40% max HP, Fading cleared; the amount is NOT LOCKED).
+- Enemy markers: `{ type: 'enemy', enemy: 'needle_neck' | 'lantern_moth' | 'bone_broker', x, y, wave?, elite?, trait?, facing? }`
+  (tiles; walkers snap to the ground within 36 px, a moth marker is its hover row).
+
+### 12.3 Play scene: one sim tick (src/game/scenes/play.js)
+```
+kit.update(player, input | NULL_INPUT, map, dt, tick)      // REPLACES controller.update: attacks + movement, Fading, Ember regen, Joss motes
+enemies.update(dt, tick, { map, player, lights: baked.lights, wallet: player })
+kit.submit(player); enemies.submit(kit.hits); kit.resolve(player); enemies.afterResolve(kit.hits)
+player.iframes--                                            // the scene still counts hurt i-frames down
+hazards -> kit.hurtPlayer(player, 10, srcX, srcY)           // pits: a fresh body at 'start', numbers carried, 10 damage
+waves: next wave WAVE_GAP_F (50, NOT LOCKED) ticks after enemies.alive() === 0; 'room:clear' after the last
+sh.run mirror (joss, embers, emberT); hero.update(player, tick); cfx.tick(player, tick); room fx; room runtime
+death: 'player:die' once at the blow; sh.onDeath after TUNING.combat.deathF (88) ticks of player.deadTicks
+```
+- **Authority.** While a play scene runs, the BODY holds `hp, fading, fadeDelay, ember, emberT, joss, dead, deadTicks`
+  (src/game/player/combat.js fields). `sh.run` mirrors them each tick and carries them across doors; a value written into
+  `sh.run.joss` / `.embers` from outside (cheat `hud`) is taken over by the body on the next tick.
+- **Frozen ticks** (hitstop): nothing in the sim runs. The scene holds interpolation, draws enemies at alpha 1 and counts
+  the enemies' `flashT` down (2 loop ticks of white, then the tint: DESIGN_LOCK hit_flash). Impact FX run on the loop clock.
+- **One per bus:** `sh.feel = attachFeel({ events, loop, camera: () => sh.camera, shakeScale: () => settings.screenShake })`
+  and the audio bridges (below). Everything else (kit, enemy system, combat FX, room FX, hero view) is one per play scene.
+- **Draw order:** chunks, room lights, placeholder NPCs (only without `hooks.npcs`), enemy lights + enemies, hero (skipped
+  while blinking or while `cfx.heroHidden()`), room fx, combat fx, `kit.joss.draw`, room runtime, heart-light, HUD.
+- **Doors do not lock** while enemies live (R4 ruling pending; shell.mjs walks the door leg under `cheat god`).
+- Scene object extras for cheats: `player()`, `room()`, `talk(npc)`, `hurt(n, by)`, `place(name)`, `teleport(x, y)`,
+  `enemies()`, `kit()`.
+
+### 12.4 Combat, enemies, FX (game layer; details in each module's header)
+- `src/game/combat/index.js` `createCombatKit({ events, controller, seed, god, beforePlayerHurt })` -> `{ T, hits, joss,
+  player, update, submit, resolve, hurtPlayer, killPlayer, reset(seed), initPlayer(p), heartLight, flash, playerFlash, info(p) }`;
+  `attachFeel`, `takeDamage`, `FERRY_POLE`, `ATK`, `HITX` are re-exported. The hit system is `phys/hitbox.js`
+  (`HITF` gained `PLUNGE: 16` in R4; bits 32+ are the game's `HITX`).
+- `src/game/enemies/index.js` `createEnemySystem({ events, hits, onDropJoss, steadyTelegraphs })` -> `reset(map, { seed, tick,
+  fallIn })`, `spawn`, `spawnFromRoom(room, { wave })`, `update`, `submit`, `afterResolve`, `lights(r)`, `draw(r, alpha)`,
+  `view(r).prewarm(type)`, `alive()`, `count()`, `cleared()`, `killAll()`, `info()`, `attackInfo(id)`, `beforePlayerHurt`.
+- `src/game/fx/index.js` `createCombatFx({ events, seed, kneelF, deathF })` -> `setHero(getBuf, ax, ay)`, `enter`, `exit`,
+  `tick(player, loopTick)`, `draw(r, loopTick, player)`, `heroHidden()`. `rooms/fx.js` `createRoomFx({ events, land: false })`
+  leaves the landing puff to it.
+- `src/game/hero_view.js` (API unchanged) + R4: `draw(feetX, feetY, loopTick?)` (flash timed on the loop clock), `buf()`
+  (current pose, for the FX), `heart` (the heart-light record). The rig is `src/game/player/hero` (`hero.v2`, 112x96 buffer,
+  ground pivot 56, 68; `heroStill(clip, tick, opts)` is the DOM-free still renderer).
+- Engine anim additions the hero uses (opt-in; the R3 rig still works): pose channels `tr / hide / exact`, lag joints,
+  `line` and `jpoly` parts, `even` capsules, `rig.rawFK`, chain `drift / wave / floor` (src/engine/anim/rig.js, chain.js).
+
+### 12.5 Events added in R4 (all positional)
+| Event | Args | Emitted by |
+|---|---|---|
+| `hitstop` / `shake` | frames / trauma | combat kit: ONE of each per tick, the largest |
+| `hit` | attackerId, targetId, damage, flags | combat kit |
+| `kill` | id, x, y | enemies, kit targets |
+| `telegraph` | id, kind (`bite` \| `fold` \| `rattle`), ticks | enemies |
+| `projectile:spawn` | id, `coin` \| `paper`, x, y | enemies |
+| `pickup` | `joss` \| `boon`, n | kit Joss motes, bait, boon choice |
+| `room:clear` | roomId | play scene, after the last wave |
+| `player:heal` | hp | play scene (rest censer) |
+| `x:swing` (kind, feetX, feetY, facing), `x:hit-fx` (x, y, flags, dir), `x:vault`, `x:plunge`, `x:plunge-land`, `x:stagger`, `x:player-dead`, `x:recover`, `x:hero-anim` (type, clip, event, facing), `x:mantle` | | PROVISIONAL (`x:` prefix; promotion is the lead's call) |
+
+Audio bridges (play.js, one per bus): `x:swing` -> `slash_light` / `slash_heavy`, `x:vault` and `x:plunge` -> `dash`,
+`x:plunge-land` and `x:stagger` -> `hit_stone`, `player:wall-jump` -> `jump`, `x:recover` -> `lamp_light`,
+`projectile:spawn` -> `coin_ricochet` / `paper_burn`, `room:clear` -> `bell`. `audio.js` maps `telegraph` kinds to
+`preta_bite` / `moth_fold` / `abacus_rattle`. Ambience follows `room.env.palette` (`hub`, `preta`); the title has its own.
+
+### 12.6 Renderer additions (RENDER R4)
+- **View** `water`: dimmed scene + water depth (blue), slid rows (teal), glints, ripple rings (white), mirror pixels with no
+  on-screen source (red), shimmer regions (dark red), displaced pixels (magenta).
+- **Pass 4b `post`** between composite and snap: mirror water, ripple rings, light glints, heat shimmer; whole-pixel texel
+  fetches only; skipped when the room has no WATER pixel and the frame has no shimmer region.
+- **API:** `r.ripple(x, y, strength = 1, simTick)` (call from the sim tick), `r.waterAt(x, y)`, `r.waterBelow(x, y)`,
+  `r.shimmer(x, y, w, h, strength = 1)` (per frame, at most 8), `r.setScale(k)`, `r.lookDropped()`. `r.setEnv` also reads
+  `look`, `fogColors`, `grade`, `shaft`, `water`, `shimmer`.
+- **Look order:** `LOOK_DEFAULTS` < room `env.look` < URL < `createRenderer({ look })`. `env.bloomK` is a room look value
+  (the URL beats it).
+- **Light pass:** shaft landing patch (`landK`, `landDepth`, `landReach`, `landBands`) where a sun beam meets its first
+  occluder, coloured by `env.shaft.color`. **Composite:** fog colour per layer (`env.fogColors`), `shaftOpen` / `shaftWide`.
+- **Snap:** `LUT_DEFAULTS.deadZone` 0.45 -> 0.48 (measured, no blind verdict).
+- **Stats** (`info().render`): `water`, `ripples`, `shimmer`, `post`, `lookDropped`.
+- **Water rule for painters:** paint the surface line + body with a WATER-flag material on layers 3..6; the waterline of a
+  pixel is the top of its own vertical run of water; keep the body dark. Far planes painted at final values use
+  `MAT.FG_SILHOUETTE` as "unlit far" (a `MAT.SKY` is an open ART request).
+- **Lights:** 32 per frame; selection favours lights near the frame centre and bright ones (`lights.js select`).
+
+### 12.7 Harness additions
+See HARNESS.md (R4 block): scenes `dive`, `death`; cheats `warp`, `flow`, `hud`, `boon-offer`, `hurt`, `kill`, `menu`,
+live `kill-all`; `info().enemies`, `info().shell.play.{combat, cfx, wave, feel}`, `info().shell.{flow, dive, title}`.
+
+### 12.8 UI kit (SHELL R4)
+`ui.heartLight`, `ui.card`, `ui.makeCard` are gone. The HUD is `src/game/hud`: `createHud(renderer, ui)` -> `draw(state,
+tick)`, `drawVitals`, `portrait(id)`; `hudState()`; `createBoonChoice(renderer, ui)`. Added: `ui.frame(x, y, w, h, rim, fill)`,
+`panel(..., 'bright')`, `ui.menu(items, x, y, sel, align, tick, disabled, lineH, face)`, display styles `pearl sky water dim
+off`, icon `cursor_heart`. The title, the dive and the death sequence are HUD-space paintings (`scenes/title_art.js`,
+`dive_art.js`), not lit world layers.
+
+### 12.9 Ownership of files added in R4
+`src/game/player/hero/**`, `src/game/hero_view.js` HERO · `src/game/combat/**`, `src/game/player/combat.js`,
+`src/game/fx/**` COMBAT · `src/game/enemies/**` ENEMY · `src/game/rooms/hub/**`, `src/game/art/hub/**` HUB ·
+`src/game/rooms/preta/**`, `src/game/art/preta/**` PRETA · `src/game/hud/**`, `src/game/scenes/{flow,dive,dive_art,title_art}.js`
+SHELL · `tools/review/**`, `tools/checks/tools.mjs`, `tools/sheets.mjs`, `tools/motion/**` TOOLS · `src/game/rooms/index.js`,
+`src/game/rooms/fx.js`, `src/main.js`, the INTEGRATOR-marked wiring in `src/game/scenes/play.js` INTEGRATOR.
+
+### 12.10 State at the end of R4, and what is open
+- Closed since §11: the hero is the real rig with 26 clips; HP, Fading, Embers and Joss carry across doors; the hub and
+  the first realm have value-designed rooms; enemies exist; the test-room look is no longer on the shipped path.
+- Open (each also in contract-requests.md): doors do not lock on live enemies; Let Go, Bardo Breath, parry, masks, boons,
+  shop are not built; the hero's hurt flash is white where LOCK asks for a red rim; emitters and the hit flash bloom
+  (RENDER asks deferred); the heart-light tints pale albedo near the hero; `MAT.SKY` / `MAT.FX_DUST` (ART); `entity.js`
+  and up doors (PHYS); every NOT LOCKED number (COMBAT's list, `WAVE_GAP_F`, `REST_HEAL_PCT`) and every R4 look value
+  still has no playtest or blind verdict; the enemy sounds were never listened to (captures are muted).
+

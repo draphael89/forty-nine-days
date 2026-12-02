@@ -9,32 +9,37 @@
 //   3. bloom    half-res extract (world-anchored mod 16) + dual-Kawase down/up chain (2-4 levels)
 //   4. composite saturation squash, per-layer fog + horizon gradient, foreground darkening,
 //               analytic shafts + dust in air, bloom (BEFORE the snap), realm grade, vignette
+//   4b. post    (R4, only when the room has water or the frame has shimmer regions) mirror water with
+//               ripple rings + light glints, heat shimmer: whole-pixel texel fetches of the composite
 //   5. snap     OKLab LUT (worker-built, cached), per-layer world-anchored Bayer, dead zone
 //   6. hud      own 640x360 target, never shaken, unsnapped
 //   7. present  whole-number scale, 642x362 margin, per-layer fractional shifts (Medium/High)
 // Room-static work (synchronous, deterministic): occluder mask (R8, world space) and the sky
-// map (R32F columns) are built on the CPU in setRoom / on the first frame after setEnv.
+// map (R32F columns) are built on the CPU in setRoom / on the first frame after setEnv; so is the
+// water map (R8: depth below the waterline of every WATER-flag pixel, R4).
+// Per-room look (R4): setEnv merges LOOK_DEFAULTS < env.look < URL < opts.look, so a room can set any
+// look value and a blind A/B can still override it from the URL.
 // capture(view) re-runs passes 1-5 from the SAME lists, so every view comes from one sim frame.
 // Context loss: every GL resource is rebuilt on 'webglcontextrestored' from CPU copies.
 // Pass skeleton adapted from the user's pixel-arpg-starter (src/engine/renderer.js).
 
 import {
   VS_INSTANCE, FS_GBUFFER, FS_HUD, VS_QUAD, FS_POLAR, FS_LIGHT, FS_BLOOM_EXTRACT, FS_BLOOM_DOWN, FS_BLOOM_UP,
-  FS_COMPOSITE, FS_SNAP, FS_PRESENT, MAX_LIGHTS, VIEW,
+  FS_COMPOSITE, FS_POST, FS_SNAP, FS_PRESENT, MAX_LIGHTS, VIEW,
 } from './shaders.js';
 import { createAtlas } from './atlas.js';
 import { buildLut, runtimePalette, paletteKey, LUT_SIZE, LUT_DEFAULTS } from './lut.js';
 import { LAYER, LAYER_COUNT, TARGET_W, TARGET_H, VIEW_W, VIEW_H, MARGIN, DEFAULT_PARALLAX } from './layers.js';
-import { LOOK_DEFAULTS as LOOK, lookFromSearch, mergeLook, qualityOf } from './look.js';
+import { LOOK_DEFAULTS as LOOK, lookFromSearch, mergeLook, sanitizeLook, envFromSearch, qualityOf } from './look.js';
 import { createLightSet, createShadowSlots, flickerFactor, UBO_FLOATS, MAX_SHADOW_ROWS, POINT_CONE } from './lights.js';
-import { buildOccluderMask, buildSkyMap, sunDirFromAngle, SKY_TEX_W, SKY_NO_HIT } from './shading.js';
+import { buildOccluderMask, buildSkyMap, buildWaterMap, rippleAnchor, waterDepthAt, sunDirFromAngle, SKY_TEX_W, SKY_NO_HIT } from './shading.js';
 import { materialTable } from '../art/materials.js';
 import { paletteFor, REALM_SETS } from '../art/palette.js';
 import { fnv1aHex } from '../core/math.js';
 
 /** Public debug views (HARNESS.md names + RENDER extras). */
-export const VIEWS = Object.freeze(['final', 'lit', 'albedo', 'normal', 'height', 'emissive', 'light', 'shadow', 'fog', 'layer', 'material', 'occluder', 'depth', 'bloom']);
-/** @type {Record<string, number>} includes the internal 'layerid' view used by checks */
+export const VIEWS = Object.freeze(['final', 'lit', 'albedo', 'normal', 'height', 'emissive', 'light', 'shadow', 'fog', 'layer', 'material', 'occluder', 'depth', 'bloom', 'water']);
+/** @type {Record<string, number>} includes the internal 'layerid' and 'waterid' views used by checks */
 const VIEW_CODE = VIEW;
 
 /** Look defaults (no blind verdict yet; see look.js). Re-exported for the spine's importers. */
@@ -47,6 +52,8 @@ const WORDS = 6;
 const WHITE_NO_EMIT = 0x00ffffff;
 const CHUNK = 256;
 const BLOOM_PAD = 16;
+/** ripple ring buffer and shimmer regions per frame (FS_POST array sizes) */
+export const MAX_RIPPLES = 16, MAX_SHIMMER = 8;
 
 /**
  * @typedef {import('./atlas.js').Region} Region
@@ -67,8 +74,19 @@ export function createRenderer(canvas, opts = {}) {
   const gl = /** @type {WebGL2RenderingContext} */ (canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' }));
   if (!gl) throw new Error('This browser has no WebGL2.');
   const loseExt = gl.getExtension('WEBGL_lose_context');
-  const urlLook = opts.urlLook !== false && typeof location !== 'undefined' ? lookFromSearch(location.search) : {};
+  const urlOn = opts.urlLook !== false && typeof location !== 'undefined';
+  const urlLook = urlOn ? lookFromSearch(location.search) : {};
+  /** room-env overrides from the URL (colours / lists; look.js ENV_URL_KEYS): they beat the room, for blind A/B */
+  const urlEnv = urlOn ? envFromSearch(location.search) : {};
+  /** the room's env.look (sanitised); replaced on every setEnv so nothing leaks into the next room */
+  let roomLook = /** @type {Record<string, number | number[]>} */ ({});
+  let roomLookDropped = /** @type {string[]} */ ([]);
+  // `look` is ONE object for the renderer's life (closures read it); rebuildLook() refills it
   const look = mergeLook(urlLook, opts.look);
+  function rebuildLook() {
+    const m = mergeLook(roomLook, urlLook, opts.look);
+    for (const k of Object.keys(m)) look[k] = m[k];
+  }
   const lutOpts = { ...LUT_DEFAULTS, ...(opts.lut ?? {}) };
   let quality = qualityOf(opts.quality);
   let lost = false;
@@ -88,7 +106,24 @@ export function createRenderer(canvas, opts = {}) {
     voidInt: 0x0b0c1a,
     gain: new Float32Array([1, 1, 1]), lift: new Float32Array([0, 0, 0]),
     bloomK: /** @type {number} */ (look.bloomK),
+    // R4: fog colour per layer, the beam / landing colour (null = the sun's), water tint and ring colour
+    fogCols: new Float32Array(LAYER_COUNT * 3),
+    shaftCol: new Float32Array(3), shaftOverride: /** @type {{ color: number, intensity?: number } | null} */ (null),
+    waterTint: new Float32Array([0.4, 0.6, 1]), waterRing: new Float32Array([0.3, 0.4, 0.5]),
   };
+  for (let l = 0; l < LAYER_COUNT; l++) env.fogCols.set(env.fogColor, l * 3);
+  /** room-static shimmer regions from env.shimmer; the per-frame list is shimData[0 .. nShim) */
+  let envShimmer = /** @type {{ x: number, y: number, w: number, h: number, k?: number }[]} */ ([]);
+  const shimData = new Float32Array(MAX_SHIMMER * 4), shimK = new Float32Array(MAX_SHIMMER);
+  let nShim = 0;
+  // ripples: a ring buffer of (centre x, centre y, birth tick, strength). Ages are derived from the
+  // frame's sim tick, so the rings are a pure function of (birth tick, tick): capture() re-renders them
+  // unchanged and a bulk step(n) draws what n single steps draw.
+  const ripX = new Float32Array(MAX_RIPPLES), ripY = new Float32Array(MAX_RIPPLES), ripT = new Int32Array(MAX_RIPPLES), ripS = new Float32Array(MAX_RIPPLES);
+  let ripN = 0, ripHead = 0;
+  const ripData = new Float32Array(MAX_RIPPLES * 4);
+  /** @type {import('./shading.js').WaterMap | null} */
+  let water = null;
   const sun = { on: false, dirX: 0, dirY: 1, col: new Float32Array(3), toL: new Float32Array(3), override: /** @type {SunInst | null | undefined} */ (undefined), envKey: /** @type {any} */ (null) };
   /** @type {{ layer: number, x: number, y: number, w: number, h: number, region: Region }[]} */
   let chunks = [];
@@ -120,6 +155,7 @@ export function createRenderer(canvas, opts = {}) {
     drawCalls: 0, lights: 0, instances: 0, chunks: 0, quality: quality.name, scale: 1, floatTargets: false, lost: false,
     shadowLights: 0, polarRebuilds: 0, polarRebuildsTotal: 0, sun: false, sky: false, bloomLevels: quality.bloomLevels,
     rc: quality.rc, restores: 0, lutSource: 'none', lutWorker: 'idle', occluder: /** @type {any} */ (null),
+    water: /** @type {any} */ (null), ripples: 0, shimmer: 0, post: false, lookDropped: /** @type {string[]} */ ([]),
   };
 
   // ---- GPU resources (rebuilt on context restore) ------------------------------------------
@@ -175,11 +211,13 @@ export function createRenderer(canvas, opts = {}) {
       bdown: program(VS_QUAD, FS_BLOOM_DOWN, 'bloom-down'),
       bup: program(VS_QUAD, FS_BLOOM_UP, 'bloom-up'),
       comp: program(VS_QUAD, FS_COMPOSITE, 'composite'),
+      post: program(VS_QUAD, FS_POST, 'post'),
       snap: program(VS_QUAD, FS_SNAP, 'snap'),
       present: program(VS_QUAD, FS_PRESENT, 'present'),
     };
     const blockIdx = gl.getUniformBlockIndex(P.light.p, 'Lights');
     gl.uniformBlockBinding(P.light.p, blockIdx, 0);
+    gl.uniformBlockBinding(P.post.p, gl.getUniformBlockIndex(P.post.p, 'Lights'), 0);
     const ubo = gl.createBuffer();
     gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
     gl.bufferData(gl.UNIFORM_BUFFER, UBO_FLOATS * 4, gl.DYNAMIC_DRAW);
@@ -194,6 +232,7 @@ export function createRenderer(canvas, opts = {}) {
     const fbG = fbo([g0, g1, g2], depthRb);
     const litTex = tex2d(TARGET_W, TARGET_H, ...HDR), fbLit = fbo([litTex]);
     const compTex = tex2d(TARGET_W, TARGET_H, ...HDR), fbComp = fbo([compTex]);
+    const postTex = tex2d(TARGET_W, TARGET_H, ...HDR), fbPost = fbo([postTex]);
     const outTex = tex2d(TARGET_W, TARGET_H, ...RGBA8), fbOut = fbo([outTex]);
     const hudTex = tex2d(VIEW_W, VIEW_H, ...RGBA8), fbHud = fbo([hudTex]);
     const matTex = tex2d(256, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, matTable);
@@ -222,11 +261,12 @@ export function createRenderer(canvas, opts = {}) {
     gl.bindVertexArray(null);
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
     return {
-      P, ubo, g0, g1, g2, fbG, litTex, fbLit, compTex, fbComp, outTex, fbOut, hudTex, fbHud, matTex, bloom, lutTex, vbo, vaoInst, vaoQuad,
+      P, ubo, g0, g1, g2, fbG, litTex, fbLit, compTex, fbComp, postTex, fbPost, outTex, fbOut, hudTex, fbHud, matTex, bloom, lutTex, vbo, vaoInst, vaoQuad,
       store: floatTargets ? 1 : 0.5,
       palTex: tex2d(1, 1, ...RGBA8),
       occTex: tex2d(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1)),
       skyTex: tex2d(1, 1, gl.R32F, gl.RED, gl.FLOAT, new Float32Array([SKY_NO_HIT])),
+      waterTex: tex2d(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1)),
       polarTex: /** @type {WebGLTexture | null} */ (null), fbPolar: /** @type {WebGLFramebuffer | null} */ (null), polarA: 0,
     };
   }
@@ -265,6 +305,11 @@ export function createRenderer(canvas, opts = {}) {
     } else G.skyTex = tex2d(1, 1, gl.R32F, gl.RED, gl.FLOAT, new Float32Array([SKY_NO_HIT]));
     stats.sky = !!sky;
   }
+  function uploadWater() {
+    gl.deleteTexture(G.waterTex);
+    G.waterTex = water ? tex2d(water.w, water.h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, water.map) : tex2d(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
+    stats.water = water ? { x: water.ox, y: water.oy, w: water.w, h: water.h, px: water.count } : null;
+  }
   function uploadPalette() {
     if (!lutEntry) return;
     const pd = new Uint8Array(palette.length * 4);
@@ -285,7 +330,7 @@ export function createRenderer(canvas, opts = {}) {
       G = initGpu();
       ensurePolar();
       atlas.restore(gl);
-      uploadOcc(); uploadSky(); uploadPalette();
+      uploadOcc(); uploadSky(); uploadWater(); uploadPalette();
       slots.invalidate();
       lost = false; stats.lost = false; stats.restores++;
       opts.onContextRestored?.();
@@ -383,7 +428,7 @@ export function createRenderer(canvas, opts = {}) {
     const s = sun.override !== undefined ? sun.override : sun.envKey && sun.envKey.type === 'directional'
       ? { angle: sun.envKey.angle_deg, color: sun.envKey.color, intensity: sun.envKey.intensity } : null;
     const wasDir = [sun.dirX, sun.dirY];
-    if (!s || !(s.intensity > 0)) { sun.on = false; stats.sun = false; return; }
+    if (!s || !(s.intensity > 0)) { sun.on = false; stats.sun = false; env.shaftCol.fill(0); return; }
     const [dx, dy] = sunDirFromAngle(s.angle);
     sun.dirX = dx; sun.dirY = dy;
     const c = toInt(s.color), k = s.intensity * /** @type {number} */ (look.sunK);
@@ -391,6 +436,10 @@ export function createRenderer(canvas, opts = {}) {
     const tz = /** @type {number} */ (look.sunZ), L = Math.hypot(dx, dy, tz);
     sun.toL[0] = -dx / L; sun.toL[1] = -dy / L; sun.toL[2] = tz / L;
     sun.on = true; stats.sun = true;
+    // beam + landing-patch colour: the room's env.shaft (or ?shaftcolor=), else the sun's own
+    const so = urlEnv.shaftcolor !== undefined ? { color: urlEnv.shaftcolor, intensity: env.shaftOverride?.intensity } : env.shaftOverride;
+    if (so) { const si = (so.intensity ?? s.intensity) * /** @type {number} */ (look.sunK); col01(so.color, env.shaftCol); env.shaftCol[0] *= si; env.shaftCol[1] *= si; env.shaftCol[2] *= si; }
+    else env.shaftCol.set(sun.col);
     if (wasDir[0] !== dx || wasDir[1] !== dy || !sky) skyDirty = true;
   }
 
@@ -486,6 +535,9 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform1f(pr.u('u_farAmbient'), look.farAmbient); gl.uniform1f(pr.u('u_rimK'), look.rimK);
     gl.uniform1f(pr.u('u_specK'), look.specK); gl.uniform1f(pr.u('u_penumbra'), look.penumbra);
     gl.uniform1f(pr.u('u_sunFar'), look.sunFar); gl.uniform1f(pr.u('u_falloff'), look.falloff); gl.uniform1f(pr.u('u_soak'), look.soak);
+    gl.uniform3fv(pr.u('u_shaftCol'), env.shaftCol);
+    gl.uniform1f(pr.u('u_landK'), look.landK); gl.uniform1f(pr.u('u_landDepth'), Math.max(1, look.landDepth));
+    gl.uniform1f(pr.u('u_landReach'), Math.max(1, look.landReach)); gl.uniform1f(pr.u('u_landBands'), look.landBands);
     quad(pr, 0, 0, TARGET_W, TARGET_H, TARGET_W, TARGET_H);
   }
 
@@ -535,15 +587,16 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform2i(pr.u('u_bloomOff'), bloomOff[0], bloomOff[1]);
     gl.uniform2f(pr.u('u_bloomSize'), G.bloom[0].w, G.bloom[0].h);
     gl.uniform1f(pr.u('u_load'), 1 / G.store); gl.uniform1f(pr.u('u_store'), G.store);
-    gl.uniform3fv(pr.u('u_fogCol'), env.fogColor); gl.uniform3fv(pr.u('u_fgCol'), env.fgColor);
-    gl.uniform3fv(pr.u('u_sunCol'), sun.col); gl.uniform3fv(pr.u('u_gain'), env.gain); gl.uniform3fv(pr.u('u_lift'), env.lift);
+    gl.uniform3fv(pr.u('u_fogCols[0]'), env.fogCols); gl.uniform3fv(pr.u('u_fgCol'), env.fgColor);
+    gl.uniform3fv(pr.u('u_shaftCol'), env.shaftCol); gl.uniform3fv(pr.u('u_gain'), env.gain); gl.uniform3fv(pr.u('u_lift'), env.lift);
     gl.uniform4f(pr.u('u_sun'), sun.toL[0], sun.toL[1], sun.toL[2], sun.on ? 1 : 0);
-    gl.uniform1fv(pr.u('u_fogAmt[0]'), env.fogAmt);
+    gl.uniform1fv(pr.u('u_fogAmt[0]'), fogArr);
     gl.uniform1fv(pr.u('u_sat[0]'), satArr); gl.uniform1fv(pr.u('u_air[0]'), airArr);
     gl.uniform1f(pr.u('u_shaftK'), look.shaftK); gl.uniform1f(pr.u('u_shaftBands'), look.shaftBands);
     gl.uniform1f(pr.u('u_shaftNoise'), look.shaftNoise); gl.uniform1f(pr.u('u_dustK'), look.dustK);
     gl.uniform1f(pr.u('u_dustDensity'), look.dustDensity); gl.uniform1f(pr.u('u_bloomK'), env.bloomK);
     gl.uniform1f(pr.u('u_fogGrad'), look.fogGrad); gl.uniform1f(pr.u('u_horizon'), look.horizon); gl.uniform1f(pr.u('u_vignette'), look.vignette);
+    gl.uniform1f(pr.u('u_shaftOpen'), look.shaftOpen); gl.uniform1f(pr.u('u_shaftWide'), Math.max(1, look.shaftWide));
     // the fog band sits where it would on screen with the camera mid-room, fixed in each layer's world px
     const cMid = Math.max(0, roomH - VIEW_H) / 2;
     for (let l = 0; l < LAYER_COUNT; l++) bandArr[l] = Math.floor(cMid * env.parallax[l][1]) - MARGIN;
@@ -551,11 +604,53 @@ export function createRenderer(canvas, opts = {}) {
     quad(pr, 0, 0, TARGET_W, TARGET_H, TARGET_W, TARGET_H);
   }
 
-  function passSnap(code) {
+  /** does this frame need the post pass for view `code`? (no water in the room and no shimmer = no pass, no cost) */
+  function postWanted(code) {
+    if (code === VIEW_CODE.water || code === VIEW_CODE.waterid) return true;
+    if (code !== 0 && code !== 1) return false;
+    return (!!water && look.waterK > 0) || nShim > 0;
+  }
+  function passPost(code) {
+    target(G.fbPost, TARGET_W, TARGET_H);
+    const pr = G.P.post;
+    gl.useProgram(pr.p);
+    bindTex(pr, 0, 'u_comp', G.compTex); bindTex(pr, 1, 'u_g0', G.g0); bindTex(pr, 2, 'u_g2', G.g2); bindTex(pr, 3, 'u_mat', G.matTex);
+    bindTex(pr, 4, 'u_wmap', G.waterTex);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, G.ubo);
+    const life = Math.max(1, look.rippleLife);
+    let n = 0;
+    for (let i = 0; i < ripN; i++) {
+      const age = tick - ripT[i];
+      if (age < 0 || age >= life) continue;          // not born yet at this tick, or gone
+      ripData[n * 4] = ripX[i] + 0.5; ripData[n * 4 + 1] = ripY[i] + 0.5; ripData[n * 4 + 2] = age; ripData[n * 4 + 3] = ripS[i]; n++;
+    }
+    stats.ripples = n;
+    gl.uniform1i(pr.u('u_th'), TARGET_H); gl.uniform1i(pr.u('u_view'), code); gl.uniform1i(pr.u('u_tick'), tick);
+    gl.uniform1i(pr.u('u_waterOn'), water && look.waterK > 0 ? 1 : 0);
+    gl.uniform1i(pr.u('u_nRip'), n); gl.uniform1i(pr.u('u_nShim'), nShim);
+    gl.uniform1i(pr.u('u_wScale'), Math.max(1, look.waterScale)); gl.uniform1i(pr.u('u_wHold'), Math.max(1, look.waterHold));
+    gl.uniform1i(pr.u('u_shimHold'), Math.max(1, look.shimmerHold));
+    gl.uniform2i(pr.u('u_playCam'), layerCam[LAYER.PLAY * 2], layerCam[LAYER.PLAY * 2 + 1]);
+    gl.uniform2i(pr.u('u_tsize'), TARGET_W, TARGET_H);
+    if (water) gl.uniform4i(pr.u('u_wRect'), water.ox, water.oy, water.w, water.h); else gl.uniform4i(pr.u('u_wRect'), 0, 0, 0, 0);
+    if (n) gl.uniform4fv(pr.u('u_rip[0]'), ripData, 0, n * 4);
+    if (nShim) { gl.uniform4fv(pr.u('u_shim[0]'), shimData, 0, nShim * 4); gl.uniform1fv(pr.u('u_shimK[0]'), shimK, 0, nShim); }
+    gl.uniform3fv(pr.u('u_wTint'), env.waterTint); gl.uniform3fv(pr.u('u_wRing'), env.waterRing);
+    gl.uniform1f(pr.u('u_wReflect'), look.waterReflect); gl.uniform1f(pr.u('u_wTintAmt'), look.waterTintAmt);
+    gl.uniform1f(pr.u('u_wDark'), look.waterDark); gl.uniform1f(pr.u('u_wDeep'), look.waterDeep);
+    gl.uniform1f(pr.u('u_wFade'), Math.max(1, look.waterFade)); gl.uniform1f(pr.u('u_wBands'), look.waterBands);
+    gl.uniform1f(pr.u('u_wWobble'), look.waterWobble); gl.uniform1f(pr.u('u_wGlint'), look.waterGlint);
+    gl.uniform1f(pr.u('u_wGlintMax'), look.waterGlintMax); gl.uniform1f(pr.u('u_wRingK'), look.waterRing);
+    gl.uniform1f(pr.u('u_ripSpeed'), look.rippleSpeed); gl.uniform1f(pr.u('u_ripLife'), life);
+    gl.uniform1f(pr.u('u_wAnchor'), look.waterAnchor); gl.uniform1f(pr.u('u_store'), G.store);
+    quad(pr, 0, 0, TARGET_W, TARGET_H, TARGET_W, TARGET_H);
+  }
+
+  function passSnap(code, fromPost) {
     target(G.fbOut, TARGET_W, TARGET_H);
     const pr = G.P.snap;
     gl.useProgram(pr.p);
-    bindTex(pr, 0, 'u_comp', G.compTex); bindTex(pr, 1, 'u_pal', G.palTex); bindTex(pr, 2, 'u_lut', G.lutTex, gl.TEXTURE_3D);
+    bindTex(pr, 0, 'u_comp', fromPost ? G.postTex : G.compTex); bindTex(pr, 1, 'u_pal', G.palTex); bindTex(pr, 2, 'u_lut', G.lutTex, gl.TEXTURE_3D);
     bindTex(pr, 3, 'u_g2', G.g2); bindTex(pr, 4, 'u_g0', G.g0);
     gl.uniform2iv(pr.u('u_layerCam[0]'), layerCam);
     gl.uniform1i(pr.u('u_th'), TARGET_H);
@@ -598,10 +693,13 @@ export function createRenderer(canvas, opts = {}) {
   function runScene(code) {
     passGbuffer();
     passLight(code);
-    const bloomOn = (code === 0 || code === 1 || code === VIEW_CODE.bloom) && look.bloomK !== 0 && env.bloomK > 0;
+    const bloomOn = (code === 0 || code === 1 || code === VIEW_CODE.bloom || code === VIEW_CODE.water) && look.bloomK !== 0 && env.bloomK > 0;
     if (bloomOn) passBloom();
     passComposite(code, bloomOn);
-    passSnap(code);
+    const post = postWanted(code);
+    if (post) passPost(code);
+    stats.post = post;
+    passSnap(code, post);
   }
 
   function present() {
@@ -645,7 +743,10 @@ export function createRenderer(canvas, opts = {}) {
       sky = sun.on && occ ? buildSkyMap(occ, sun.dirX, sun.dirY) : null;
       uploadSky(); skyDirty = false;
     }
-    for (let i = 0; i < 8; i++) fogArr[i] = env.fogAmt[i];
+    for (let i = 0; i < 8; i++) fogArr[i] = Math.max(0, Math.min(1, env.fogAmt[i] * /** @type {number} */ (look.fogK)));
+    // room-static shimmer regions join the frame's list (after the game's own, same cap)
+    if (look.shimmerK > 0) for (const s of envShimmer) pushShimmer(s.x, s.y, s.w, s.h, s.k ?? 1);
+    stats.shimmer = nShim;
     const sat = /** @type {number[]} */ (look.sat), air = /** @type {number[]} */ (look.air);
     for (let i = 0; i < 3; i++) satArr[i] = sat[i];
     for (let i = 0; i < 5; i++) airArr[i] = air[i];
@@ -660,6 +761,16 @@ export function createRenderer(canvas, opts = {}) {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
   let capCanvas = /** @type {HTMLCanvasElement | null} */ (null);
+
+  function pushShimmer(x, y, w, h, k) {
+    const kk = k * /** @type {number} */ (look.shimmerK);
+    if (nShim >= MAX_SHIMMER || !(w > 0 && h > 0) || !(kk > 0)) return false;
+    const cx = layerCam[LAYER.PLAY * 2], cy = layerCam[LAYER.PLAY * 2 + 1];
+    if (x >= cx + TARGET_W || y >= cy + TARGET_H || x + w <= cx || y + h <= cy) return false;   // off view
+    shimData[nShim * 4] = Math.round(x); shimData[nShim * 4 + 1] = Math.round(y); shimData[nShim * 4 + 2] = Math.round(w); shimData[nShim * 4 + 3] = Math.round(h);
+    shimK[nShim] = Math.min(1, kk); nShim++;
+    return true;
+  }
 
   /** queue one light (positional core of addLight) */
   function queueLight(x, y, z, radius, color, intensity, flicker, castsShadow, dirX, dirY, cosIn, cosOut) {
@@ -699,22 +810,54 @@ export function createRenderer(canvas, opts = {}) {
 
     /** @param {import('../world/room.js').RoomEnv & { sun?: SunInst | null, bloomK?: number }} e */
     setEnv(e) {
-      const amb = e.ambient; env.ambient[0] = amb[0]; env.ambient[1] = amb[1]; env.ambient[2] = amb[2];
-      col01(toInt(e.voidColor), env.voidColor); col01(toInt(e.fogColor), env.fogColor); col01(toInt(e.fgColor), env.fgColor);
-      for (let i = 0; i < LAYER_COUNT; i++) { env.fogAmt[i] = e.fogAmt[i] ?? 0; env.parallax[i][0] = e.parallax[i][0]; env.parallax[i][1] = e.parallax[i][1]; }
+      const x = /** @type {any} */ (e);
+      // per-room look (R4): rebuilt from the defaults on EVERY setEnv, so one room's overrides never
+      // leak into the next; the URL still wins (blind A/B). Legacy env.bloomK is a room look value too.
+      const rl = sanitizeLook({ ...(x.bloomK !== undefined ? { bloomK: x.bloomK } : {}), ...(x.look ?? {}) });
+      roomLook = rl.look; roomLookDropped = rl.dropped; stats.lookDropped = rl.dropped;
+      rebuildLook();
+      const amb = urlEnv.ambient ?? e.ambient, ak = /** @type {number} */ (look.ambientK);
+      env.ambient[0] = amb[0] * ak; env.ambient[1] = amb[1] * ak; env.ambient[2] = amb[2] * ak;
+      col01(toInt(e.voidColor), env.voidColor); col01(urlEnv.fogcolor ?? toInt(e.fogColor), env.fogColor); col01(toInt(e.fgColor), env.fgColor);
+      const fa = urlEnv.fogamt ?? e.fogAmt;
+      for (let i = 0; i < LAYER_COUNT; i++) {
+        env.fogAmt[i] = fa[i] ?? 0; env.parallax[i][0] = e.parallax[i][0]; env.parallax[i][1] = e.parallax[i][1];
+        // fog colour per layer: env.fogColors[i] (null / missing = the room's fogColor); ?fogcolor= sets all
+        const fc = urlEnv.fogcolor === undefined && Array.isArray(x.fogColors) && x.fogColors[i] != null ? toInt(x.fogColors[i]) : null;
+        if (fc === null) env.fogCols.set(env.fogColor, i * 3); else col01(fc, env.fogCols, i * 3);
+      }
       env.voidInt = toInt(e.voidColor);
-      env.bloomK = e.bloomK ?? /** @type {number} */ (look.bloomK);
-      sun.envKey = /** @type {any} */ (e).key ?? null;
-      if (/** @type {any} */ (e).sun !== undefined) sun.override = /** @type {any} */ (e).sun;
-      // per-realm grade (no blind verdict yet): gain toward the key colour, lift toward the fog colour
+      env.bloomK = /** @type {number} */ (look.bloomK);
+      sun.envKey = x.key ?? null;
+      if (x.sun !== undefined) sun.override = x.sun;
+      // grade (no blind verdict yet): env.grade { gain, lift } / ?gain= ?lift= replace the derived one
+      // (gain toward the key colour by gradeK, lift toward the fog colour by liftK)
       const key = sun.envKey, gk = /** @type {number} */ (look.gradeK), lk = /** @type {number} */ (look.liftK);
-      if (key && key.color) {
+      const gain = urlEnv.gain ?? x.grade?.gain, lift = urlEnv.lift ?? x.grade?.lift;
+      if (Array.isArray(gain) && gain.length === 3) env.gain.set(gain);
+      else if (key && key.color) {
         const c = toInt(key.color), kr = ((c >> 16) & 255) / 255, kg = ((c >> 8) & 255) / 255, kb = (c & 255) / 255, m = Math.max(kr, kg, kb, 1e-3);
         env.gain[0] = 1 + (kr / m - 1) * gk; env.gain[1] = 1 + (kg / m - 1) * gk; env.gain[2] = 1 + (kb / m - 1) * gk;
       } else { env.gain[0] = 1; env.gain[1] = 1; env.gain[2] = 1; }
-      env.lift[0] = env.fogColor[0] * lk; env.lift[1] = env.fogColor[1] * lk; env.lift[2] = env.fogColor[2] * lk;
+      if (Array.isArray(lift) && lift.length === 3) env.lift.set(lift);
+      else { env.lift[0] = env.fogColor[0] * lk; env.lift[1] = env.fogColor[1] * lk; env.lift[2] = env.fogColor[2] * lk; }
+      // shafts: env.shaft { color, intensity? } colours the beam AND its landing patch (default: the sun's)
+      env.shaftOverride = x.shaft && x.shaft.color !== undefined ? { color: toInt(x.shaft.color), intensity: x.shaft.intensity } : null;
+      // water: env.water { tint, ring } (colours). Defaults derive from the fog colour: the tint is its hue
+      // at full value (a multiply), the ring a lighter haze. No blind verdict yet.
+      const fm = Math.max(env.fogColor[0], env.fogColor[1], env.fogColor[2], 1e-3);
+      const wt = urlEnv.watertint ?? (x.water?.tint !== undefined ? toInt(x.water.tint) : null);
+      if (wt === null) { env.waterTint[0] = env.fogColor[0] / fm; env.waterTint[1] = env.fogColor[1] / fm; env.waterTint[2] = env.fogColor[2] / fm; }
+      else { col01(wt, env.waterTint); const m = Math.max(env.waterTint[0], env.waterTint[1], env.waterTint[2], 1e-3); env.waterTint[0] /= m; env.waterTint[1] /= m; env.waterTint[2] /= m; }
+      const wr = urlEnv.waterring ?? (x.water?.ring !== undefined ? toInt(x.water.ring) : null);
+      if (wr === null) { env.waterRing[0] = Math.min(1, env.fogColor[0] * 1.6 + 0.1); env.waterRing[1] = Math.min(1, env.fogColor[1] * 1.6 + 0.1); env.waterRing[2] = Math.min(1, env.fogColor[2] * 1.6 + 0.1); }
+      else col01(wr, env.waterRing);
+      // room-static heat-shimmer regions: env.shimmer [{ x, y, w, h, k? }] in world px
+      envShimmer = Array.isArray(x.shimmer) ? x.shimmer.filter((s) => s && s.w > 0 && s.h > 0).map((s) => ({ x: s.x, y: s.y, w: s.w, h: s.h, k: s.k })) : [];
       resolveSun();
     },
+    /** Keys of the last setEnv's env.look that were dropped (unknown name or wrong shape). */
+    lookDropped: () => roomLookDropped.slice(),
     /** Override the room's directional key (null = no sun; undefined = back to env.key). @param {SunInst | null | undefined} s */
     setSun(s) { sun.override = s; resolveSun(); },
 
@@ -740,11 +883,14 @@ export function createRenderer(canvas, opts = {}) {
       stats.chunks = chunks.length;
       r.invalidateOccluders();
       slots.reset();
+      ripN = 0; ripHead = 0;          // ripples belong to the room they were made in
     },
     /** Re-derive the occluder mask from the room's buffers (after destruction painted them). */
     invalidateOccluders() {
       occ = buildOccluderMask(roomLayers, matTable, LAYER.PLAY, maxTex);
       uploadOcc();
+      water = buildWaterMap(roomLayers, matTable, LAYER.BACK, LAYER.FRONT, maxTex);
+      uploadWater();
       skyDirty = true;
       slots.invalidate();
     },
@@ -755,6 +901,7 @@ export function createRenderer(canvas, opts = {}) {
      * @param {{ x: number, y: number }} camera @param {number} simTick
      */
     beginFrame(camera, simTick) {
+      if ((simTick | 0) < tick) { ripN = 0; ripHead = 0; }   // the sim clock went back (scene restart): old ripples must not replay
       tick = simTick | 0;
       cam.x = camera.x; cam.y = camera.y;
       for (let l = 0; l < LAYER_COUNT; l++) {
@@ -762,7 +909,7 @@ export function createRenderer(canvas, opts = {}) {
         layerCam[l * 2 + 1] = Math.floor(camera.y * env.parallax[l][1]) - MARGIN;
       }
       for (let i = 0; i < buckets.length; i++) if (buckets[i]) buckets[i].n = 0;
-      hud.n = 0; lights.clear(); stats.instances = 0;
+      hud.n = 0; lights.clear(); stats.instances = 0; nShim = 0;
     },
 
     /** Queue every room chunk that overlaps the view. */
@@ -828,6 +975,42 @@ export function createRenderer(canvas, opts = {}) {
       queueLight(x, y, z, radius, color, intensity, flicker, castsShadow, Math.cos(a), Math.sin(a), cosIn, cosOut);
     },
 
+    /**
+     * Start a ripple on the water under (x, y) (world px; an actor's foot, a drip, a splash). The rings
+     * sit on the first water surface at or below y - 4 in that column (within 64 px), so a hero on a
+     * walkway ripples the strip below it. Returns false (and does nothing) when there is no water there.
+     * Pass the SIM tick the ripple starts on: the rings are drawn from (tick - simTick) only, which keeps
+     * captures and bulk step(n) deterministic. At most 16 live ripples; the oldest is replaced.
+     * @param {number} x @param {number} y @param {number} [strength] 0..1 @param {number} [simTick] default: the last frame's tick
+     */
+    ripple(x, y, strength = 1, simTick = tick) {
+      const a = rippleAnchor(water, x, y);
+      if (!a || !(strength > 0)) return false;
+      const i = ripN < MAX_RIPPLES ? ripN++ : ripHead;
+      ripHead = (i + 1) % MAX_RIPPLES;
+      ripX[i] = a.cx; ripY[i] = a.cy; ripT[i] = simTick | 0; ripS[i] = Math.min(1, strength);
+      return true;
+    },
+    /**
+     * Water under a world pixel: { depth, surfaceY } (depth 0 = the surface row) or null when (x, y)
+     * is not water. For game code that wants footsteps to splash only where there is water.
+     * @param {number} x @param {number} y
+     */
+    waterAt(x, y) {
+      if (!water) return null;
+      const d = waterDepthAt(water, Math.round(x), Math.round(y));
+      return d < 0 ? null : { depth: d, surfaceY: Math.round(y) - d };
+    },
+    /** The water surface a ripple at (x, y) would use ({ surfaceY, depth, cx, cy }) or null. */
+    waterBelow: (x, y) => rippleAnchor(water, x, y),
+    /**
+     * Heat-shimmer region for THIS frame (world px rect; call between beginFrame and endFrame, like
+     * addLight). Inside it pixels slide 1 px left / right in rising bands. Up to 8 regions per frame
+     * (room-static ones from env.shimmer included); off-view regions are dropped.
+     * @param {number} x @param {number} y @param {number} w @param {number} h @param {number} [strength] 0..1
+     */
+    shimmer(x, y, w, h, strength = 1) { return pushShimmer(x, y, w, h, strength); },
+
     /** HUD draw list (640x360 screen px, painter's order, unlit, never shaken). */
     hud: {
       /** @param {Region} reg @param {number} x @param {number} y @param {boolean} [flipX] @param {number} [tint] */
@@ -853,6 +1036,8 @@ export function createRenderer(canvas, opts = {}) {
     setHud(on) { hudOn = !!on; },
     /** 0..1 fade to black in the present pass (room transitions) */
     setFade(f) { fade = f; },
+    /** Whole-number upscale at runtime (R3 SHELL request): k >= 1 pins it, 0 = the largest that fits the canvas. @param {number} k */
+    setScale(k) { opts.scale = k > 0 ? Math.floor(k) : 0; },
     /** Pin a quality tier ('low' | 'med' | 'high'); never changes inside a capture by itself. @param {string} q */
     setQuality(q) {
       quality = qualityOf(q); stats.quality = quality.name; stats.bloomLevels = quality.bloomLevels; stats.rc = quality.rc;

@@ -16,7 +16,7 @@ export const SPEAKERS = Object.freeze({
   wen: { name: 'Wen', portrait: 'lamp' },
   tsel: { name: 'Tsel', portrait: 'joss' },
   kaal: { name: 'Kaal', portrait: 'fire' },
-  yid: { name: 'Yid', portrait: 'sky' },
+  yid: { name: 'Yid, the Mirror', portrait: 'sky' },
 });
 
 /** @type {Line[]} */
@@ -33,6 +33,10 @@ export const LINES = [
   { id: 'wen_death1', npc: 'wen', priority: 60, once: true, requires: (s) => s.deaths >= 1, text: 'Again. No, you don\'t remember. Sit; the lamp is still lit.' }, // (bible)
   { id: 'wen_first', npc: 'wen', priority: 50, once: true, requires: (s) => s.deaths === 0, text: 'Seven lamps burn for you. Forty-two niches wait. I read the hearing to everyone who arrives; you were not listening.' },
   { id: 'wen_bark', npc: 'wen', priority: 0, once: false, requires: () => true, text: 'Mind the water. It remembers your face better than you do.' },
+  // Yid, the Mirror: codex, run ledger, memories; speaks as a ledger would
+  { id: 'yid_first', npc: 'yid', priority: 50, once: true, requires: (s) => s.deaths === 0, text: 'You are looking for a face. You left it somewhere below. I kept the ledger.' },
+  { id: 'yid_ledger', npc: 'yid', priority: 30, once: false, requires: (s) => s.deaths > 0, text: '{deaths} entries. The last one reads: day {last_day}, {last_killer}. I do not judge. I only keep.' },
+  { id: 'yid_bark', npc: 'yid', priority: 0, once: false, requires: () => true, text: 'Stand closer. A mirror in this place shows what is missing.' },
   // Tsel: sly, bets on everything (bible line keyed to a boss; kept for when bosses exist)
   { id: 'tsel_linewright3', npc: 'tsel', priority: 70, once: true, requires: (s) => s.last_killer === 'the Linewright' && s.deaths >= 3, text: 'He measures. You flail. I\'d bet on him.' }, // (bible)
   { id: 'tsel_bark', npc: 'tsel', priority: 0, once: false, requires: () => true, text: 'A coin says you fall before day ten. Take the bet? No? Wise.' },

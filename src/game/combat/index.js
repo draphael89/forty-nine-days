@@ -1,0 +1,199 @@
+// The combat kit: one object a play scene builds and calls three times a tick. It owns the shared
+// hit system (phys/hitbox.js), the player's attack machine (src/game/player/combat.js), crit and
+// plunge-bonus rolls, the attacker-side results of a hit (hitstop and shake tiers, recovery health,
+// pogo, air stall, 'hit' events), kit-made targets (the training dummy) and Joss drops.
+// DOM-free, allocation-free per tick, no module-level state. Owner: COMBAT (R4).
+//
+// WIRING (what tools/fixtures/combat-test.html does; play.js needs the same calls)
+//   const kit = createCombatKit({ events, controller, seed, god: () => god });
+//   const feel = attachFeel({ events, loop, camera: () => camera });          // hitstop / shake bridge (feel.js)
+//   const enemies = createEnemySystem({ events, hits: kit.hits,              // src/game/enemies shares kit.hits
+//                     onDropJoss: (x, y, n, id) => { kit.joss.drop(x, y, n, id); return true; } });
+//   on room enter:  kit.reset(roomSeed); kit.initPlayer(player);
+//   per sim tick (update, never frozen):
+//     kit.update(player, input, map, dt, tick);      // INSTEAD of controller.update(...): attacks + movement
+//     enemies.update(dt, tick, { map, player });
+//     kit.submit(player);                            // hits.beginTick() + player boxes + kit targets
+//     enemies.submit(kit.hits);
+//     kit.resolve(player);                           // hits.resolve(), damage both ways, ONE 'hitstop' + ONE 'shake'
+//     enemies.afterResolve(kit.hits);
+//     if (player.iframes > 0) player.iframes--;      // unchanged R3 contract: the scene counts hurt i-frames down
+//   hazards / pits:  kit.hurtPlayer(player, 10, srcX, srcY)   // instead of controller.hurt + hp arithmetic
+//   heart-light:     renderer.addLight(kit.heartLight(player, lightRecord, cx, cy))
+// The fixed order (player boxes, then kit targets by id, then enemies by id; the hit system sorts
+// hitboxes by attack id and hurtboxes by owner id) makes the hit order deterministic.
+//
+// HIT PIPELINE for one overlap, in order:
+//   1. hits.canHit  (this file)   dead / dying / invuln / i-frames / god -> no hit, the swing may still
+//                                 connect later. For a PLAYER attack the hit record is finalised here:
+//                                 crit (x TUNING.crit.mult, flag HITF.CRIT, hitstop tier 10).
+//   2. target.onHit(hit)          the target applies damage and writes the real amount back (target.js contract)
+//   3. hits.onHit   (this file)   attacker side: hitstop + shake requests (largest of the tick wins),
+//                                 'hit' (attackerId, targetId, damage, flags), 'x:hit-fx' (x, y, flags, dir),
+//                                 recovery health, air stall + dash refill, plunge pogo.
+// HITSTOP TIERS (DESIGN_LOCK player.tuning.hitstop_f): light 3, finisher 6, heavy / plunge 8, crit or
+//   elite kill 10, player hurt 8. SHAKE (shake_trauma): light 0, finisher 0.5, heavy 0.65, hurt 0.7.
+// CRIT: decided by hash(seed, swing count, target id), never by draw order (crit.base_chance 0.05).
+
+import { createHitSystem, TEAM, HITF } from '../../engine/phys/hitbox.js';
+import { hash3 } from '../../engine/core/rng.js';
+import { createPlayerCombat, PLAYER_ID } from '../player/combat.js';
+import { FERRY_POLE } from './weapons.js';
+import { strike, stepTarget } from './target.js';
+import { createJoss } from './joss.js';
+import { heartLight } from './health.js';
+import { flashAmt } from './poise.js';
+
+export { PLAYER_ID, COMBAT_STATES, END } from '../player/combat.js';
+export { FERRY_POLE, WEAPON_SOURCE, ATK, ATK_NAME, HITX, HAND, ARC_INNER, sectorBox, arcAngle } from './weapons.js';
+export { attachFeel } from './feel.js';
+export { HEART_LIGHT, heartRadius, heartLight, takeDamage, tickFading, restoreOnDealt } from './health.js';
+export { REACT, POISE, applyPoise, decayPoise, startKnock, stepKnock, flashAmt } from './poise.js';
+export { createTarget, strike, stepTarget } from './target.js';
+export { createJoss } from './joss.js';
+
+/**
+ * @param {{ events: any, controller: any, seed?: number, weapon?: typeof FERRY_POLE, god?: () => boolean,
+ *           critChance?: number | null,
+ *           beforePlayerHurt?: (hit: any, player: any) => number | void }} o
+ *   critChance: null = TUNING.crit.baseChance. beforePlayerHurt: return the damage an enemy hit deals
+ *   (0 = none, e.g. the Needle-Neck's Joss theft via enemies.attackInfo(hit.attackId)).
+ */
+export function createCombatKit(o) {
+  const { events, controller } = o;
+  const T = controller.T;
+  const god = o.god ?? (() => false);
+  const hits = createHitSystem({ events: null });
+  const joss = createJoss({ events, seed: o.seed ?? 1 });
+  /** @type {any[]} kit-made targets, kept in id order */
+  const targets = [];
+  /** @type {any} */ let player = null;
+  let tick = 0, seed = (o.seed ?? 1) >>> 0, stopReq = 0, traumaReq = 0, resolving = false;
+  const stats = { hits: 0, damage: 0, crits: 0, kills: 0, lastStop: 0, lastTrauma: 0, hurts: 0 };
+
+  /** largest-only feel requests; outside resolve() they go out at once (the sinks keep the max anyway) */
+  function feel(stop, trauma) {
+    if (resolving) { if (stop > stopReq) stopReq = stop; if (trauma > traumaReq) traumaReq = trauma; return; }
+    if (stop > 0) { stats.lastStop = stop; events.emit('hitstop', stop); }
+    if (trauma > 0) { stats.lastTrauma = trauma; events.emit('shake', trauma); }
+  }
+
+  const pc = createPlayerCombat({ controller, events, hits, weapon: o.weapon ?? FERRY_POLE, feel, god });
+  const cx = { tick: 0, events, seed, poiseMult: 1, hitstun: 14, dropJoss: (x, y, n, id) => joss.drop(x, y, n, id) };
+
+  hits.canHit = (t, hit) => {
+    if (!t || t.dead || t.dying || t.invuln || t.iframes > 0) return false;
+    if (t === player && god()) return false;
+    if (hit.attackerId === PLAYER_ID && player) {
+      const chance = kit.critChance ?? T.crit.baseChance;
+      if (chance > 0 && hash3(seed, player.swings, hit.targetId) / 4294967296 < chance) {
+        hit.damage *= T.crit.mult; hit.flags |= HITF.CRIT;
+        if (hit.hitstop < T.hitstop.critParryEliteKill) hit.hitstop = T.hitstop.critParryEliteKill;
+      }
+    }
+    return true;
+  };
+
+  hits.onHit = (hit) => {
+    if (hit.attackerId !== PLAYER_ID || !player || hit.target === player) return;
+    const dmg = hit.damage;
+    if (!(dmg > 0)) return;                                 // blocked: the target said so
+    const tg = hit.target, killed = !!tg && tg.hp <= 0;
+    let stop = hit.hitstop;
+    if (killed) { stats.kills++; if (tg.elite && stop < T.hitstop.critParryEliteKill) stop = T.hitstop.critParryEliteKill; }
+    const f = hit.flags;
+    if (f & HITF.CRIT) stats.crits++;
+    feel(stop, (f & HITF.HEAVY) ? T.shake.heavy : (f & (HITF.FINISHER | HITF.CRIT)) ? T.shake.finisher : T.shake.light);
+    stats.hits++; stats.damage += dmg;
+    events.emit('hit', hit.attackerId, hit.targetId, dmg, f);
+    events.emit('x:hit-fx', Math.round(hit.x), Math.round(hit.y), f, Math.sign(hit.knockX) || player.facing);
+    pc.onDealt(player, hit);
+  };
+
+  /** the player's own onHit: an enemy box reached the hurtbox */
+  function playerOnHit(hit) {
+    const p = /** @type {any} */ (this);
+    let dmg = hit.damage;
+    if (o.beforePlayerHurt) { const d = o.beforePlayerHurt(hit, p); if (typeof d === 'number') dmg = d; }
+    // the blow came from the side the knockback points away from
+    const from = p.x + p.w / 2 - (Math.sign(hit.knockX) || 1) * 8;
+    if (dmg > 0 && pc.hurt(p, dmg, from, hit.y)) { hit.damage = dmg; stats.hurts++; }
+    else hit.damage = 0;
+    return true;
+  }
+  function targetOnHit(hit) {
+    const m = pc.meta;
+    cx.tick = tick; cx.seed = seed;
+    if (hit.attackId === m.id0) { cx.poiseMult = m.poise0; cx.hitstun = m.stun0; }
+    else if (hit.attackId === m.id1) { cx.poiseMult = m.poise1; cx.hitstun = m.stun1; }
+    else { cx.poiseMult = 1; cx.hitstun = 14; }
+    strike(this, hit, cx);
+    return true;
+  }
+
+  const kit = {
+    T, hits, joss, player: pc, targets, stats,
+    /** null = TUNING.crit.baseChance; 0 turns crits off (checks, the fixture's exact-frame strips) */
+    critChance: /** @type {number | null} */ (o.critChance ?? null),
+
+    /** New room: forget hit-once sets, kit targets and drops; reseed crits and drops. @param {number} [s] */
+    reset(s = seed) { seed = s >>> 0; hits.reset(); targets.length = 0; joss.reset(seed); stopReq = traumaReq = 0; },
+    /** Combat fields + the hit handler on a body (idempotent). @param {any} p */
+    initPlayer(p) { pc.init(p); if (p.onHit !== playerOnHit) p.onHit = playerOnHit; player = p; return p; },
+    /** A kit-made target (target.js createTarget). Kept in id order. @param {any} t */
+    addTarget(t) {
+      t.onHit = targetOnHit;
+      let i = targets.length; targets.push(t);
+      while (i > 0 && targets[i - 1].id > t.id) { targets[i] = targets[i - 1]; i--; }
+      targets[i] = t;
+      return t;
+    },
+    removeTarget(t) { const i = targets.indexOf(t); if (i >= 0) targets.splice(i, 1); },
+
+    /** Sim tick, part 1: the player (attacks + movement), kit targets, drops. */
+    update(p, input, map, dt, t) {
+      tick = t;
+      if (p.onHit !== playerOnHit) kit.initPlayer(p);
+      player = p;
+      pc.update(p, input, map, dt, t);
+      for (let i = 0; i < targets.length; i++) stepTarget(targets[i], map, dt);
+      const before = joss.collected;
+      joss.update(dt, map, p);
+      if (joss.collected !== before) p.joss += joss.collected - before;
+    },
+    /** Sim tick, part 2: open the hit system's tick and submit the player's and the kit targets' boxes. */
+    submit(p) {
+      hits.beginTick();
+      pc.submit(p);
+      for (let i = 0; i < targets.length; i++) { const g = targets[i]; if (!g.dead) hits.hurtbox(g.id, TEAM.ENEMY, g.x, g.y, g.w, g.h, g); }
+    },
+    /** Sim tick, part 3: resolve, then ONE 'hitstop' and ONE 'shake' with the tick's largest. @returns {number} hits */
+    resolve(p) {
+      player = p; stopReq = 0; traumaReq = 0; resolving = true;
+      let n = 0;
+      try { n = hits.resolve(); } finally { resolving = false; }
+      if (stopReq > 0) { stats.lastStop = stopReq; events.emit('hitstop', stopReq); }
+      if (traumaReq > 0) { stats.lastTrauma = traumaReq; events.emit('shake', traumaReq); }
+      return n;
+    },
+
+    /** Hazards, pits, anything that is not a hitbox. @returns {boolean} false when it did not land */
+    hurtPlayer(p, dmg, srcX, srcY) { player = p; const ok = pc.hurt(p, dmg, srcX, srcY); if (ok) stats.hurts++; return ok; },
+    killPlayer(p) { pc.kill(p); },
+    /** fill a light record for the heart-light (radius = health, DESIGN_LOCK palettes.hero.heart_light) */
+    heartLight: (p, out, x, y) => heartLight(p, out, x, y, T.stillness.heartLightMult),
+    /** flash amount 0..1 for a struck target at this loop tick (2 f white + 6 f tint) */
+    flash: (t, loopTick) => flashAmt(t.hitTick ?? -9999, loopTick, T.hitFlash.enemyWhiteF, T.hitFlash.enemyTintFadeF),
+    /** red-rim amount 0..1 for the player (hit_flash.player_red_rim_f 4) */
+    playerFlash: (p, loopTick) => (loopTick - (p.hurtTick ?? -9999) < T.hitFlash.playerRedRimF && loopTick >= p.hurtTick ? 1 : 0),
+    /** JSON-safe */
+    info(p) {
+      return {
+        ...pc.info(p), stats: { ...stats },
+        targets: targets.map((t) => ({ id: t.id, x: t.x, y: t.y, hp: t.hp, poise: t.poise, poiseTaken: Math.round(t.poiseTaken * 10) / 10, hitstun: t.hitstun, dead: t.dead, staggers: t.staggers, breaks: t.breaks })),
+        drops: { live: joss.count, dropped: joss.dropped, collected: joss.collected },
+      };
+    },
+  };
+  return kit;
+}

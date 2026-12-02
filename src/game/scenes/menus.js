@@ -39,14 +39,15 @@ const QUALITY_NAMES = ['Auto', 'Low', 'Medium', 'High'];
 const SLIDER = Array.from({ length: 11 }, (_, i) => `${'|'.repeat(i)}${'.'.repeat(10 - i)}`);
 
 /**
- * Settings panel. Changes apply live (audio volumes) and save at once; scale and quality apply on
- * the next load (the renderer takes them at creation).
+ * Options panel (volume, shake, flashes, telegraphs, scale, quality). Changes save at once and apply
+ * live (volumes, scale through renderer.setScale; shake / flashes / telegraphs are read where they are
+ * used); quality applies on the next load (the renderer takes its tier at creation).
  * @param {{ ui: any, audio: any, input: any, settings: import('../settings.js').Settings, saveSettings: () => void, sfx: (n: string) => void }} sh
  */
 export function createSettingsPanel(sh) {
   const rows = [...VOL_ROWS.map(([k, label]) => ({ k, label, kind: 'vol' })),
     { k: 'screenShake', label: 'Screen shake', kind: 'shake' }, { k: 'flashes', label: 'Flashes', kind: 'flash' },
-    { k: 'steadyTelegraphs', label: 'Telegraphs', kind: 'tele' }, { k: 'scale', label: 'Scale (on reload)', kind: 'scale' },
+    { k: 'steadyTelegraphs', label: 'Telegraphs', kind: 'tele' }, { k: 'scale', label: 'Scale', kind: 'scale' },
     { k: 'quality', label: 'Quality (on reload)', kind: 'quality' }, { k: 'back', label: 'Back', kind: 'back' }];
   const p = {
     open: false, sel: 0,
@@ -66,6 +67,7 @@ export function createSettingsPanel(sh) {
       else if (r.kind === 'scale') s.scale = cyc(SCALES, s.scale);
       else if (r.kind === 'quality') s.quality = cyc(QUALITIES, s.quality);
       applySettings(s, { audio: sh.audio });
+      if (r.kind === 'scale' && sh.renderer && typeof sh.renderer.setScale === 'function') sh.renderer.setScale(s.scale);   // RENDER R4: live
       sh.saveSettings();
       sh.sfx('ui_select');
       return null;
@@ -87,10 +89,10 @@ export function createSettingsPanel(sh) {
       const ui = sh.ui, U = ui.UIC;
       const x = 170, y = 70, w = 300, h = 18 + rows.length * 16 + 14;
       ui.panel(x, y, w, h, 'ink');
-      ui.print('SETTINGS', 320, y - 18, 'display', 0, -1, -1, 1, -1, 'stone');
+      ui.print('OPTIONS', 320, y - 18, 'display', 0, -1, -1, 1, -1, 'stone');
       for (let i = 0; i < rows.length; i++) {
         const r = rows[i], yy = y + 18 + i * 16, on = i === p.sel;
-        if (on) { sh.ui.dither(x + 6, yy - 4, w - 12, 16, 8); ui.icon('pointer_flame', x + 10 + ((tick >> 4) & 1), yy); }
+        if (on) { sh.ui.dither(x + 6, yy - 4, w - 12, 16, 8); ui.icon('cursor_heart', x + 9 - ((tick % 60) < 8 ? 1 : 0), yy); }
         ui.print(r.label, x + 22, yy, 'body', on ? U.bright : U.dim, U.ink0, -1, 0, -1, 'stone');
         if (r.kind === 'vol') { ui.barP(x + w - 84, yy + 2, 70, 4, sh.settings.volumes[r.k], 1, on ? 'hero.soul_cyan' : 'ui.panel_text', -1); continue; }
         const v = p.value(r);
@@ -107,7 +109,7 @@ export function createSettingsPanel(sh) {
  * @param {{ ui: any, settingsPanel: ReturnType<typeof createSettingsPanel>, onResume: () => void, onQuit: () => void, sfx: (n: string) => void }} sh
  */
 export function createPauseMenu(sh) {
-  const items = ['Resume', 'Settings', 'Leave this day'];
+  const items = ['Resume', 'Options', 'Give up this life'];
   const m = {
     open: false, sel: 0, frames: 0,
     show() { m.open = true; m.sel = 0; m.frames = 0; sh.settingsPanel.open = false; },
@@ -135,7 +137,7 @@ export function createPauseMenu(sh) {
       ui.veil(9);
       if (sh.settingsPanel.open) { sh.settingsPanel.draw(m.frames); return; }
       ui.print('PAUSED', 320, 110, 'display', 0, -1, -1, 1, -1, 'stone');
-      ui.panel(250, 138, 140, 62, 'plate');
+      ui.panel(244, 138, 152, 62, 'plate');
       ui.menu(items, 320, 148, m.sel, 1, m.frames, 0, 16);
       let kx = 236;
       kx += ui.keycap('Esc', kx, 330) + 4; ui.print('resume', kx, 331, 'small', U.dim, U.ink0, -1, 0, -1, 'stone'); kx += 32;

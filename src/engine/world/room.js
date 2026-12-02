@@ -164,7 +164,7 @@ export function resolveEnv(e, realm, errors = []) {
   const fogAmt = e.fogAmt ?? [fog.far ?? 0.7, fog.back ?? 0.45, fog.mid ?? 0.2, 0.12, 0, 0, 0, 0.7];
   if (fogAmt.length !== LAYER_COUNT) errors.push(`env.fogAmt needs ${LAYER_COUNT} entries`);
   const firstRamp = Object.values(PALETTE_SETS[palette] ?? PALETTE_SETS.hub)[0];
-  return {
+  const out = {
     palette,
     ambient: /** @type {[number, number, number]} */ ([...ambient]),
     voidColor: e.voidColor !== undefined ? toCol(e.voidColor) : firstRamp[0],
@@ -178,6 +178,10 @@ export function resolveEnv(e, realm, errors = []) {
     ...(e.sun !== undefined ? { sun: e.sun } : {}),
     ...(e.bloomK !== undefined ? { bloomK: e.bloomK } : {}),
   };
+  // INTEGRATOR R4 (contract requests RENDER / HUB / PRETA -> PHYS): the R4 per-room render keys pass through
+  // verbatim; renderer.setEnv validates them (look.js sanitizeLook) and reports dropped keys in info().render.lookDropped.
+  for (const k of ['look', 'fogColors', 'grade', 'shaft', 'water', 'shimmer']) if (e[k] !== undefined) /** @type {any} */ (out)[k] = e[k];
+  return out;
 }
 
 const toCol = (v) => (typeof v === 'string' ? hex(v) : v >>> 0);

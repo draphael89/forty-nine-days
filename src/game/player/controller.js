@@ -1,4 +1,12 @@
-// Player movement controller (no combat yet). DOM-free, allocation-free per tick. Owner: PHYS.
+// Player movement controller. DOM-free, allocation-free per tick. Owner: PHYS (R3), COMBAT (R4).
+// R4 (COMBAT): the attack state machine lives in ./combat.js and wraps this controller. It talks to
+// it through body fields only, all optional (a body that never sets them moves exactly as in R3):
+//   in:  noMove (no horizontal input), noTurn, noJump, noDash, noPlunge (per-tick locks, set before
+//        update), atkState ('' or the animation state an attack shows), inputGap (frozen hitstop
+//        ticks since the last sim tick: widens the jump / dash / plunge buffers so a press made
+//        during a hitstop is not lost), dead (no input, gravity only, state 'dead')
+//   out: didJump / didDash (true on the tick a jump or dash started: combat cancels on them)
+//   new: ctl.vault(p, dir) (the Ferry Pole special's launch), ctl.kill(p), hurt(p, srcX, mult)
 // Implements every movement number in DESIGN_LOCK player.tuning (via ./tuning.js):
 //   run accel/decel + air control, jump with variable cut, double jump, rise/fall gravity,
 //   max/fast fall, coyote, jump buffer, corner correction, auto-mantle, wall slide/stick/jump,
@@ -47,6 +55,9 @@ const DEFAULT_FIELDS = Object.freeze({
   hurtLock: 0, plungePhase: 0, plungeTicks: 0, plungeStartY: 0, landTicks: 0, landHeavy: false,
   oneShot: '', oneShotTicks: 0, stillTicks: 0, stillness: 0, airStallUsed: false, onHazard: false,
   lastJump: '', mantled: 0, airTicks: 0, topY: 0, fallPx: 0, ctl: true,
+  // R4 combat seam (see the header)
+  noMove: false, noTurn: false, noJump: false, noDash: false, noPlunge: false, atkState: '', inputGap: 0,
+  didJump: false, didDash: false, vaultLock: 0, dead: false,
 });
 
 /**
@@ -92,6 +103,12 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
   const allowPlunge = opts.plunge ?? true;
   const dashSpeed = T.dashDistance * 60 / T.dashDuration;
   const bounceV = Math.sqrt(2 * T.gravityRise * T.plunge.bounceOnHitPx);
+  // Vault (Ferry Pole special): v0 for the locked height under the rise gravity; the forward speed
+  // covers the same distance by the apex (tools/checks/combat.mjs simulates both)
+  const V = T.combat.vault;
+  // (+ half a tick of gravity: the 60 Hz step applies gravity before it moves the body)
+  const vaultV0 = Math.sqrt(2 * T.gravityRise * V.heightPx) + T.gravityRise / 120;
+  const vaultLockF = Math.ceil((vaultV0 / T.gravityRise) * 60), vaultVx = V.forwardPx * 60 / vaultLockF;
 
   function setState(p, s) {
     if (p.state !== s) { p.prevState = p.state; p.state = s; p.stateTicks = 0; }
@@ -115,9 +132,12 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       if (p.hurtLock > 0) p.hurtLock--;
       if (p.landTicks > 0) p.landTicks--;
       if (p.oneShotTicks > 0 && --p.oneShotTicks === 0) p.oneShot = '';
+      if (p.vaultLock > 0) p.vaultLock--;
+      p.didJump = false; p.didDash = false;
+      const gap = p.inputGap > 0 ? p.inputGap : 0;
       const wasGrounded = p.grounded;
-      const locked = p.hurtLock > 0 || p.plungePhase === 3;
-      let ax = locked ? 0 : input.axisX();
+      const locked = p.hurtLock > 0 || p.plungePhase === 3 || p.dead;
+      let ax = locked || p.noMove ? 0 : input.axisX();
       const downHeld = !locked && input.down('down');
 
       // coyote + 1: the counter is decremented on the first airborne tick BEFORE the jump test, so
@@ -126,7 +146,9 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       else { if (p.coyote > 0) p.coyote--; p.airTicks++; if (p.y < p.topY) p.topY = p.y; }
 
       // ---- plunge (down + attack in the air): hover, dive, landing recovery --------------------
-      if (p.plungePhase === 0 && allowPlunge && !wasGrounded && !locked && p.dashTicks === 0 && downHeld && input.pressed('attack')) {
+      if (p.plungePhase === 0 && allowPlunge && !p.noPlunge && !wasGrounded && !locked && p.dashTicks === 0 && downHeld
+        && (input.pressed('attack') || (gap > 0 && input.buffered('attack', gap)))) {
+        p.vaultLock = 0;
         p.plungePhase = 1; p.plungeTicks = T.plunge.hoverF; p.vx = 0; p.vy = 0; p.jumping = false;
         p.wallSliding = false;
       }
@@ -155,8 +177,9 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       }
 
       // ---- dash ---------------------------------------------------------------------------------
-      if (p.dashTicks === 0 && !locked && p.dashCooldown === 0 && input.buffered('dash', T.buffer) && (wasGrounded || p.airDashes > 0)) {
+      if (p.dashTicks === 0 && !locked && !p.noDash && p.dashCooldown === 0 && input.buffered('dash', T.buffer + gap) && (wasGrounded || p.airDashes > 0)) {
         input.consume('dash');
+        p.didDash = true; p.vaultLock = 0;
         p.dashDir = ax !== 0 ? ax : p.facing; p.facing = p.dashDir;
         p.dashTicks = T.dashDuration; p.dashFrame = 0;
         if (!wasGrounded) p.airDashes--;
@@ -182,10 +205,12 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
 
       // ---- horizontal -----------------------------------------------------------------------------
       if (p.wallJumpLock > 0) ax = p.wallJumpDir;
-      if (ax !== 0 && p.wallJumpLock === 0 && p.hurtLock === 0) p.facing = ax;
+      if (ax !== 0 && !p.noTurn && p.wallJumpLock === 0 && p.hurtLock === 0) p.facing = ax;
       const mult = wasGrounded ? 1 : T.airControl;
       if (p.hurtLock > 0) {
         if (wasGrounded) p.vx = approach(p.vx, 0, T.groundDecel * dt);
+      } else if (p.vaultLock > 0) {
+        // vault flight: the launch speed is held until the apex, then air control takes over
       } else if (ax !== 0) {
         const reversing = p.vx !== 0 && Math.sign(p.vx) !== ax;
         const over = Math.abs(p.vx) > T.runSpeed && Math.sign(p.vx) === ax;
@@ -209,9 +234,10 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       } else p.wallSliding = false;
 
       // ---- jump: ground (coyote) > drop-through > wall > double ---------------------------------------
-      if (!locked && input.buffered('jump', T.buffer)) {
+      if (!locked && !p.noJump && input.buffered('jump', T.buffer + gap)) {
         if (p.coyote > 0) {
           input.consume('jump');
+          p.didJump = true;
           if (downHeld && wasGrounded && p.onOneWay) {
             p.dropThrough = T.dropThrough; p.coyote = 0; // the mover ignores one-ways while dropThrough > 0
             events.emit('player:drop', p.x, p.y);
@@ -230,6 +256,7 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
           else if (p.wallAt(map, -p.facing, T.wallSense)) wd = -p.facing;
           if (wd !== 0) {
             input.consume('jump');
+            p.didJump = true; p.vaultLock = 0;
             const away = -wd;
             p.vx = away * T.wallJumpVx; p.vy = -T.wallJumpVy;
             p.wallJumpLock = T.wallJumpLock; p.wallJumpDir = away; p.facing = away;
@@ -238,6 +265,7 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
             events.emit('player:wall-jump', p.x, p.y, away);
           } else if (p.doubleJumps > 0) {
             input.consume('jump');
+            p.didJump = true; p.vaultLock = 0;
             p.doubleJumps--;
             p.vy = -T.doubleJumpV0; p.jumping = true; p.lastJump = 'double';
             p.oneShot = 'doublejump'; p.oneShotTicks = ONE_SHOT.doublejump;
@@ -265,13 +293,13 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
      * invulnerable (dash i-frames or hurt i-frames).
      * @param {any} p @param {number} srcX
      */
-    hurt(p, srcX) {
+    hurt(p, srcX, mult = 1) {
       if (p.ctl !== true) initPlayerFields(p, T);
       if (p.invuln || p.iframes > 0) return false;
       const dir = p.x + p.w / 2 >= srcX ? 1 : -1;
-      p.vx = dir * T.hurtKnockback[0]; p.vy = -T.hurtKnockback[1];
+      p.vx = dir * T.hurtKnockback[0] * mult; p.vy = -T.hurtKnockback[1] * mult;
       p.hurtLock = T.hurtInputLock; p.iframes = T.hurtIframes;
-      p.dashTicks = 0; p.plungePhase = 0; p.wallSliding = false; p.jumping = false;
+      p.dashTicks = 0; p.plungePhase = 0; p.wallSliding = false; p.jumping = false; p.vaultLock = 0;
       setState(p, 'hurt');
       return true;
     },
@@ -284,6 +312,23 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
     plungeBounce(p) { p.plungePhase = 0; p.vy = -bounceV; p.jumping = false; },
     /** is the body invulnerable this tick (dash or hurt i-frames) @param {any} p */
     invulnerable(p) { return !!p.invuln || p.iframes > 0; },
+    /**
+     * Vault launch (Ferry Pole special): up T.combat.vault.heightPx and forward the same by the apex.
+     * Not a jump (p.jumping stays false, so releasing jump never cuts it).
+     * @param {any} p @param {number} dir -1 | 1
+     */
+    vault(p, dir) {
+      p.vy = -vaultV0; p.vx = dir * vaultVx; p.vaultLock = vaultLockF; p.facing = dir;
+      p.jumping = false; p.coyote = 0; p.wallSliding = false; p.ry = 0;
+    },
+    /** vault numbers the check simulates against @returns {{ v0: number, vx: number, lockF: number }} */
+    vaultInfo: () => ({ v0: vaultV0, vx: vaultVx, lockF: vaultLockF }),
+    /** 0 HP: no more input; the body falls and settles, state 'dead'. @param {any} p */
+    kill(p) {
+      p.dead = true; p.dashTicks = 0; p.plungePhase = 0; p.wallSliding = false; p.jumping = false; p.invuln = false;
+      p.vaultLock = 0; p.atkState = '';
+      setState(p, 'dead');
+    },
   };
 
   function endDash(p) {
@@ -301,7 +346,7 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
   }
 
   function landOn(p, events, vy) {
-    p.airDashes = T.airDashes; p.doubleJumps = 1; p.airStallUsed = false; p.wallSliding = false;
+    p.airDashes = T.airDashes; p.doubleJumps = 1; p.airStallUsed = false; p.wallSliding = false; p.vaultLock = 0;
     p.fallPx = p.y - p.topY;
     p.landHeavy = p.fallPx >= T.landHeavyFall;
     p.landTicks = p.landHeavy ? ONE_SHOT.land_heavy : ONE_SHOT.land;
@@ -323,9 +368,11 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
 
   /** @param {any} p @param {number} ax @param {boolean} downHeld @param {any} input */
   function updateState(p, ax, downHeld, input) {
+    if (p.dead) { setState(p, 'dead'); return; }
     if (p.dashTicks > 0) { setState(p, 'dash'); return; }
     if (p.plungePhase !== 0) return;
     if (p.hurtLock > 0) { setState(p, 'hurt'); return; }
+    if (p.atkState) { setState(p, p.atkState); return; }
     if (p.grounded) {
       const slow = Math.abs(p.vx) <= T.stillness.maxSpeed;
       if (downHeld && slow && input.down('interact')) { p.stillTicks = 0; p.stillness = 0; setState(p, 'let_go'); return; }

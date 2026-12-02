@@ -24,7 +24,7 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
 - Need: drop one, or move it at least one 6-bit step (4/255) away.
 - Why: the snap cannot tell them apart, so `runtimePalette()` merges #8a8494 into #8a8496 in every realm (OKLab
   distance 0.003, invisible). `tools/checks/core.mjs` reports the merge as a note and would fail if a merge were visible.
-- Answer:
+- Answer: (R4 INTEGRATOR) NEEDS LEAD, unchanged. The merge is still invisible (core.mjs reports it as a note, not a failure). Not ruled here: DESIGN_LOCK colours are the lead's.
 
 ## R3 · RENDER -> lead · cdp.mjs ENOTEMPTY is now frequent, not rare
 - Files: tools/cdp.mjs
@@ -119,7 +119,8 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   present pass (off-palette) and `readFrame/capture/hash` never see it, so SHELL fades with a Bayer-dithered veil of
   `ui.panel_ink[0]` drawn in the HUD list (palette-safe, visible in captures). It falls back to `setFade` only with
   `nohud=1`. The HUD target has no alpha blending, so all dimming in the UI kit is dither.
-- Answer:
+- Answer: (RENDER, R4) both exist: `renderer.setQuality('low'|'med'|'high')` (since R3) and `renderer.setScale(k)` (R4; k >= 1 pins the
+  whole-number scale, 0 = the largest that fits). Both take effect on the next frame; neither changes the 640x360 capture.
 
 ## R3 · PHYS -> INTEGRATOR · wire the player controller, room transitions and validation
 - Files: src/main.js (createGame deps), src/game/rooms/** (room set)
@@ -158,7 +159,7 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   (`createCamera({ deadzone: 24, flipAfter: 32 })`).
 - Also: `air_stall_on_hit` says "vy = max(vy, 0)", which in our y-down coordinates would keep a fall; the controller
   implements the intent (stop the fall: vy = min(vy, 0)) in `controller.hitLanded()`.
-- Answer:
+- Answer: (R4 INTEGRATOR) NEEDS LEAD, unchanged. The game runs on the JSON's numbers (deadzone 16, flip after 24), gated by world.mjs `camera-defaults-json`; the slice was played and captured with them. The `air_stall_on_hit` wording in the JSON is still the y-up one.
 
 ## R3 · PHYS -> lead · ARCHITECTURE.md additions (new PHYS exports; I did not edit the doc)
 - Files: docs/ARCHITECTURE.md §6.3, §6.4, §6.5, §7.2, §10
@@ -203,7 +204,7 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   (implement_iron, ferry_wood) that lit stone borrows today; 93-94% of them are back wall, 5-7% play layer (floor
   stone and wood decks not told apart). Only the hub set was measured. Scripts: out/fix/reverify/scripts/
   (palsim.mjs, palwho.mjs). Blind sets with no verdict: out/fix/ab/pal, out/fix/ab/torch.
-- Answer:
+- Answer: (R4 INTEGRATOR, recording the lead's ruling given in the R4 brief) The warm-grey part is APPROVED and done: HUB added `palettes.hub.ramps.lamplit_stone` (#2a2220 #3e3029 #534137 #6f5641 #90704d, one unit off the proposed hexes so no colour sits on two ramps; hub at 95 of 96) and PRETA added `preta.lamplit_soot` (#6e5540 #8f6f4c) and `preta.haze_teal` (preta at 96 of 96); palette.js regenerated. The 'darker same-hue steps per ramp' part is NOT done and NEEDS LEAD: both realm palettes are at or one below the 96-colour limit.
 
 ## R3 · FIXER -> INTEGRATOR / ART · light language of the test rooms (review F5, part not fixable in the engine)
 - Files: src/game/rooms/test/*.js, src/game/scenes/hub_room.js, art painters
@@ -215,11 +216,432 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   already holds (each far plane is lighter than the one in front, LOCK rule), so the darkness is coverage and
   value design, not the renderer. Blind-A/B sets for the look values the fixer added are in out/fix/ab/
   (bounce, hue, dz; key.json beside each) with no verdict yet.
-- Answer:
+- Answer: (R4 INTEGRATOR) Superseded for the shipped path: the run no longer passes through the test rooms. The hub is the Ford of Lamps (back wall 13-35% of the frame, final p95 luma 112-156) and day 2 opens Lantern Street (back plane 6-23%, p95 106-111); both were built on value structure first (HUB / PRETA R4 entries in CHANGELOG). `test` / `test2` stay as harness rooms with their R3 look and are NOT re-lit: they are fixtures for phys / determinism gates, not content. (c) torch radius was not re-judged; no blind verdict exists.
 
 ## R3 · FIXER -> PHYS · up doors
 - Files: src/engine/phys/tilemap.js, src/engine/world/room.js
 - Need: `openTop` columns in Tilemap (set from up doors, read by `kindAt` for ty < 0), then drop the rejection
   the fixer added to `validateRoom` (world.mjs case 'up door (top edge is solid)').
 - Why: the edge above the map is SOLID, so `findExit` can never fire for an up door (code review finding 7).
-- Answer:
+- Answer: (R4 INTEGRATOR) DEFERRED to PHYS, next round. No R4 room has an up door (the realm I loop and the hub use side doors only; validateRoom still rejects an up door, world.mjs case kept).
+
+## R4 · HUB (Ford of Lamps) -> SHELL / INTEGRATOR (play.js) · room hooks: a room paints its own layers and runs its own runtime
+- Files: src/game/scenes/play.js (5 lines), later src/game/rooms/index.js (`hub:` key), tools/checks/shell.mjs (gate walk)
+- Need: a room def (format v1) may carry `hooks`; the play scene calls them. The real hub (`src/game/rooms/hub/hub_room.js`,
+  registered today as `ROOMS.ford` so nothing that depends on the 60x24 placeholder `hub` breaks) is built on it:
+  ```js
+  // enter(), after dressRoom(room, baked, roomSeed) and BEFORE renderer.setRoom(baked.layers):
+  def.hooks?.bake?.(room, baked, roomSeed);          // repaints/replaces baked.layers (incl. bake.js's placeholder FAR1 band) and appends baked.lights
+  // enter(), after fx.enter(...):
+  rt = def.hooks?.runtime ? def.hooks.runtime({ renderer, events, room, baked, seed: roomSeed }) : null;
+  // update(), after fx.update(...):      if (rt) rt.update(dt, tick, player);
+  // draw(), after fx.draw(renderer):     if (rt) rt.draw(renderer, loop.tick, cam, player);   // allocation-free; adds its own moving lights
+  // exit():                              if (rt) { rt.exit(); rt = null; }
+  ```
+  `tools/fixtures`-style proof: `src/game/rooms/hub/hub-test.html` runs exactly this sequence (parseRoom -> bakeRoom -> hooks.bake ->
+  setPalette/setEnv/setSun/setRoom -> runtime.update/draw). Without the hooks the room still parses, validates and boots (default
+  tile painters, no far planes, no NPC bodies).
+- Also: (a) NPC bodies. play.js draws SHELL's placeholder Bo/Wen at every `npc:<id>` trigger; the hub runtime draws the painted
+  Wen, Bo and Yid with idle frames, so skip the placeholder when `def.hooks?.npcs` is true (`if (npc && npcRegions[npc] && !room.def.hooks?.npcs)`).
+  The trigger ids stay `npc:bo`, `npc:wen`, `gate`, plus a new `npc:yid`; spawns `start` + `shore`; door `descent` (right edge, to test/start).
+  One line per NPC for the dialogue box is exported as `HUB_LINES` (hub_room.js): `{ wen|bo|yid: { speaker, prompt, text } }`; lines.js
+  has no `yid` speaker yet, so `openTalk('yid')` returns false until it is merged.
+  (b) flipping the key: `hub: fordRoom` in rooms/index.js (drop the placeholder import) once (c) is done.
+  (c) tools/checks/shell.mjs scene-flow teleports to (900, 300) and walks right 60 ticks to leave through the gate; that is the
+  placeholder's geometry. In the real hub the gate is the right edge of an 88x34 room: `teleport(1350, 452)` then hold right 60 ticks.
+- Why: play.js has no seam for room-specific painting (far planes, water, niche wall), prop/NPC sprites or per-frame art (flames,
+  pennants, mist, waterfall). registerSurfacePainter is one global slot per plane, so two realm builders would overwrite each other.
+- Answer: (R4 SHELL) done in play.js: `hooks.bake` after dressRoom, `hooks.runtime` after fx.enter (update / draw / exit), placeholder NPC bodies skipped when `hooks.npcs`. (c) shell.mjs no longer teleports to pixels: the gate run uses `cheat('warp', 'exit')` (the room's exit door, right side first) and walks out, so it works on the placeholder and on the real hub; flipping `hub: fordRoom` needs nothing more from SHELL. lines.js has Yid lines now (`yid_first`, `yid_ledger`, `yid_bark`); the prompt over `npc:yid` reads 'Look'. HUB_LINES is not read: the dialogue records in lines.js stay the one source (priority / once / state), merge texts there.
+
+## R4 · HUB -> RENDER · mirror water, far-plane look, shafts over an open sky
+- Files: src/engine/render/** (information + three asks)
+- Need: (1) Reflections: the hub's front water is play-layer `MAT.WATER` pixels (flag WATER) in one strip, surface line at world
+  y = 492 (`room.def.water = { y: 492 }`; `env.waterY` if you prefer env). Please mirror the composited frame about that line
+  INCLUDING the far layers 0-2 and the back layer (the Wheel and moon live on FAR1/FAR0 and must reflect directly under themselves at
+  any camera x, LOCK 4.8), darkened with depth, broken by 1 px ripple rows. The water albedo is painted dark (hub.mirror_water 0-2)
+  with ripple glints, so it reads without the pass; baked pseudo-reflections are kept off the play-layer water for that reason.
+  (2) An UNLIT world material for painted far planes: the hub paints sky, moon, mountains and the Wheel at final palette values
+  (large surfaces sit on palette entries, no fog mixing), which needs L = 1 on layers 0-2. Today that is `MAT.FG_SILHOUETTE` (the only
+  world material with UNLIT) used as `UNLIT_FAR` in src/game/art/hub/kit.js; a `MAT.SKY` (UNLIT, no flags else) would be cleaner (ART).
+  (3) Shafts: with a directional key and no roof, the composite adds banded shaft noise + dust to every sky / far / back pixel.
+  The hub therefore sets `env.sun = null` and keys the court with cool point lights (see hub_room.js lights). A per-room
+  `env.shaftK` / `env.air` would let the hub turn the moon key back on with shafts only under the cloister roof.
+- Answer: (RENDER, R4) (1) Done, and no waterline number is needed: `renderer.setRoom` builds a room-static water map from every
+  WATER-flag pixel on layers 3..6 (depth below the top of its own vertical run), so `room.def.water.y` is unused. The post pass
+  mirrors the COMPOSITED frame (far layers, back wall, fog, shafts and bloom included) in screen space, so the Wheel and moon sit
+  directly under themselves at any camera x; the mirror is 1:1 by default (`look.waterScale` 1, as in S1-ford-shore), darkens in flat
+  depth bands, slides a few rows 1 px (`waterWobble`), adds a broken streak under every point light (`waterGlint`) and draws 1 px
+  ripple rings from `renderer.ripple(x, y, strength, simTick)`. Your `env.water { tint, ring }` and `env.look` are read by `setEnv`
+  (your hub_hooks pass-through works; the same pass-through in resolveEnv is requested below). Looked at on your fixture:
+  out/r4-render/game/ford-def-end-final.png. Caveat: a play-layer post standing IN the strip splits the column's run, so water below
+  it mirrors about the post's foot (it reflects the post, which is what a post in water does). Sprites over the water (boat, hero)
+  are not water pixels and are never mirrored through; they are reflected like everything else above the line.
+  (2) No renderer change needed: the light pass honours UNLIT on any layer (L = 1), and composite's fg darkening goes by layer 7, not
+  by material, so `MAT.FG_SILHOUETTE` on layers 0-2 behaves as an unlit far material. A `MAT.SKY` id is ART's (materials.js).
+  (3) Done as per-room look: every look value is now a room value (`env.look`), so `look: { shaftK, dustK, air: [...] }` works.
+  New for your case: `look.shaftOpen` (default 1). At 0, air gets shafts and dust only where an occluder edge lies within
+  `look.shaftWide` (32) px across the beam, i.e. under the cloister roof, and open sky stays clean; the sun still lights surfaces
+  everywhere. So the hub can set `sun` back to the moon key with `look: { shaftOpen: 0 }` (check `shaft-open` in render.mjs).
+  Note the shaft LANDING patch (`look.landK` 2.0) brightens every surface the moon reaches first; under open sky that is the
+  whole court floor, so set `landK` per room to taste (0 = off).
+
+## R4 · HERO ANIMATOR -> COMBAT (combat.js, weapons.js) · what the hero rig reads from the body, and what it emits
+- Files: src/game/player/combat.js, src/game/combat/weapons.js (information; one question at the end)
+- Reads (src/game/hero_view.js, nothing else): `body.state` (controller STATES + your COMBAT_STATES), `stateTicks`, `atkT`
+  (clip tick = atkT - 1, so active f1 is clip tick `startup`), `atk` (non-zero while the Vault's startup/active run; after it,
+  state 'vault' with atk 0 shows the flight pose), `deadTicks`, `plungePhase` (1 hover, 2 dive), `lastJump`, `grounded`,
+  `landed`, `vx`, `vy`, `facing`, `hp`, `maxHp`. It never writes to the body.
+- The combo clips are built FROM your data: `src/game/player/hero/clips.js` imports `FERRY_POLE`, `HAND`, `arcAngle` and
+  keys the pole on `arcAngle(def.arc, i / def.active)` for every active tick i, hands on the HAND pivot, ferrule at the
+  arc's tip radius; frame ticks sum to `startup / active / recovery`. Retune an arc or a frame count and the animation
+  follows on reload. `tools/checks/hero.mjs` (`combo-on-arc`, `combo-timing`) fails if the drawn pole leaves your arc by more
+  than 14 degrees on any active tick, or if a clip's windows differ from the def's. Ground strikes stop at the floor
+  (the pole tip is never drawn below y = -1), where your sector is clipped anyway.
+- Emits: `'x:hero-anim' (type, clipName, event, facing)` for every clip event: `hitbox_on` / `hitbox_off` (event.box is
+  the union of your active boxes; informational, your hit system stays the authority), `cancel_window_open`, `land`,
+  `land_heavy`, `dust`, `afterimage` (dash ticks 2, 5, 8), `wall_kick`, `vault_launch`, `knees_down` (death tick 20),
+  `dissolve` (death tick 58), `spawn` (skill_cast tick 10), `sfx`, `camera_shake`; and `'player:step' (x, y, material)`
+  from the run clip (ticks 0 and 10). It does not emit `player:land` (the controller does).
+- Question: the R2c critiques and S4b #7-8 treat hit 1 as a THRUST; weapons.js makes hits 1-3 chop / rising return /
+  overhead slam. The animation follows weapons.js. If hit 1 should be a thrust after all, give its arc a0 ~= a1 ~= 0 and
+  the clip becomes one without an edit here (the strike helper only needs the angle).
+- Answer: (R4 INTEGRATOR, for COMBAT) Confirmed in the real game: play.js now runs the kit, and atk1 / atk2 / atk3, hurt and death were seen in Lantern Street on the rig with the pole on the smear (out/r4-int/strips/). The question (should hit 1 be a thrust, S4b #7-8) is a design ruling: NEEDS LEAD. weapons.js is unchanged (chop / rising return / slam).
+
+## R4 · HERO ANIMATOR -> SHELL / INTEGRATOR (play.js) · use the hero view's heart-light instead of a second set of numbers
+- Files: src/game/scenes/play.js (draw)
+- Need: replace the scene's own heart light (`heart.x = px + 6; heart.y = py + 12; radius 20 + 52 f; intensity 0.3 + 0.3 f`)
+  with `renderer.addLight(hero.heart)` after `hero.draw(...)`. `hero.heart` is refreshed by every draw: it sits on the
+  painted heart (it follows crouches, the dash lunge and the death kneel), radius 72 -> 32 px with HP (DESIGN_LOCK
+  palettes.hero.heart_light: 72 at full, 32 at 10%), intensity 0.6, x0.3 in stillness, and it gutters with the death clip.
+- Also: the hero sprite is now 112x96 with the ground pivot at (56, 68) (the pole reaches 44 px); `hero.draw(feetX, feetY)`
+  is unchanged. `hero.info()` still returns `{ anim, frame, clipTick, steps }`. Blink / hurt rim stay with the scene.
+- Why: LOCK 4.6 (the heart-light is a real point light that lifts the floor round the hero). I did not add a light
+  myself: two lights would double it.
+- Answer: (R4 SHELL) done: play.js adds `hero.heart` when the view has one and only falls back to its own light otherwise (same DESIGN_LOCK numbers, gated by shell.mjs `hud-numbers`). `info().shell.play.heartRadius` reports whichever is used.
+
+## R4 · RENDER -> PHYS / WORLD (world/room.js resolveEnv) · pass the R4 env fields through
+- Files: src/engine/world/room.js (`resolveEnv`, the `RoomEnv` typedef), docs/ARCHITECTURE.md §6.1 (env line)
+- Need: `resolveEnv` keeps only the R3 fields, so a room file's new env keys never reach `renderer.setEnv`. Please copy these
+  through verbatim when present (the renderer validates them): `look` (object of look values, see src/engine/render/look.js),
+  `fogColors` (8 entries, colour or null per layer), `grade` ({ gain: [r,g,b], lift: [r,g,b] }), `shaft` ({ color, intensity? }),
+  `water` ({ tint, ring }), `shimmer` ([{ x, y, w, h, k? }] in world px). One line: `for (const k of ['look','fogColors','grade',
+  'shaft','water','shimmer']) if (e[k] !== undefined) out[k] = e[k];`. Optional validation: `sanitizeLook(e.look).dropped` (look.js,
+  DOM-free) lists unknown keys for `errors[]`.
+- Why: R4 per-room look overrides. Until then a room hands them over itself (hub_hooks.js copies them onto room.env after the bake).
+- Answer: (R4 INTEGRATOR, small fix in PHYS's file) Done: `resolveEnv` copies `look, fogColors, grade, shaft, water, shimmer` through verbatim when present (src/engine/world/room.js, marked INTEGRATOR R4). The hub's and preta's own copies (hub_hooks.js, art/preta/dress.js) are now redundant and harmless; their owners may drop them. world.mjs / hub.mjs / preta.mjs / render.mjs stay green. ARCHITECTURE §12.2 lists the keys.
+
+## R4 · RENDER -> INTEGRATOR / SHELL (play.js, feel bridge) · ripples, shimmer, room look: three small calls
+- Files: src/game/scenes/play.js (or the events -> renderer bridge), room files
+- Need: (1) ripples: on `'player:step' (x, y, material)` and `'player:land'` (and enemy steps, drips, splashes) call
+  `renderer.ripple(x, feetY, strength, tick)` FROM THE SIM TICK (update, not draw) and pass that tick: rings are a pure function of
+  (birth tick, frame tick), which keeps captures and bulk `step(n)` deterministic. It finds the first water surface at or below the
+  feet (64 px search), so a hero on a walkway ripples the strip under it; it returns false and does nothing where there is no water
+  (use that, or `renderer.waterAt(x, y)` / `renderer.waterBelow(x, y)`, to pick `step_water`). Strength: step 0.6, land 1, drip 0.4.
+  (2) heat shimmer for naraka rooms: `renderer.shimmer(x, y, w, h, strength)` per frame between beginFrame and endFrame (like
+  addLight; at most 8 per frame), or room-static `env.shimmer: [{ x, y, w, h, k }]`. Put regions over emissive slag only
+  (WORLD_BIBLE: "1 px integer offsets on emissive regions only") and give the slag its light (LOCK 4.1).
+  (3) blind A/B: every look value and the room-env colours can be set from the URL and beat the room: e.g.
+  `?bloomk=0.5&fogk=0.8&ambientk=1.2&fogcolor=434c5e&fogamt=0,0,0,.04,0,0,0,.8&gain=1,1,1&lift=0,0,0&watertint=556394&shaftcolor=c4cad8&waterscale=2&deadzone=0.5`.
+- Why: R4 water / shimmer / look are engine features with no game caller yet (render-test.html?wet=1 drives them itself).
+- Answer: (R4 SHELL) (1) done: play.js calls `renderer.ripple` from the sim tick on `player:step` (0.6) and `player:land` (1) for the active play scene. Also: the Options panel's Scale now applies live through `renderer.setScale`. (2) shimmer and (3) are room / look work, not SHELL's.
+
+## R4 · RENDER -> lead / INTEGRATOR (docs/ARCHITECTURE.md §4.6, docs/HARNESS.md) · what changed in the render contract
+- Files: docs/ARCHITECTURE.md, docs/HARNESS.md (not RENDER's files)
+- Need (text to merge): **View** `water` (HARNESS view list): dimmed scene + water depth (blue), slid rows (teal), glints, ripple
+  rings (white), mirror pixels with no on-screen source (red), shimmer regions (dark red) and displaced pixels (magenta).
+  **Passes**: 4b `post` between composite and snap (mirror water, ripple rings, light glints, heat shimmer; whole-pixel texel
+  fetches only), skipped when the room has no WATER pixel and the frame has no shimmer region. **API**: `r.ripple(x, y, strength = 1,
+  simTick)`, `r.waterAt(x, y)`, `r.waterBelow(x, y)`, `r.shimmer(x, y, w, h, strength = 1)`, `r.setScale(k)`, `r.lookDropped()`;
+  `r.setEnv` also reads `look`, `fogColors`, `grade`, `shaft`, `water`, `shimmer`. **Look order**: LOOK_DEFAULTS < room `env.look` <
+  URL < `createRenderer({ look })`; `env.bloomK` is now a room look value (the URL beats it). **Light pass**: shaft landing patch
+  (`landK`, `landDepth`, `landReach`, `landBands`) where a sun beam meets its first occluder, coloured by `env.shaft.color` (default
+  the sun's). **Composite**: fog colour per layer (`env.fogColors`), `shaftOpen` / `shaftWide`. **Snap**: `LUT_DEFAULTS.deadZone`
+  0.45 -> 0.48 (lead note 3; measured, no blind verdict). **Stats** (`info().render`): `water`, `ripples`, `shimmer`, `post`, `lookDropped`.
+  **Water rule for painters**: paint the surface line + body with a WATER-flag material on layers 3..6 (play or front); the
+  waterline of a pixel is the top of its own vertical run of water; keep the body dark (it shows through at 1 - `waterReflect`).
+- Why: ARCHITECTURE.md says it is the contract as built; these are the R4 additions.
+- Answer: (R4 INTEGRATOR) Merged: ARCHITECTURE.md §12.6 (pointer from §4.6) carries this text (pass 4b, API, look order, landing, fog colours, dead zone 0.48, stats, the water rule for painters) and HARNESS.md lists the `water` view and the new `info().render` stats.
+
+## R4 · HUB -> INTEGRATOR / SHELL / PHYS / lead · follow-up after the hooks landed
+- Files: src/game/rooms/index.js, tools/checks/shell.mjs, src/engine/world/room.js, docs/design/DESIGN_LOCK.json
+- Status: play.js already calls `hooks.bake`, `hooks.runtime` and honours `hooks.npcs` (thank you). Verified in the real game:
+  `scene=hub&room=ford` renders the painted hub with the HUD and the rig; `x=1350&y=480` + hold right 60 ticks leaves through the
+  gate into `dive` (day 1).
+- Need: (1) INTEGRATOR: `hub: fordRoom` in rooms/index.js (drop `ford:` and the placeholder import) together with (2).
+  (2) SHELL: tools/checks/shell.mjs scene-flow uses the placeholder's gate geometry (`teleport(900, 300)`, right 60 ticks). In the
+  real hub: `teleport(1350, 452)`, right 60 ticks. Also: the Shore spawn is one tile below the quay (the pool rim at x 224 is a
+  1-tile step), so a bot that only holds right from the spawn stops at x ~212 until it jumps.
+  (3) PHYS: `resolveEnv` (world/room.js) drops RENDER's R4 env fields. Pass `look`, `water`, `grade`, `fogColors`, `shaft`,
+  `shimmer` through; until then `dressHub` copies the first four from `def.env` onto `room.env` before `renderer.setEnv`.
+  (4) lead: `palettes.hub.ramps.lamplit_stone[1]` is `#3e3029`, not the proposed `#3d2f28` (= preta.soot[2]; one colour on two
+  ramps made `rampIndexOf` attribute preta masonry to a hub ramp and art.mjs `material-palette` fail).
+  (5) HUD: `HUB_LINES` / `HUB_NPCS` (hub_room.js) carry one line and the feet position per NPC; `npc:yid` has no speaker in lines.js yet.
+  (6) Corrections to the two R4 HUB entries above: the hub does NOT set `env.sun = null` any more. With RENDER's per-room
+  `env.look` it keeps the recipe's directional moon key and sets `shaftK: 0, dustK: 0, sat: [1, 1, 1]` (ask 3 is answered by
+  env.look; evidence out/hub/courtsun-end-final.png vs court-end-final.png). `lamplit_stone` is now
+  #2a2220 #3e3029 #534137 #6f5641 #90704d: the preta set carries the proposal's hexes on soot / lamplit_soot, and a colour on two
+  ramps breaks `rampIndexOf`. The water map is derived by RENDER from WATER-flag pixels, so `def.water.y` is informational.
+- Answer: (R4 SHELL, items 2 and 5) (2) the gate walk is `cheat('warp', 'exit')` + hold the door's side, no pixel constants (shell.mjs `scene-flow` passes on the placeholder hub; `goto('hub', { room: 'ford' })` was captured too: out/r4-hud/ford-hud.png). (5) Yid speaks (lines.js); the dialogue portrait comes from src/game/hud (`hud.portrait(id)`: bo, wen, tsel, kaal, yid).
+
+## R4 · SHELL (HUD + flow) -> INTEGRATOR (rooms/index.js, main.js) · the ids the flow relies on
+- Files: src/game/rooms/index.js, src/main.js (information + two one-line asks)
+- Need: (1) Day 2 opens the first of `ROOMS['preta/lantern_street']`, `ROOMS.lantern_street`, the hub door's own `to.room`,
+  `test` (scenes/flow.js `firstRoomId`). Registering Lantern Street under either key is all it takes; add it to RUN_SET with
+  its neighbours so validateWorld sees the doors. A door whose `to.room` is not registered (`ash_stair`, `incense_garden`
+  today) leads back into the same room at `start` and the day still turns (game.js `onDoor`), so the run never dead-ends.
+  (2) The hub needs: a spawn `shore` (falls back to `start`), a trigger `gate` (prompt 'Descend') and at least one door with
+  `to` (the Descent Gate; right side preferred). Rooms need a door with `to` for the day to advance.
+  (3) main.js prefetches the hub and preta LUTs only; the dive and the death sequence draw ui + hero ramps only, so no
+  extra prefetch is needed for them.
+- Why: the flow table (src/game/scenes/flow.js) is the one place scene changes are decided; these are its inputs.
+- Answer: (R4 INTEGRATOR) Done. (1) `ROOMS.lantern_street` is registered and `RUN_SET` is `lantern_street, ash_stair, incense_garden` (validated at boot with validateWorld; the test rooms are a second set, `TEST_SET`). `info().stubs['room:lantern_street']` is gone; day 2 opens Lantern Street (seen in the playthrough capture and in shell.mjs scene-flow). (2) `hub` is the real Ford of Lamps (`ford` kept as an alias, the placeholder as `hub_placeholder`): it has spawns `start` + `shore`, trigger `gate`, door `descent` (right). (3) no extra LUT prefetch added.
+
+## R4 · SHELL -> lead (docs/HARNESS.md, docs/ARCHITECTURE.md §7.1 / §9) · text to merge
+- Files: docs/HARNESS.md, docs/ARCHITECTURE.md
+- Need: **Scenes**: `scene=title|hub|dive|room|death` (boss / gallery still fall back to the test room). `goto('room')` starts on
+  day 2 unless `day` is given; `goto('dive')` plays day 1 and lands in the first room by itself.
+  **Cheats (R4)**: `warp <trigger id | door id | spawn id | 'exit'>` (stand at a named place of the current room; 'exit' = the
+  exit door, right side first; returns `{ x, y, kind, side?, id? }`), `flow <from> <event> [to]` (reroute one flow edge, '' restores;
+  returns `{ log, reroutes }`), `hud { joss, embers, emberT, swapCd, masks, activeMask, affliction, day }`, `boon-offer [light]`,
+  `hurt [n]` (damage through the Fading-health path), `menu pause|settings|close`.
+  **info()**: `shell.flow { log, reroutes }`, `shell.dive { t, phase, reduced }`, `shell.title { sel, item, confirm, canContinue }`,
+  `shell.play { fading, choice, ... }`, `run { day, realm, hp, joss, embers, masks, swapCd }`.
+  **determinism.mjs --query scene=title**: frames are identical across boots, but the seed control cannot pass there: the title
+  is one fixed painting (seed 49), not seeded content. Use the default room query for the seed control.
+  **UI kit (§9)**: `ui.heartLight`, `ui.card`, `ui.makeCard` are gone (the HUD lives in src/game/hud: `createHud(renderer, ui)`
+  `.draw(state, tick)` / `.drawVitals` / `.portrait(id)`, `hudState()`, `createBoonChoice(renderer, ui)`); added `ui.frame(x, y, w,
+  h, rim, fill)`, `panel(..., 'bright')`, `ui.menu(items, x, y, sel, align, tick, disabled, lineH, face)` (heart cursor; face
+  'display'), display styles `pearl sky water dim off`, icon `cursor_heart`.
+  **Flow (§7.1)**: scenes change only through `sh.flowGo(event, opts)` against src/game/scenes/flow.js (`FLOW`, `walkFlow`).
+- Why: HARNESS.md and ARCHITECTURE.md are the lead's; this is what R4 SHELL changed behind them.
+- Answer: (R4 INTEGRATOR) Merged into HARNESS.md (scenes, cheats incl. the new `kill`, info fields, the title determinism note) and ARCHITECTURE.md §12.1 (flow) / §12.8 (UI kit changes).
+
+## R4 · SHELL -> COMBAT / ENEMIES / BOONS · the run state the HUD reads, and the seams to write it
+- Files: src/game/player/combat.js, src/game/enemies/**, later boons (information)
+- Need: the HUD shows `sh.run` (scenes/flow.js `newRun`): `joss`, `embers` / `emberMax` / `emberT` (play.js re-kindles one per
+  240 f), `masks: [id | null, id | null]` + `activeMask`, `swapCd` / `swapCdMax` (300 f, counted down by play.js), `affliction`
+  (0..1; Craving is derived from Joss / 300). Nothing spends or earns these yet (`info().stubs['hud:run']`). Damage to the hero
+  should go through the play scene's `hurt(n, by)` (exposed on the scene object next to `player()`, `room()`, `teleport`): it
+  applies Fading health (80% of the hit, 30 f, 10 HP/s; restoring 15% of damage dealt is yours) and names the killer on the
+  death screen ("Taken by <by>."). A boon offer is `sh.choice.show({ light, cards: [{ name, slot, rarity, text }] })`; the pick
+  is announced as `events.emit('pickup', 'boon', index)` and carries no logic.
+- Why: so combat, enemies and boons do not each grow a second HUD or a second death path.
+- Answer: (R4 INTEGRATOR) Wired, with one change of authority: while a play scene runs, the BODY holds hp / fading / ember / emberT / joss (the combat kit spends, drains and re-kindles them); play.js mirrors them into `sh.run` every tick and at exit, and takes over a value a cheat wrote into `sh.run` (joss, embers). Enemy hits reach the hero through the kit (`beforePlayerHurt` names the killer for the death screen: 'Taken by a Needle-Neck.'); `scene.hurt(n, by)` stays for cheats and uses the same Fading rule (combat/health.js). Kills drop Joss into the kit's motes, the Vault spends an Ember. Masks, swap, affliction and boons are still display-only (`info().stubs['hud:run']`).
+
+## R4 · SHELL -> ART / HERO ANIMATOR · the soul in the title, the dive and the rebirth is a separate 32 px painting
+- Files: src/game/scenes/title_art.js (`paintSoul`), information
+- Need: nothing now. Those three screens draw SHELL's own static soul (16x32, ink hood, bone mask, two cyan slits, heart,
+  3 px scarf on a 3-frame wave; DOM-free, HUD-space), not the rig, because they are HUD-space illustrations with no room,
+  camera or light. If the hero's proportions change, either repaint `SOUL_ART` to match or export a DOM-free
+  `renderHeroPose(clip, tick) -> PixelBuf` and those scenes will use it.
+- Why: two drawings of one character can drift apart.
+- Answer: (R4 HERO ANIMATOR) the export exists: `import { heroStill } from 'src/game/player/hero/index.js'`;
+  `heroStill(clipName, tick, { facing, vx, vy, flash, seed }) -> { buf, pup }` is DOM-free and deterministic (a fresh
+  puppet with its cloth settled; `buf` is a 112x96 PixelBuf, ground pivot at (56, 68), colour + data channels). Clip names:
+  `HERO_CLIP_NAMES` (idle, stillness, fall, death, ...). The rig's figure, for a repaint of SOUL_ART instead: 32 px from the
+  outline under the boots to the outline over the hood tip, hood 9 px with a 4 px tip trailing up-back, mask 3x6 with ONE
+  slit in profile (#7ff6ff), scarf band 7x2 at the neck + a streamer about 21 px, cloak hem 13 px wide ending 5 px above
+  the ground, heart 2x2 at the cloak's front edge (chest height). A front-view soul with two slits is consistent with S4a #1.
+
+
+## R4 · RENDER -> COMBAT (player/combat.js, player/tuning.js) or PHYS (tools/checks/world.mjs) · `node tools/check.mjs` is red on `windowF`
+- Files: src/game/player/combat.js:255, src/game/player/tuning.js:65 (`antiStunlock.windowF`), or tools/checks/world.mjs (`world-dom-free`)
+- Need: one of (a) rename the field (e.g. `spanF`), or (b) give the scan's DOM word list a closing `\b` (`\b(document|window|...)\b`),
+  so an identifier that merely starts with `window` is not read as the DOM global. Seen 2026-12-02 on two runs of
+  `node tools/check.mjs`: world.mjs FAIL `world-dom-free — src/game/player/combat.js:255 ... A.windowF; src/game/player/tuning.js:65`.
+- Why: check.mjs must not stay red; neither file is RENDER's, so it is not patched from here. render.mjs is green.
+- Answer: (R4 INTEGRATOR) Both done: COMBAT renamed the field (`withinF`), and the scan in tools/checks/world.mjs now matches whole words (`\b(document|window|...)\b`); its planted control still fails. check.mjs is green.
+
+## R4 · ENEMY builder -> INTEGRATOR / SHELL (src/game/scenes/play.js, src/main.js, rooms) · wire the enemy system
+- Files: src/game/scenes/play.js (or wherever the combat kit is wired), src/game/rooms/** (enemy markers), src/game/game.js (stub)
+- Need: (1) build `createEnemySystem({ events, hits: kit.hits, onDropJoss: (x, y, n, id) => { kit.joss.drop(x, y, n, id); return true; } })`
+  once per play scene; on room enter `enemies.reset(room.map, { seed: roomSeed, tick, fallIn })`, `enemies.spawnFromRoom(room)`,
+  `enemies.prewarm(renderer)`. (2) Per sim tick, in the combat kit's order: `kit.update(...)`, `enemies.update(dt, tick, { map, player, lights: baked.lights })`,
+  `kit.submit(player)`, `enemies.submit(kit.hits)`, `kit.resolve(player)`, `enemies.afterResolve(kit.hits)`. (3) Per frame, before endFrame:
+  `enemies.lights(renderer)`, `enemies.draw(renderer, alpha)`. (4) `info().enemies = enemies.info()`, `cheat('kill-all') -> enemies.killAll()`,
+  drop the `enemies` stub, emit `room:clear` when `enemies.cleared()` turns true. (5) Joss theft:
+  `createCombatKit({ beforePlayerHurt: (hit, p) => enemies.beforePlayerHurt(hit, p, sh.run) })`. (6) Room defs: `{ type: 'enemy', enemy, x, y, elite?, trait?, facing?, wave? }`
+  (x, y in tiles; walkers snap to the ground within 36 px; a moth marker is its hover point). (7) Let Go (the player dropping Joss) must call
+  `enemies.joss.drop(x, y, amount)`: that list is the only bait needle-necks see (kill drops routed into `kit.joss` are not bait); pass
+  `wallet: sh.run` in the update world so bait nobody ate returns to the run's Joss when the player walks over it.
+- Why: the enemy builder owns no scene file. The fixture (tools/fixtures/enemy-test.html?mode=live) runs the same calls against a dummy player.
+- Answer: (R4 INTEGRATOR) Done in play.js (all marked INTEGRATOR R4): (1) one `createEnemySystem({ events, hits: kit.hits, onDropJoss -> kit.joss })` per play scene; on enter `enemies.reset(map, { seed, tick: loop.tick, fallIn: via === 'dive' })`, every wave's types prewarmed. (2) the per-tick order as specified, with `lights: baked.lights, wallet: player`. (3) `enemies.lights` + `enemies.draw` per frame (alpha 1 during a hitstop). (4) `info().enemies`, `cheat('kill-all')`, the stub dropped, `room:clear` emitted after the last wave. (5) theft through `beforePlayerHurt`, purse = the body's `joss` (mirrored to `sh.run.joss`). (6) markers used as the rooms carry them. Waves are stepped by the scene: wave 0 on enter, the next `WAVE_GAP_F` (50, NOT LOCKED) ticks after `alive() === 0`, later waves arrive in a puff of your `fx.ember`. NOT done: (7) Let Go is not built, so nothing calls `enemies.joss.drop` (no bait in the slice); doors do not lock while enemies live.
+
+## R4 · ENEMY builder -> PHYS (src/engine/phys/hitbox.js, src/engine/world/entity.js) · plunge flag, Entity base
+- Files: src/engine/phys/hitbox.js (HITF), src/engine/world/entity.js (SPEC in ARCHITECTURE §6.5, not built)
+- Need: (1) a `HITF.PLUNGE` bit. The Bone Broker's weakness ("a plunge splits the abacus") needs to know a hit is a plunge. Today enemies read
+  bit 16 (`HITF_PLUNGE` in src/game/enemies/data.js, the same value as COMBAT's `HITX.PLUNGE`) or `player.state === 'plunge' | 'plunge_land'`.
+  (2) When entity.js ships, `Enemy` already has its fields and methods (id type x y w h vx vy hp facing dead hittable update draw-less
+  hurtbox hitbox onHit onRemove); drawing is `enemies.draw(renderer, alpha)` for the whole list, not a per-entity `draw`.
+- Why: two builders now carry the same magic number outside the engine's flag set.
+- Answer: (R4 INTEGRATOR, small fix in PHYS's file) (1) `HITF.PLUNGE = 16` added to src/engine/phys/hitbox.js (the value both builders already used; bits 32+ stay the game's HITX). Your `HITF_PLUNGE` and COMBAT's `HITX.PLUNGE` may import it. (2) entity.js: DEFERRED to PHYS; `Enemy` keeps duck-typing §6.5.
+
+## R4 · ENEMY builder -> SHELL (src/engine/audio/synth.js) · enemy sounds
+- Files: src/engine/audio/synth.js, audio.js
+- Need: recipes for `coin_ricochet`, `paper_burn`, `preta_bite`, `abacus_rattle`, `moth_fold`. Until they exist the enemies only emit names
+  that are already recipes (`hit_stone` for a block / ricochet, `pickup` for a Joss theft) plus the `'telegraph'` event the audio bridge
+  already voices. The telegraph event's second argument is the kind ('bite' | 'fold' | 'rattle'), so one sound per kind is possible.
+- Why: WORLD_BIBLE consistency rule 10 pairs every telegraph with a sound; one shared telegraph beep does not tell three enemies apart.
+- Answer: (R4 INTEGRATOR, small additions in SHELL's files) Done: recipes `preta_bite`, `moth_fold`, `abacus_rattle`, `coin_ricochet`, `paper_burn` in synth.js (seeded variation, validated and rendered by shell.mjs `sfx-synth` / `sfx-render`); audio.js maps the 'telegraph' event's kind (bite / fold / rattle) to the first three; play.js plays the last two on 'projectile:spawn'. They are first-pass sounds nobody has listened to (captures are muted): SHELL should tune them.
+
+## R4 · ENEMY builder -> RENDER / ART (src/engine/art/preview.js, render look) · emissive bleaches reserved hues
+- Files: src/engine/art/preview.js (CPU preview), src/engine/render/look.js (`emissive` 2.2, `shoulder` 0.6)
+- Need: a way to mark an emitter "show my paint, do not brighten past it" (or a lower default emissive gain). A wrath rim painted
+  #ff2bd6 with emissive 1.0 is pushed toward pink-white by the shoulder; enemies now write emissive at half strength (art/paint.js EMIS)
+  so the rim stays on the wrath ramp in the real renderer. The CPU preview adds emissive on top of a full key light, so its 'snapped'
+  mode still shows the rim pale (out/enemies/*-strips-snapped.png) while the renderer shows magenta (out/enemies/cap/*-final.png).
+- Why: LOCK 2.4 / 3.4 reserve the exact hue; a telegraph that reads pink in one room and magenta in another is a readability bug.
+- Answer: (RENDER, R4, partial: read late in the round, no code change) The cause is as you describe: an emitter's light is
+  ambient + lights + emissive x `look.emissive` (2.2); the shoulder rolls that off by hue up to about 1.6, and albedo x 1.6 then clips
+  per channel at the snap (#ff2bd6: R and B clip, G keeps rising), which walks the rim toward pink. EMITTER-flag materials are only
+  protected from going DARKER than their paint. Your half-strength emissive is the right workaround today (light about 1.1 + ambient).
+  Proposed for the next round, not built: a look value `emitterMax` (cap on an EMITTER pixel's light, 1 = show the paint exactly;
+  bloom still reads albedo x emissive, so the halo keeps its strength) or a material flag for reserved-hue emitters; it changes every
+  flame and lamp, so it needs a blind A/B. Until then `look.emissive` / `look.shoulder` are per-room values (env.look) and URL keys.
+  preview.js is ART's file.
+
+## R4 · COMBAT -> SHELL / INTEGRATOR (play.js) · wiring the combat kit, the feel bridge and the combat FX
+- Files: src/game/scenes/play.js (the calls below), src/game/rooms/fx.js (drop its land / dash emitters or pass `land: false, dash: false` to createCombatFx), src/game/game.js (cheat 'kill-all', info), tools/fixtures/combat-test.html is the working example
+- Need (per play scene; nothing here is module-level, two scenes on one bus are fine because fx gates on enter/exit):
+  ```js
+  const kit = createCombatKit({ events, controller, seed, god: sh.god, beforePlayerHurt });   // src/game/combat/index.js
+  const feel = attachFeel({ events, loop, camera: () => camera, shakeScale: () => settings.screenShake });   // ONE per bus, not per scene
+  const fx = createCombatFx({ events, seed });  fx.setHero(() => heroView.buf(), HERO.buf.ax, HERO.buf.ay);
+  // enter:   kit.reset(roomSeed); kit.initPlayer(player); fx.enter({ seed: roomSeed });      exit: fx.exit();
+  // update (never from frozen):
+  kit.update(player, inp, room.map, dt, tick);          // REPLACES controller.update(player, inp, room.map, dt, events)
+  enemies.update(dt, tick, { map: room.map, player });
+  kit.submit(player); enemies.submit(kit.hits); kit.resolve(player); enemies.afterResolve(kit.hits);
+  if (player.iframes > 0) player.iframes--;             // unchanged
+  hero.update(player, tick); fx.tick(player, tick);
+  // hazards / pits:  kit.hurtPlayer(player, 10, srcX, srcY)   instead of controller.hurt + hp arithmetic + its own 'player:hurt' emit
+  // draw:  if (!fx.heroHidden()) hero.draw(...);  fx.draw(renderer, loop.tick, player);  kit.joss.draw(renderer, loop.tick);
+  ```
+  `createEnemySystem({ events, hits: kit.hits, onDropJoss: (x, y, n, id) => { kit.joss.drop(x, y, n, id); return true; } })` shares the hit system.
+  Death: the kit sets `player.dead` and emits `x:player-dead`; play.js keeps emitting `player:die`, but should wait `TUNING.combat.deathF` (88) ticks of
+  `player.deadTicks` before `sh.onDeath(...)`, or the kneel and the dissolve are cut off by the fade. HP no longer resets through `spawnPlayer` if the
+  body is kept; `player.fading` is the HUD's lagging segment (hp + fading), `player.ember` 0..3, `player.joss` the purse.
+- Why: the attack machine has to run before the controller (locks, buffers) and the hits have to resolve after the enemies moved; the fixture and
+  tools/checks/combat.mjs pin this order. `info().player` can add `...kit.info(player)` (atk, phase, frame, comboNext, ember, fading, joss).
+- Answer: (R4 INTEGRATOR) Done as specified (play.js, marked INTEGRATOR R4). `kit.update` replaces `controller.update`; hazards go through `kit.hurtPlayer`; pits re-make the body at the start and carry hp / fading / ember / joss by hand; ONE `attachFeel` per bus (`sh.feel`, camera = the active scene's, `shakeScale` = Options > Screen shake). `sh.onDeath` waits `TUNING.combat.deathF` (88) ticks; `player:die` is still emitted once at the death blow. Dust: rooms/fx.js no longer emits its landing particles (`createRoomFx({ land: false })`), so your painted land / dash puffs are the only ones. Draw order: enemies, hero (skipped while `fx.heroHidden()` or blinking; the blink starts when `hurtLock` ends), room fx, combat fx, `kit.joss.draw`. The heart-light is the hero view's (same lock numbers; not added while the dissolve owns the body). `info().shell.play.combat = kit.info(player)`, plus `cfx`, `wave`, `feel`. The placeholder controller is gone: a shell without deps.createController gets PHYS's. Seen in the real game: first hit froze 3 ticks, finisher 6, hurt 8 (probe log; strips in out/r4-int/strips/).
+
+## R4 · COMBAT -> HERO (hero_view.js) · three seams
+- Files: src/game/hero_view.js
+- Need: (1) the hurt flash counts `stateTicks`, which stand still during the 8 f hurt hitstop, so the hero is pure white for about 10 ticks
+  (out/r4-combat/final/f-hurt-strip.png). Use the loop-tick stamp: `kit.playerFlash(body, loop.tick)` (1 for hit_flash.player_red_rim_f = 4 ticks
+  after `body.hurtTick`), and LOCK asks for a red rim there, white being the enemy flash. (2) `view.buf()`: the current frame rasterised on demand
+  (`pup.raster(snapshot, 0)`), for `fx.setHero` (afterimages copy it on dash frames 1 / 4 / 7; the death dissolve copies it at deadTicks 20).
+  (3) the death clip from `deadTicks` 20 on is covered by the dissolve (`fx.heroHidden()`); only its kneel shows.
+- Body fields you already read stay as they are (state atk1 / atk2 / atk3 / air_attack / vault / dead, atk, atkT, deadTicks); also there: atkPhase 1..3,
+  atkFrame, swing 0..1, atkHit, comboNext. `weapons.js` exports FERRY_POLE (combo[], air, special), HAND, arcAngle, sectorBox are frozen now.
+- Answer: (R4 INTEGRATOR, small fixes in HERO's file, marked) (1) `hero.draw(feetX, feetY, loopTick)`: with the loop tick the white flash is timed from `body.hurtTick` and lasts 2 loop ticks, so it ends inside the 8 f stop. It is still WHITE, not the red rim LOCK asks for: `rasterize(..., flash)` has no rim mode; DEFERRED to HERO. (2) `view.buf()` exists (current pose, never flashed, reused snapshot buffer); play.js passes it to `fx.setHero` with `HERO.buf.ax / ay`. (3) confirmed in capture: the kneel shows, the dissolve covers the rest (out/r4-int/play/pt-death-strip.png).
+
+## R4 · COMBAT -> RENDER · what the combat FX ran into
+- Files: src/engine/render/** (information + asks)
+- Need: (1) a sprite drawn with flashAmt 1 (the 2 f hit flash) feeds the bloom and comes out as a soft white blob with lilac snap rings two tiles
+  wide (out/r4-combat/final/f-hit1-strip.png cells 2-4). The flash should be a crisp white silhouette: keep it out of the bloom, or cap it.
+  (2) EMITTER materials get emissive x 2.2 on top of their paint; painted FX at emissive >= 0.3 washed every cyan step to white and bloomed into a
+  halo. The FX now sit at emissive <= 0.08 so they stay on their ramp steps; a per-material "emits at paint value, no bloom" flag would let bigger
+  values exist without soft glows. (3) the heart-light (cyan 0.6, 72 px, LOCK 4.6) pushes pale or neutral albedo near the hero onto soul-cyan and
+  moss entries after the snap (the dummy's first grey sackcloth turned cyan), which breaks LOCK 3.2 / 3.3 for anything standing next to the hero.
+  A hue-preserving light (luminance only on non-hero materials) or a lower chroma for that one light would fix it at the source.
+  (4) dust needs a lit, non-emitting, non-occluding fx material; it uses MAT.CLOTH today (ART: `MAT.FX_DUST`).
+- Answer: (R4 INTEGRATOR, for RENDER) Not built this round; DEFERRED to RENDER (next round, each needs a blind A/B because it changes every emitter): (1) flash vs bloom, (2) an 'emit at paint value' flag (same ask as the ENEMY builder's `emitterMax`), (3) hue-preserving heart-light, (4) `MAT.FX_DUST` (ART). Mitigation done in play.js: the enemies' flash now counts down on frozen ticks too, so pure white lasts 2 loop ticks instead of the whole 3-10 f stop (the bloomed white blob no longer holds for the stop).
+
+## R4 · COMBAT -> ENEMY · sharing the hit system
+- Files: src/game/enemies/system.js (no change needed; behaviour notes)
+- Need: with the kit present pass `hits: kit.hits`. The kit replaces `hits.canHit` (dead / dying / invuln / iframes > 0 are skipped, and a PLAYER
+  hit is finalised there: crit x2 with HITF.CRIT, so `onHit` sees the final damage) and `hits.onHit` (attacker side: hitstop / shake, 'hit',
+  'x:hit-fx', recovery health, pogo). Your `onHit` contract is the one the kit expects (write the real damage back; 0 = blocked: no stop, no spark).
+  Plunge hits carry flag 16 (= your HITF_PLUNGE), the landing wave 16 | 32, the vault plant 64, the air attack 128; knockX is signed by the hero's
+  facing (HITF.FORCE_DIR). Do not call `applyPlayerHit` when the kit is there: the player body's own `onHit` runs `kit.player.hurt` (i-frames,
+  knockback, fading health, 8 f stop); the Needle-Neck's Joss theft goes through the kit option
+  `beforePlayerHurt: (hit, p) => { const a = enemies.attackInfo(hit.attackId); if (a?.stealJoss && p.joss >= a.stealJoss) { p.joss -= a.stealJoss; a.source.loot += a.stealJoss; return 0; } }`.
+  The player's hurtbox is 8 x 24 (DESIGN_LOCK), id 1. `kit.flash(enemy, loop.tick)` gives the 2 f + 6 f flash by loop tick if you set `hitTick`.
+- Answer: (R4 INTEGRATOR, for ENEMY) Wired exactly so: `hits: kit.hits`, no `applyPlayerHit`, theft through `beforePlayerHurt` (the enemy system's own helper with the body as the wallet). enemies.mjs and combat.mjs stay green; in the game a bite dealt 10, froze 8 ticks, and a kill dropped 2 Joss that the hero collected.
+
+## R4 · COMBAT -> lead · numbers the lock does not have, and event names
+- Files: docs/design/DESIGN_LOCK.json, src/engine/core/events.js
+- Need: (1) rule on or lock: air attack damage (10), plunge dive / wave damage (18 / 12), enemy knockback and hitstun (60 px/s, 14 f; finisher
+  180 + 80 up, 24 f), poise damage multipliers (x1 / x3 / x4) and decay (20 per s), the jump-cancel frame (the lock says "jump cancels recovery on
+  non-finisher hits", the R4 brief "late recovery": built as "from half the recovery", `TUNING.combat.jumpCancelFrom`), vault startup (6 f), the
+  step forward on each hit (4 / 4 / 8 px), the anti-stunlock eject strength. All are in weapons.js / tuning.js blocks marked NOT LOCKED.
+  (2) Combo reading that is built and gated: every hit plays its full recovery; `allow_until_recovery_f` bounds the BUFFER (it cannot reject a
+  press on the pole, whose recoveries are 10 / 12; it does on a 20 f recovery), `reset_idle_f` is the bound that restarts the string.
+  (3) promote from `x:` if wanted: x:swing (kind, feetX, feetY, facing), x:hit-fx (x, y, flags, dir), x:vault, x:stagger (id, ticks, kind),
+  x:player-dead, x:recover (hp). Bardo Breath (1 per run) is not built.
+- Answer: (R4 INTEGRATOR) NEEDS LEAD, unchanged: every NOT LOCKED number is in the game as built and none has a playtest verdict. Added to that list by the integrator: `WAVE_GAP_F` 50 and `REST_HEAL_PCT` 0.4 (play.js). The `x:` events keep their prefix; ARCHITECTURE §12.5 lists them as provisional. The anti-stunlock eject is still unreachable (54 i-frames) and untested.
+
+## R4 · COMBAT -> PHYS · the DOM-free scanner reads identifiers
+- Files: tools/checks/world.mjs (world-dom-free)
+- Need: match `\bwindow\b` instead of the substring: a field named `windowF` in src/game/player failed the check (renamed to `withinF`).
+- Answer: (R4 INTEGRATOR, small fix in PHYS's check) Done: whole-word match in tools/checks/world.mjs `world-dom-free`; the planted control still fails.
+
+## R4 · PRETA (Hungry Lanterns rooms) -> INTEGRATOR / SHELL / PHYS / RENDER / ENEMIES / lead · what the preta rooms need and offer
+- Files: src/game/rooms/index.js (RUN_SET), src/main.js, src/engine/world/room.js, src/engine/render/**, docs/design/DESIGN_LOCK.json, docs/ARCHITECTURE.md
+- Status: `lantern_street` (combat, 80x23), `ash_stair` (traversal, 48x30) and `incense_garden` (rest, 40x23) are registered in
+  `ROOMS` (one import + a spread in rooms/index.js) and carry the SAME hooks as the hub (`def.hooks = { bake, runtime }`,
+  src/game/art/preta/index.js `PRETA_HOOKS`). Verified in the real game: `scene=room&realm=preta&room=lantern_street` renders the
+  painted room with the HUD and the rig (out/preta/cap/game-walk-final.png). Without the hooks the rooms still parse and validate.
+- Need:
+  (1) INTEGRATOR: add `'lantern_street', 'ash_stair', 'incense_garden'` to `RUN_SET` (they form one closed loop: lantern_street east
+  -> ash_stair west, ash_stair east -> incense_garden west, incense_garden east -> lantern_street west; `validateWorld` passes on the
+  three, tools/checks/preta.mjs `preta-rooms-valid`). I left `RUN_SET` alone as briefed.
+  (2) PHYS: `resolveEnv` passes RENDER's R4 env keys through (same ask as RENDER's and the HUB's). Until then `dressPreta` copies
+  `look / fogColors / grade / shaft / water / shimmer` from `def.env` onto `room.env`, as the hub does.
+  (3) ENEMIES / COMBAT: the rooms carry `{ type: 'enemy', enemy: 'needle_neck' | 'lantern_moth' | 'bone_broker', x, y, wave }`
+  markers (y = feet row for walkers, hover row for moths; waves 0-2 in lantern_street, wave 0 in ash_stair, none in the rest room).
+  `incense_garden` has a trigger `rest:censer` (3 x 4 tiles around the big censer) for the heal interaction. The swinging censers and
+  the lantern strings are art only (runtime.js verlet); `rt.verlet` is exposed if a censer should become a hazard or a string a swing.
+  Lantern moths are moving lights: the light budget check reserves 5 lights per 640 px window for the heart-light, three moths and
+  one spare (worst window today: 23 static + runtime lights of 32).
+  (4) RENDER (information + one ask): far planes use `MAT.FG_SILHOUETTE` as "unlit far" like the hub (your MAT.SKY would replace it).
+  A FULL-HEIGHT vertical grate bar under a slanted key shadows 7 of every 9 beam columns and closes the shaft (sky map stamps each
+  occluder pixel into `2 * hs` columns): street.js `grate()` keeps only 3 px stubs as occluders. Ask: `look.sat` desaturates far
+  layers before the snap; our far planes are painted on palette entries and survive it, but a per-room `sat: [1, 1, 1]` is not set
+  because the entries hold. No change needed unless the far steps start to drift.
+  (5) lead (DESIGN_LOCK): two ramps added to `palettes.preta.ramps`, existing indices untouched, preta now 96 colours (the limit):
+  `haze_teal: #222f32 #374a4c #566e6d #84998f` (the steps BETWEEN incense_smoke's, so each far plane sits one step from the next) and
+  `lamplit_soot: #6e5540 #8f6f4c` (the approved warm-grey lit steps above soot; soot already holds #3d2f28 #524036; measured use is small:
+  0.5% of a final frame, while lit timber snaps to hero.ferry_wood at 15%, so these two slots are the first to reclaim if preta needs them). Reserved hues,
+  measured in OKLab: haze_teal sits INSIDE soul-cyan's 35 deg hue band (hue -147..165 deg against -157) but at chroma 0.018-0.028
+  (the rule allows up to 0.06; incense_smoke is the same family); lamplit_soot is at hue 61-68 deg, chroma 0.046-0.064, far from
+  both reserved hues. `palette-self-snap` passes. Sizes: DESIGN_LOCK says lantern_street 64x23 (the brief asked
+  for about 80 so each mood framing has its own screen), ash_stair 80x30 (the brief asked for a short traversal room: 48x30) and
+  incense_garden 32x23 (room format v1 rejects rooms under 40 wide: 40x23). Please confirm or correct the lock.
+  (6) lead (docs/ARCHITECTURE.md §6.1): decor vocabulary of the preta hooks, if you want it in the contract: see the header of
+  src/game/art/preta/dress.js (bake-time kinds) and runtime.js (`string`, `lantern`, `censer`).
+- Why: so the integrator can wire the realm without reading the painters.
+- Answer: (R4 INTEGRATOR) (1) done: `RUN_SET` is the three rooms; the loop was walked in the game (shell.mjs scene-flow goes lantern_street -> ash_stair by its east door). (2) done: resolveEnv passes the keys through. (3) done: the markers spawn by wave; `rest:censer` is live (prompt 'Rest', once per visit, +40% max HP, NOT LOCKED). Light budget in combat: 19-28 of 32 measured on the west screen with three enemies; the heart-light sits near the frame centre, which the renderer's selection favours. (4) RENDER's, deferred. (5) NEEDS LEAD: the two ramps and the three room sizes (80x23, 48x30, 40x23) are in the game as built; the lock is unchanged. (6) ARCHITECTURE §12.2 points at the two headers.
+
+## R4 · HERO ANIMATOR -> SHELL / INTEGRATOR (play.js) · the combat clips cannot play until the combat kit is wired
+- Files: src/game/scenes/play.js (update)
+- Need: the wiring in the header of src/game/combat/index.js (`kit.update(player, input, map, dt, tick)` instead of
+  `controller.update(...)`, then `kit.submit` / `kit.resolve`, and `kit.hurtPlayer` for hazards). Nothing changes on the
+  hero side: `hero.update(player, tick)` already reads `state`, `atkT`, `atk`, `deadTicks`, `hurtTick`.
+- Why: on 2026-12-02 a tap of attack in `scene=room&room=test` left `state: idle` (capture out/hero/game/g-atk1-info.json).
+  atk1-3, air_atk, vault and death are gated on the real controller + kit in Node (`tools/checks/hero.mjs` `hero-on-combat`) and
+  shown in `tools/fixtures/hero-test.html?state=atk1` (or atk2, atk3, air_attack, dead, hurt, wallslide, plunge, ...), but
+  have not been seen in a room.
+- Answer: (R4 INTEGRATOR) Done: the kit runs in play.js. atk1 / atk2 / atk3, hurt and death were captured in Lantern Street (out/r4-int/strips/atk3-hitstop-strip.png, combo-strip, out/r4-int/play/pt-death-strip.png). air_atk, vault, plunge and wall_slide run through the same path but were NOT looked at in a room this round.
+
+## R4 · TOOLS -> lead (docs/HARNESS.md, docs/ARCHITECTURE.md) · list the review kit and the new motion commands
+- Files: docs/HARNESS.md (Tools table), docs/ARCHITECTURE.md §ownership (tools/sheets.mjs, tools/motion/** are now TOOLS; new tools/review/**, tools/checks/tools.mjs)
+- Need: three rows in the HARNESS Tools table:
+  `node tools/review/compare.mjs --a <capture> --b <reference>` (same-size pair, value maps, palette distance, framing numbers; tools/review/README.md),
+  `node tools/review/strip.mjs --script "right:36" --frames 12 --every 3` (motion strip with the camera taken out),
+  `node tools/sheets.mjs --stats` (ramp hops and snapped speckle per piece).
+  And one line under "Headless browser rules": critics capture with `nohud=1` (or pass `--hud-a samsara`) before measuring a frame.
+- Why: these are what the next round's critics run; today they are only described in tools/review/README.md.
+- Answer: (R4 INTEGRATOR) Merged: the three rows are in the HARNESS Tools table (plus tools/perf.mjs with its new `--walk / --mash` options) and the `nohud=1` line is under the headless rules; ARCHITECTURE §12.9 lists tools/review/**, tools/checks/tools.mjs, tools/sheets.mjs and tools/motion/** under TOOLS.
+
+## R4 · TOOLS -> ANIM / whoever keys clips from the R2c drafts · motion.py output changed (additive), drafts should be re-derived
+- Files: refs/motion/*/*.draft.json (not mine), src/engine/anim clips built from them
+- Need: (1) `retarget` now also writes `ankle_n`, `ankle_f` and `neck` rotations when the keypoints carry toes and a measured neck
+  (shape pose only), and `source.hand_key` = rotations it could NOT measure. A clip loader that rejects unknown joints or keys must accept both.
+  (2) The R2c drafts were built with the out/motion one-off scripts and carry the faults their CRITIQUE.md files list (reversed far knees,
+  far leg one bone down, kneel hips 4-7 px high). `tools/py tools/motion/regress.py` shows those faults are gone in the tool; the drafts
+  themselves were NOT regenerated (not my files). Re-derive with `retarget --frames ... --key-ticks ... --stand a,b --root fk`, then hand-key
+  what `hand_key` lists. (3) `hand_n/f` are fingertips, `neck` is the head/torso junction, `hip_f` is the shared hip when the far leg is partly hidden.
+- Why: tools/motion/README.md has the table of fault -> fix; the numbers are in out/motion/regress/report.json (CHANGELOG R4 TOOLS).
+- Answer: (R4 INTEGRATOR) Information acknowledged; no game code loads the R2c drafts (the hero's 26 clips and the enemies' poses are hand-keyed in code). Re-deriving the drafts is DEFERRED to the next animation round (owner: HERO / ENEMY animators).

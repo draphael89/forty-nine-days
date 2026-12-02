@@ -9,8 +9,16 @@
 // control that must fail without pinning).
 //
 // Look values here are priors, NOT verdicts (pixel-lighting-pipeline locked practice):
-//   deadZone 0.45  — the starter's blind-A/B verdict on ITS frames and 35-colour palette.
-//                    No verdict on Samsara frames yet. Emberwick ships 0.08 + pair gating.
+//   deadZone 0.48  — R4 RENDER, on the lead's instruction to bias the snap to clean entries (R3 lead
+//                    note 3: ordered-dither speckle covered whole wall surfaces). Was 0.45, the starter's
+//                    blind-A/B verdict on ITS frames and 35-colour palette. Chosen by MEASUREMENT on our
+//                    frames, not taste, and with NO blind verdict yet: share of 8x8 blocks that are
+//                    speckled (more than a quarter of their pixels differ from all 4 neighbours), final view:
+//                    placeholder hub 20.8% -> 1.06% (0.5: 0%), render fixture 2.16% -> 0.09%; isolated pixels
+//                    13.8% -> 5.5% and 4.1% -> 1.4%. Our palettes are dense (about 90 colours, nearest
+//                    neighbour 0.03-0.04 OKLab apart), so the partner gate hardly matters (0.22 -> 0.08 moved
+//                    the fixture's isolated share by 0.01 points) and the dead zone is the lever.
+//                    0.5 (no dither at all) is the next candidate for a blind A/B; Emberwick ships 0.08 + pair gating.
 //   maxDist 0.22   — the starter's OKLab partner gate. No verdict on Samsara frames yet.
 //   hueK 4, hueL 0.5 — R3 FIXER (review F3): below OKLab L = hueL the chroma axes (a, b) weigh up to
 //                    1 + hueK times the lightness axis in the nearest/partner search and the dither
@@ -28,7 +36,7 @@ export const LUT_SIZE = 64;
 /** 4x4 Bayer thresholds in (0, 1), index (y & 3) * 4 + (x & 3) */
 export const BAYER4 = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5].map((v) => (v + 0.5) / 16);
 
-export const LUT_DEFAULTS = Object.freeze({ deadZone: 0.45, maxDist: 0.22, pin: true, hueK: 4, hueL: 0.5 });
+export const LUT_DEFAULTS = Object.freeze({ deadZone: 0.48, maxDist: 0.22, pin: true, hueK: 4, hueL: 0.5 });
 
 /** quantise a 0..255 channel to its LUT cell index (same rounding as the GPU: round(c * 63)) */
 export const lutCell = (v) => Math.round((Math.max(0, Math.min(255, v)) / 255) * (LUT_SIZE - 1));

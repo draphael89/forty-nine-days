@@ -1,0 +1,182 @@
+{
+ "id": "hero.wall_jump",
+ "rig": "hero.v2",
+ "subclips": {
+  "wall_slide": {
+   "id": "hero.wall_slide",
+   "rig": "hero.v2",
+   "loop": true,
+   "poses": {
+    "wall_slide_0": {
+     "root": [
+      -2.5,
+      -13.5
+     ],
+     "rot": {
+      "spine": 8,
+      "neck": 6,
+      "shoulder_n": 66.15,
+      "elbow_n": -77.6,
+      "shoulder_f": -106.01,
+      "elbow_f": -49.75,
+      "hip_n": -64.1,
+      "knee_n": 71.46,
+      "ankle_n": -79.36,
+      "hip_f": -106.54,
+      "knee_f": 109.08,
+      "ankle_f": -74.54,
+      "weapon": 173.45
+     },
+     "z": {
+      "arm_f_up": 16.4,
+      "arm_f_lo": 16.5
+     }
+    },
+    "wall_slide_1": {
+     "root": [
+      -2.5,
+      -12.5
+     ],
+     "rot": {
+      "spine": 8,
+      "neck": 6,
+      "shoulder_n": 68.48,
+      "elbow_n": -80.59,
+      "shoulder_f": -106.01,
+      "elbow_f": -49.75,
+      "hip_n": -66.64,
+      "knee_n": 75.07,
+      "ankle_n": -80.43,
+      "hip_f": -103.96,
+      "knee_f": 107.18,
+      "ankle_f": -75.22,
+      "weapon": 174.11
+     },
+     "z": {
+      "arm_f_up": 16.4,
+      "arm_f_lo": 16.5
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "wall_slide_0",
+     "ticks": 6,
+     "ease": "step"
+    },
+    {
+     "pose": "wall_slide_1",
+     "ticks": 6,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "dust"
+    },
+    {
+     "tick": 6,
+     "type": "dust"
+    }
+   ],
+   "ik": {},
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "wall_jump video f1-15 (mirrored: our hero faces the wall)",
+    "critique": "refs/motion/wall_jump/CRITIQUE.md",
+    "fixes": [
+     "far arm straight to the wall",
+     "1 px bob + knee flex so the two frames differ at 32 px",
+     "pole hand low and off the wall"
+    ],
+    "speed": 0,
+    "vy": 70,
+    "cleaned": true
+   }
+  },
+  "wall_jump": {
+   "id": "hero.wall_jump",
+   "rig": "hero.v2",
+   "loop": false,
+   "poses": {
+    "wall_jump_0": {
+     "root": [
+      0,
+      -14
+     ],
+     "rot": {
+      "spine": 25,
+      "neck": -15,
+      "shoulder_n": -31.43,
+      "elbow_n": -115.54,
+      "shoulder_f": -60,
+      "elbow_f": -50,
+      "hip_n": -4.35,
+      "knee_n": 73.25,
+      "ankle_n": -8.9,
+      "hip_f": -90.51,
+      "knee_f": 120.51,
+      "ankle_f": -20,
+      "weapon": -8.03
+     }
+    },
+    "wall_jump_1": {
+     "root": [
+      0,
+      -15
+     ],
+     "rot": {
+      "spine": 20,
+      "neck": -12,
+      "shoulder_n": -50.63,
+      "elbow_n": -108.95,
+      "shoulder_f": -135,
+      "elbow_f": -5,
+      "hip_n": 1.41,
+      "knee_n": 36.77,
+      "ankle_n": 11.81,
+      "hip_f": -16.96,
+      "knee_f": 42.72,
+      "ankle_f": 19.24,
+      "weapon": 4.58
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "wall_jump_0",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "wall_jump_1",
+     "ticks": 4,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "wall_kick"
+    }
+   ],
+   "ik": {},
+   "source": {
+    "authored": "hand-keyed (targets + rig IK)",
+    "ref": "wall_jump video f25, f28",
+    "critique": "refs/motion/wall_jump/CRITIQUE.md",
+    "fixes": [
+     "kick leg extended to the wall, spine 25",
+     "launch: both arms forward-up and parallel (no fin behind the head)"
+    ],
+    "speed": 240,
+    "vy": -300,
+    "cleaned": true
+   }
+  }
+ },
+ "source": {
+  "cleaned": true
+ }
+}

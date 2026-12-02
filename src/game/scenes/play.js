@@ -1,17 +1,18 @@
 // The play scene: one room with the player in it. Two instances run in the game: 'hub' (the Ford
 // of Lamps: talk zones, the Descent Gate, rebirth on the Shore) and 'room' (a run day: hazards,
 // death, doors to the next day). This is the R3 spine's room scene moved out of game.js, behind
-// the scene interface of ARCHITECTURE §7.1:
+// the scene interface of ARCHITECTURE §7.1 (R4: the HUD is src/game/hud, run state carries across
+// doors, the Descent Gate leads to the dive, a boon choice can be offered over the room):
 //   { name, enter(opts), exit(), update(dt, tick), frozen(dt, tick), draw(alpha), info() }
 // draw() fills the renderer's lists (world + HUD) but never calls endFrame(): the scene manager
 // adds the fade veil and the menus on top, then ends the frame.
 //
-// The placeholder player (12x28 painted body) and placeholder controller live here until the
-// INTEGRATOR wires PHYS's src/game/player/controller.js (pass deps.createController to createGame).
+// R4 slice (INTEGRATOR): the body is PHYS's controller driven by the combat kit (src/game/combat), the hero is
+// the hero.v2 rig (src/game/hero_view.js), enemies are src/game/enemies stepped in waves, and the one-tick
+// order, the authority over hp / Fading / Embers / Joss and the death timing are in docs/ARCHITECTURE.md §12.3.
 //
 // Owner: SHELL. Browser-side game module (no DOM use, but not on the DOM-free list).
 
-import { approach } from '../../engine/core/math.js';
 import { registerArt, bakeArt, hasArt } from '../../engine/art/registry.js';
 import { PixelBuf, bulge } from '../../engine/art/pixelbuf.js';
 import { MAT } from '../../engine/art/materials.js';
@@ -24,6 +25,9 @@ import { findExit, doorEntry } from '../../engine/world/transition.js';
 import { LAYER } from '../../engine/render/layers.js';
 import { createTypewriter } from '../../engine/ui/typewriter.js';
 import { SPEAKERS, pickLine, fillLine } from './lines.js';
+import { hudState } from '../hud/hud.js';
+import { REALM_AFFLICTION } from '../hud/hud_art.js';
+import { inputCommand } from './menus.js';
 import { MUSIC_FOR } from '../../engine/audio/tracks.js';
 import testRoom from '../rooms/test/test_room.js';
 import hubRoom from './hub_room.js';
@@ -32,6 +36,15 @@ import hubRoom from './hub_room.js';
 import { dressRoom } from '../rooms/dressing.js';
 import { createRoomFx } from '../rooms/fx.js';
 import { createHeroView } from '../hero_view.js';
+// INTEGRATOR R4 slice wiring: the combat kit (attacks, hits, fading health, Joss), the feel bridge
+// (hitstop / shake), the painted combat FX, the realm I enemies and the PHYS controller as the default.
+// Every R4 INTEGRATOR edit in this file is marked "INTEGRATOR R4".
+import { createCombatKit, attachFeel, takeDamage as takeHealth, ATK } from '../combat/index.js';
+import { createCombatFx } from '../fx/index.js';
+import { createEnemySystem } from '../enemies/index.js';
+import { HERO } from '../player/hero/index.js';
+import { createPlayerController, resolveTuning } from '../player/controller.js';
+import { TUNING as PLAYER_TUNING } from '../player/tuning.js';
 
 /** Room registry (INTEGRATOR moves this into src/game/rooms/index.js). Key: id or "realm/id". */
 export const ROOMS = { test: testRoom, hub: hubRoom };
@@ -98,43 +111,12 @@ if (!hasArt('shell.npc.wen')) registerArt({
 });
 
 /**
- * PLACEHOLDER controller (PHYS replaces it; same signature).
+ * INTEGRATOR R4: the R3 placeholder controller is gone. The combat kit needs PHYS's controller (its
+ * tuning `T`, hurt / kill / invulnerable / vault), so the fallback a shell without deps.createController
+ * gets is the real one. The name stays: game.js imports it.
  * @param {typeof TUNING} T
  */
-export function placeholderController(T) {
-  return {
-    /** @param {any} p @param {any} input @param {any} map @param {number} dt @param {any} events */
-    update(p, input, map, dt, events) {
-      const ax = input.axisX();
-      const grounded = p.grounded;
-      if (ax !== 0) p.facing = ax;
-      const mult = grounded ? 1 : T.airControl;
-      if (ax !== 0) {
-        const reversing = p.vx !== 0 && Math.sign(p.vx) !== ax;
-        p.vx = approach(p.vx, ax * T.runSpeed, (reversing ? T.groundDecel : T.groundAccel) * mult * dt);
-      } else p.vx = approach(p.vx, 0, T.groundDecel * mult * dt);
-      p.coyote = grounded ? T.coyote : Math.max(0, p.coyote - 1);
-      if (input.buffered('jump', T.buffer) && p.coyote > 0) {
-        input.consume('jump');
-        if (input.down('down') && p.onOneWay) { p.dropThrough = T.dropThrough; events.emit('player:drop'); }
-        else { p.vy = -T.jumpV0; p.jumping = true; p.coyote = 0; events.emit('player:jump', p.x, p.y); }
-      }
-      if (p.jumping && p.vy < 0 && !input.down('jump')) { p.vy *= T.jumpCut; p.jumping = false; }
-      if (p.vy >= 0) p.jumping = false;
-      p.vy += (p.vy < 0 ? T.gravityRise : T.gravityFall) * dt;
-      const cap = input.down('down') ? T.fastFall : T.maxFall;
-      if (p.vy > cap) p.vy = cap;
-      if (p.moveX(map, p.vx * dt)) p.vx = 0;
-      const wasGrounded = grounded;
-      if (p.moveY(map, p.vy * dt, T.cornerNudge, p.facing)) { if (p.hitY > 0 && !wasGrounded) events.emit('player:land', p.x, p.y, p.vy); p.vy = 0; }
-      if (p.dropThrough > 0) p.dropThrough--;
-      p.contacts(map);
-      if (p.grounded && p.vy > 0) { p.vy = 0; p.ry = 0; }
-      p.landed = !wasGrounded && p.grounded;
-      p.state = p.grounded ? (Math.abs(p.vx) > 1 ? 'run' : 'idle') : (p.vy < 0 ? 'jump' : 'fall');
-    },
-  };
-}
+export function placeholderController(T) { return createPlayerController(resolveTuning(T)); }
 
 /** Input that reads as "nothing held" (dialogue open, transitions, death). Same read API as core input. */
 const NEVER = 1 << 30;
@@ -147,11 +129,28 @@ export const NULL_INPUT = Object.freeze({
 
 /** Display names per realm (WORLD_BIBLE §6) and for the placeholder rooms. */
 const REALM_TITLE = { hub: 'The Ford of Lamps', preta: 'The Hungry Lanterns', naraka: 'The Burning and the Freezing', deva: 'The Gilded Wilt', wheel: 'The Hub of the Wheel' };
-const DAY_STR = Array.from({ length: 50 }, (_, i) => `Day ${i}`);
-const DAY_CARD = Array.from({ length: 50 }, (_, i) => `DAY ${i}`);
-const deathsCache = new Map();
-/** cached "Deaths N" (no per-frame string building) @param {number} n */
-const DEATHS_STR = (n) => { let s = deathsCache.get(n); if (!s) { s = `Deaths ${n}`; deathsCache.set(n, s); } return s; };
+const REALM_CAPS = Object.fromEntries(Object.entries(REALM_TITLE).map(([k, v]) => [k, v.toUpperCase()]));
+/** DESIGN_LOCK player.fading_health: 80% of a hit becomes Fading, which drains 10 HP/s after 30 f */
+// INTEGRATOR R4: read from the controller's tuning (src/game/player/tuning.js, itself checked against the JSON),
+// which is what the combat kit runs on, so shell.mjs `hud-numbers` pins the numbers the game really uses.
+const FADING = Object.freeze({ convert: PLAYER_TUNING.fadingHealth.convertPct / 100, delay: PLAYER_TUNING.fadingHealth.drainDelayF, perTick: PLAYER_TUNING.fadingHealth.drainHpPerS / 60 });
+/** DESIGN_LOCK player.ember: regen 240 f */
+const EMBER_REGEN = PLAYER_TUNING.ember.regenF;
+/** DESIGN_LOCK palettes.hero.heart_light: radius 72 px at full HP, 32 px at 10% */
+const HEART_R_FULL = 72, HEART_R_LOW = 32;
+/** Joss that fills the Craving meter (DESIGN_LOCK run.realm_afflictions.preta_craving.greed_threshold_joss) */
+const GREED_JOSS = 300;
+/** The numbers above, for tools/checks/shell.mjs `hud-numbers` (compared with DESIGN_LOCK.json). */
+export const HUD_NUMBERS = Object.freeze({ fadingConvertPct: FADING.convert * 100, fadingDelayF: FADING.delay, fadingDrainPerS: FADING.perTick * 60, emberRegenF: EMBER_REGEN, heartRadiusFull: HEART_R_FULL, heartRadiusLow: HEART_R_LOW, greedJoss: GREED_JOSS });
+/** 'lantern_street' -> 'Lantern Street' (cached; rooms may carry their own display name later) */
+const roomNames = new Map();
+const roomName = (id) => { let s = roomNames.get(id); if (!s) { s = String(id).split('/').pop().split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); roomNames.set(id, s); } return s; };
+/** INTEGRATOR R4: who the death screen names for an enemy hit (enemies.attackInfo(...).kind / source.type) */
+const ENEMY_KILLER = { bite: 'a Needle-Neck', dive: 'a Lantern Moth', coin: "a Bone Broker's coin", paper: 'burning paper', needle_neck: 'a Needle-Neck', lantern_moth: 'a Lantern Moth', bone_broker: 'a Bone Broker' };
+/** INTEGRATOR R4: ticks between a wave's last death and the next wave stepping in. NOT LOCKED (DESIGN_LOCK has no number). */
+const WAVE_GAP_F = 50;
+/** INTEGRATOR R4: the rest censer gives back this share of max HP, once per visit. NOT LOCKED (DESIGN_LOCK names the rest room, not the amount). */
+const REST_HEAL_PCT = 0.4;
 const HAZARD_KILLER = { [MAT.SPIKES]: 'the spikes', [MAT.FLAME]: 'the fire', [MAT.SLAG]: 'the slag', [MAT.ICE]: 'the ice' };
 
 /**
@@ -174,22 +173,75 @@ const HAZARD_KILLER = { [MAT.SPIKES]: 'the spikes', [MAT.FLAME]: 'the fire', [MA
 export function createPlayScene(kind, sh) {
   const { renderer, input, loop, events, ui } = sh;
   const controller = sh.makeController(TUNING);
+  /** the controller's full tuning (resolveTuning): fading health, ember, combat frame counts */
+  const T = controller.T;
   const camera = createCamera();
-  const fx = createRoomFx({ events });                                                    // INTEGRATOR
+  const fx = createRoomFx({ events, land: false });                                       // INTEGRATOR (R4: the landing puff is combat FX's painted one)
   const hero = createHeroView({ renderer, events, key: `hero.rig.${kind}` });             // INTEGRATOR
+  // ---- INTEGRATOR R4: combat kit, enemies, combat FX, feel -------------------------------------------
+  // One kit / enemy system / FX runtime per play scene (nothing module-level; the FX gate on enter/exit, the
+  // kit and the enemies only emit). The hit system is the kit's; the enemies submit into it.
+  /** @type {any} */ let enemies = null;
+  const kit = createCombatKit({
+    events, controller, seed: 1, god: sh.god,
+    // an enemy box reached the hero: remember who (the death screen names it), then let the enemy system decide
+    // the damage (the Lunge-Bite takes 10 Joss from the purse instead when it holds 10 or more)
+    beforePlayerHurt: (hit, p) => {
+      const a = enemies.attackInfo(hit.attackId);
+      if (!a) return undefined;
+      lastHurtBy = ENEMY_KILLER[a.kind] ?? ENEMY_KILLER[a.source?.type] ?? 'the hungry';
+      return enemies.beforePlayerHurt(hit, p, p);
+    },
+  });
+  enemies = createEnemySystem({ events, hits: kit.hits, steadyTelegraphs: !!sh.settings?.steadyTelegraphs, onDropJoss: (x, y, n, id) => { kit.joss.drop(x, y, n, id); return true; } });
+  const cfx = createCombatFx({ events, seed: 1, kneelF: T.combat.deathKneelF, deathF: T.combat.deathF });
+  cfx.setHero(() => hero.buf(), HERO.buf.ax, HERO.buf.ay);
+  // ONE feel bridge and ONE audio bridge per bus (two play scenes share it): hitstop -> loop, shake -> the active camera
+  if (!sh.feel) {
+    sh.feel = attachFeel({ events, loop, camera: () => sh.camera ?? null, shakeScale: () => sh.settings?.screenShake ?? 1 });
+    // audio cues for actions the audio engine has no listener for (existing recipes only; positional)
+    events.on('x:swing', (k, x, y) => events.emit('sfx', k === ATK.C3 ? 'slash_heavy' : 'slash_light', x, y - 14));
+    events.on('x:vault', (x, y) => events.emit('sfx', 'dash', x, y));
+    events.on('x:plunge', (x, y) => events.emit('sfx', 'dash', x, y));
+    events.on('x:plunge-land', (x, y) => events.emit('sfx', 'hit_stone', x + 6, y + 28));
+    events.on('player:wall-jump', (x, y) => events.emit('sfx', 'jump', x, y));
+    events.on('x:stagger', () => events.emit('sfx', 'hit_stone'));
+    events.on('x:recover', () => events.emit('sfx', 'lamp_light'));
+    events.on('projectile:spawn', (id, what, x, y) => events.emit('sfx', what === 'coin' ? 'coin_ricochet' : 'paper_burn', x, y));
+    events.on('room:clear', () => events.emit('sfx', 'bell'));
+  }
+  /** waves: the room's enemy markers step in wave by wave; 'room:clear' after the last */
+  let wave = 0, lastWave = -1, waveGap = 0, cleared = true, deathSent = false, dieSent = false, inStop = false, rested = false;
+  /** what the run mirror last held (a cheat that edits sh.run is taken over by the body) */
+  const mirror = { joss: 0, embers: 3 };
   /** @type {any} */ let room = null;
   /** @type {any} */ let baked = null;
   /** @type {any} */ let player = null;
   const heart = { x: 0, y: 0, z: 18, radius: 72, color: 0x2fd3e0, intensity: 0.6, flicker: 0 };
   const followTg = { cx: 0, feetY: 0, vx: 0, vy: 0, facing: 1, grounded: false, landed: false, lookY: 0, idle: false };
-  let t = 0, lagHp = TUNING.maxHp, lagHold = 0, dead = false, lastHurtBy = 'the dark', stepAcc = 0;
+  let t = 0, lastHurtBy = 'the dark', stepAcc = 0;
+  const hs = hudState();
   let cardTicks = 0, cardTitle = '', cardSub = '';
   /** @type {{ id: string, rect: number[], npc: string | null }[]} */ let zones = [];
   /** @type {{ id: string, rect: number[], npc: string | null } | null} */ let zone = null;
   /** @type {null | { speaker: string, portrait: any, text: string, tw: ReturnType<typeof createTypewriter>, lineId: string }} */
   let dlg = null;
   /** @type {{ region: any, x: number, y: number, npc: string }[]} */ let npcs = [];
+  /** a room's own runtime (def.hooks.runtime): flames, pennants, NPC bodies... (R4 HUB contract request) @type {any} */
+  let rt = null;
   const npcRegions = { bo: renderer.atlas.add('shell.npc.bo', bakeArt('shell.npc.bo', {}, 1)), wen: renderer.atlas.add('shell.npc.wen', bakeArt('shell.npc.wen', {}, 1)) };
+  /** damage outside the hit system (pits, the hurt cheat): HP down, 80% of it becomes Fading (combat/health.js, DESIGN_LOCK fading_health) */
+  function takeDamage(n) {
+    takeHealth(player, n, T.fadingHealth);
+    if (player.hp <= 0 && !player.dead) kit.killPlayer(player);
+  }
+  /** INTEGRATOR R4: spawn the markers of one wave (moths at their hover row; walkers snap to the ground) */
+  function spawnWave(w) {
+    const made = enemies.spawnFromRoom(room, { wave: w });
+    // later waves step out of a puff of burning-paper embers (the enemies' own seeded fx stream)
+    if (w > 0) for (const e of made) for (let k = 0; k < 12; k++) enemies.fx.ember(e.cx + ((k * 5) % 13) - 6, e.body.y + ((k * 7) % Math.max(1, e.h)));
+    return made.length;
+  }
 
   function spawnPlayer(px, py) {
     const p = /** @type {any} */ (new Mover({ x: Math.round(px - 6), y: Math.round(py - 28), w: 12, h: 28 }));
@@ -197,6 +249,7 @@ export function createPlayScene(kind, sh) {
     p.depenetrate(room.map, 32);
     p.contacts(room.map);
     p.prevX = p.x; p.prevY = p.y;
+    kit.initPlayer(p);                                                    // INTEGRATOR R4: combat fields + the hero's own onHit
     return p;
   }
 
@@ -215,7 +268,7 @@ export function createPlayScene(kind, sh) {
       const rect = [m.x, m.y, (m.w ?? 1) * 16, (m.h ?? 1) * 16];
       const npc = typeof m.id === 'string' && m.id.startsWith('npc:') ? m.id.slice(4) : null;
       zones.push({ id: m.id, rect, npc });
-      if (npc && npcRegions[npc]) {
+      if (npc && npcRegions[npc] && !room.def.hooks?.npcs) {      // a room that draws its own NPC bodies says so
         const reg = npcRegions[npc];
         // stand on the ground below the zone's centre
         const cx = rect[0] + rect[2] / 2, gy = room.map.groundBelow(cx, rect[1], 160, true);
@@ -232,10 +285,17 @@ export function createPlayScene(kind, sh) {
     const line = pickLine(npc, st, m.seenLines);
     if (!line) return false;
     const sp = SPEAKERS[npc] ?? { name: npc, portrait: null };
-    const text = ui.wrap(fillLine(line.text, st), 'body', 600 - 56 - 20);
-    dlg = { speaker: sp.name, portrait: npcRegions[npc] ?? sp.portrait, text, tw: createTypewriter(text, { cps: 42 }), lineId: line.id };
+    const text = ui.wrap(fillLine(line.text, st), 'body', 600 - 64 - 22);
+    dlg = { speaker: sp.name, portrait: sh.hud ? sh.hud.portrait(npc) : (npcRegions[npc] ?? sp.portrait), text, tw: createTypewriter(text, { cps: 42 }), lineId: line.id };
     if (line.once && !m.seenLines.includes(line.id)) { m.seenLines.push(line.id); sh.persist(); }
     return true;
+  }
+
+  // R4 (contract request RENDER -> SHELL): footsteps and landings ring the water under the hero. Called from the
+  // sim tick with that tick, so the rings are a pure function of (birth tick, frame tick): deterministic under step(n).
+  if (typeof renderer.ripple === 'function') {
+    events.on('player:step', (x, y) => { if (sh.manager.current() === scene) renderer.ripple(x, y, 0.6, loop.tick); });
+    events.on('player:land', (x, y) => { if (sh.manager.current() === scene && player) renderer.ripple(x + 6, y + 28, 1, loop.tick); });
   }
 
   const scene = {
@@ -247,85 +307,145 @@ export function createPlayScene(kind, sh) {
       const parsed = parseRoom(def);
       if (parsed.errors.length) throw new Error(`room '${want}' is invalid:\n  ${parsed.errors.join('\n  ')}`);
       room = parsed;
+      if (kind === 'room' && sh.run) { if (opts.day !== undefined && opts.day !== null && opts.day !== '') sh.run.day = Math.max(1, Math.min(49, Number(opts.day))); sh.run.realm = room.realm; }
       const visits = sh.run ? (sh.run.visits[room.id] = (sh.run.visits[room.id] ?? -1) + 1) : 0;
       const roomSeed = sh.streams().seedFor(`room:${room.id}`, visits);
       baked = bakeRoom(room, roomSeed);
       dressRoom(room, baked, roomSeed);                                   // INTEGRATOR: far / front / fg layers + glyphs
+      // R4: room hooks (contract request HUB -> SHELL). hooks.bake repaints / replaces baked.layers and appends lights
+      const hooks = room.def.hooks ?? null;
+      if (hooks?.bake) hooks.bake(room, baked, roomSeed);
       renderer.setPalette(paletteFor(room.env.palette));
       renderer.setEnv(room.env);
       renderer.setSun(room.env.sun);                                      // INTEGRATOR: per-room sun (undefined = the recipe key)
       renderer.setRoom(baked.layers);
       const num = (v) => (v === undefined || v === null || v === '' ? null : Number(v));
       // INTEGRATOR: arriving through a door puts the body just inside that door (doorEntry), facing in
-      const door = opts.spawn && !room.spawns[opts.spawn] ? doorEntry(room, opts.spawn, 12, 28) : null;
+      // (a spawn id the room has neither as a spawn nor as a door falls back to 'start': the rebirth asks
+      // for 'shore', which a hub may not define)
+      const isDoor = opts.spawn && !room.spawns[opts.spawn] && room.doors.some((d) => d.id === opts.spawn);
+      const door = isDoor ? doorEntry(room, opts.spawn, 12, 28) : null;
       const s = door ? { x: door.x + 6, y: door.y + 28 } : ((opts.spawn && room.spawns[opts.spawn]) || room.spawns.start);
+      kit.reset(roomSeed);                                                // INTEGRATOR R4: before the body exists (initPlayer runs in spawnPlayer)
       player = spawnPlayer(num(opts.x) ?? s.x, num(opts.y) ?? s.y);
       if (door) player.facing = door.facing;
+      sh.camera = camera;                                                 // INTEGRATOR R4: the feel bridge shakes the active scene's camera
       camera.setBounds(0, 0, room.pxW, room.pxH);
       camera.setZones(cameraZones(room));                                 // INTEGRATOR
       camera.snapTo(player.x + 6, player.y + 28 - 40);
       fx.enter(room, roomSeed);                                           // INTEGRATOR
+      // INTEGRATOR R4: combat FX, enemies (wave 0 now, the rest step in as the wave before dies)
+      cfx.enter({ seed: roomSeed });
+      enemies.steadyTelegraphs = !!sh.settings?.steadyTelegraphs;        // Options > accessibility, read at every room
+      enemies.reset(room.map, { seed: roomSeed, tick: loop.tick, fallIn: opts.via === 'dive' });
+      lastWave = -1; for (const m of room.enemies) lastWave = Math.max(lastWave, m.wave ?? 0);
+      wave = 0; waveGap = 0; cleared = lastWave < 0; deathSent = false; dieSent = false; inStop = false; rested = false;
+      if (lastWave >= 0) {
+        const view = enemies.view(renderer), seen = new Set();
+        for (const m of room.enemies) if (!seen.has(m.enemy)) { seen.add(m.enemy); view.prewarm(m.enemy); }   // every wave's types, not only wave 0's
+        spawnWave(0);
+      }
+      if (rt) { rt.exit?.(); rt = null; }
+      rt = hooks?.runtime ? hooks.runtime({ renderer, events, room, baked, seed: roomSeed }) : null;
       hero.reset(player, room.map);                                       // INTEGRATOR
       buildZones();
-      t = 0; dead = false; lagHp = player.hp; lagHold = 0; dlg = null; zone = null; stepAcc = 0;
+      t = 0; dlg = null; zone = null; stepAcc = 0;
+      // R4: a run's health carries from room to room (the hub always wakes you whole)
+      // INTEGRATOR R4: so do Fading, Embers and the purse; the body is the authority while a room runs
+      if (kind === 'room' && sh.run) {
+        const run = sh.run;
+        if (opts.via) { player.hp = Math.max(1, Math.min(player.maxHp, run.hp)); player.fading = Math.min(player.maxHp - player.hp, run.fading ?? 0); player.fadeDelay = 0; player.emberT = run.emberT ?? 0; }
+        player.ember = Math.max(0, Math.min(T.ember.max, run.embers ?? T.ember.max)); player.joss = run.joss ?? 0;
+        mirror.joss = run.joss = player.joss; mirror.embers = run.embers = player.ember;
+      }
       if (opts.hp !== undefined && opts.hp !== null) player.hp = Math.max(1, Math.min(player.maxHp, Number(opts.hp)));
+      if (sh.choice) sh.choice.hide();
       // the title card only on in-game arrivals (harness gotos stay clean for other builders' captures)
       cardTicks = opts.via ? 150 : 0;
-      cardTitle = kind === 'hub' ? 'THE FORD OF LAMPS' : DAY_CARD[Math.max(0, Math.min(49, sh.run?.day ?? 1))];
-      cardSub = kind === 'hub' ? (opts.rebirth ? 'You surface in the pool.' : 'Between death and birth.') : (REALM_TITLE[room.realm] ?? room.id);
+      // the arrival card names the place; the day itself lives in the HUD's counter
+      cardTitle = kind === 'hub' ? '' : (REALM_CAPS[room.realm] ?? roomName(room.id).toUpperCase());
+      cardSub = kind === 'hub' ? (opts.rebirth ? 'You surface in the pool.' : 'Between death and birth.') : roomName(room.id);
       loop.resetAccumulator();
       events.emit('room:enter', room.id);
       sh.audio.ambience(room.env.palette);
       sh.audio.music(kind === 'hub' ? 'hub' : MUSIC_FOR[room.realm] ?? null);
       if (kind === 'hub' && opts.rebirth) openTalk('bo', true);
     },
-    exit() { fx.exit(); },                                               // INTEGRATOR
+    exit() {                                                               // INTEGRATOR (fx) + R4 run carry
+      fx.exit(); cfx.exit();
+      if (rt) { rt.exit?.(); rt = null; }
+      if (kind === 'room' && sh.run && player) { const run = sh.run; run.hp = Math.max(1, player.hp); run.fading = player.fading ?? 0; run.embers = player.ember; run.emberT = player.emberT; run.joss = player.joss; }
+    },
     /** @param {number} dt @param {number} tick */
     update(dt, tick) {
       if (!player) return;
       t++;
       if (cardTicks > 0) cardTicks--;
-      const locked = sh.manager.busy() || dlg !== null || dead;
+      const choosing = !!(sh.choice && sh.choice.open);
+      const dead = !!player.dead;
+      const locked = sh.manager.busy() || dlg !== null || dead || choosing;
       const inp = locked ? NULL_INPUT : input;
+      inStop = false;
+      const run = kind === 'room' ? sh.run : null;
+      // a cheat (or a boon, later) that edits the run's purse / Embers is taken over by the body
+      if (run) { if (run.joss !== mirror.joss) player.joss = run.joss; if (run.embers !== mirror.embers) player.ember = Math.max(0, Math.min(T.ember.max, run.embers)); }
       player.prevX = player.x; player.prevY = player.y;
-      controller.update(player, inp, room.map, dt, events);
+      // INTEGRATOR R4: the combat kit's fixed order (src/game/combat/index.js). kit.update REPLACES controller.update:
+      // attacks + movement, fading health, Ember regen, Joss motes. Then the enemies move, then every box of the
+      // tick resolves at once (hit order: attack id, then owner id), then the attackers learn what connected.
+      kit.update(player, inp, room.map, dt, tick);
+      enemies.update(dt, tick, { map: room.map, player, lights: baked.lights, wallet: player });
+      kit.submit(player);
+      enemies.submit(kit.hits);
+      kit.resolve(player);
+      enemies.afterResolve(kit.hits);
       if (player.iframes > 0) player.iframes--;
-      // hazards (room scenes): 10 damage, i-frames, the killer is the hazard's material
-      // INTEGRATOR: hazardTouch (only the spike half of the tile) + the controller's knockback / i-frames
-      if (!dead && !sh.god() && player.iframes === 0 && room.map.hazardTouch(player.x, player.y, player.w, player.h)) {
-        const hit = typeof controller.hurt === 'function' ? controller.hurt(player, player.x + 6 + player.facing * 8) : true;
-        if (hit) {
-          player.hp = Math.max(0, player.hp - 10); if (player.iframes === 0) player.iframes = TUNING.hurtIframes;
-          lastHurtBy = hazardName(player);
-          events.emit('player:hurt', 10, player.x + 6, player.y + 28);
-        }
+      // hazards (room scenes): 10 damage through the kit (i-frames, knockback, Fading, the 8 f stop, 'player:hurt');
+      // the killer is the hazard's material. hazardTouch reads only the spike half of the tile.
+      if (!player.dead && room.map.hazardTouch(player.x, player.y, player.w, player.h)) {
+        if (kit.hurtPlayer(player, 10, player.x + 6 + player.facing * 8, player.y + 28)) lastHurtBy = hazardName(player);
       }
-      // the heart-light's lagging "fading" segment
-      if (lagHp > player.hp) { if (lagHold < 30) lagHold++; else lagHp = Math.max(player.hp, lagHp - 0.6); } else { lagHp = player.hp; lagHold = 0; }
+      // a harness that zeroes hp (cheat 'hp' 0) dies through the same door as a hit
+      if (!player.dead && player.hp <= 0) kit.killPlayer(player);
+      // waves: the next one steps in WAVE_GAP_F ticks after the last enemy of this one went down
+      if (!cleared && !player.dead && enemies.alive() === 0) {
+        if (wave < lastWave) { if (++waveGap >= WAVE_GAP_F) { waveGap = 0; wave++; if (spawnWave(wave) > 0) events.emit('sfx', 'telegraph'); } }
+        else if (enemies.count() === 0) { cleared = true; events.emit('room:clear', room.id); if (lastWave >= 0) events.emit('ui:toast', 'The street is quiet.'); }
+      }
+      // the swap cools down; the run mirrors the body (HUD, door carry, harness info)
+      if (run) {
+        if (run.swapCd > 0) run.swapCd--;
+        run.joss = mirror.joss = player.joss; run.embers = mirror.embers = player.ember; run.emberT = player.emberT;
+      }
       // INTEGRATOR: the rig (footsteps come from the run clip's events now) and the room FX
       hero.update(player, tick);
+      cfx.tick(player, tick);                                             // INTEGRATOR R4: after kit.resolve, same tick (impact FX start on the hit's tick)
       fx.update(dt, tick, player);
+      if (rt) rt.update(dt, tick, player);
       // fell out of the world: back to the start (spine behaviour)
       // R3 FIXER: HP carries over (a pit is no free heal) and the fall costs PIT_DAMAGE unless god mode;
       // the death check below then runs as for any other hurt
-      if (player.y > room.pxH + 64) {
-        const s = room.spawns.start, hp = player.hp, maxHp = player.maxHp;
-        player = spawnPlayer(s.x, s.y); player.maxHp = maxHp;
-        const hurt = kind === 'room' && !sh.god();
-        player.hp = hurt ? Math.max(0, hp - PIT_DAMAGE) : hp;
-        if (hurt) { lastHurtBy = 'the fall'; events.emit('player:hurt', PIT_DAMAGE, player.x + 6, player.y + 28); }
+      // INTEGRATOR R4: a fresh body at the start (movement state clean), the run's numbers carried over by hand
+      if (player.y > room.pxH + 64 && !player.dead) {
+        const s = room.spawns.start, o = player;
+        player = spawnPlayer(s.x, s.y);
+        player.maxHp = o.maxHp; player.hp = o.hp; player.fading = o.fading; player.fadeDelay = o.fadeDelay; player.ember = o.ember; player.emberT = o.emberT; player.joss = o.joss; player.swings = o.swings;
+        if (kind === 'room' && !sh.god()) { takeDamage(PIT_DAMAGE); lastHurtBy = 'the fall'; events.emit('player:hurt', PIT_DAMAGE, player.x + 6, player.y + 28); }
         camera.snapTo(player.x + 6, player.y); hero.reset(player, room.map);
       }
-      // death (room scenes). Not while a transition runs: manager.go() would refuse it and the
-      // scene would stay latched dead; the check repeats every tick, so it fires once the fade ends.
-      if (!dead && player.hp <= 0 && !sh.manager.busy()) {
-        dead = true; player.state = 'dead';
-        events.emit('player:die', 0);
-        sh.onDeath({ killer: lastHurtBy, realm: room.realm, day: sh.run?.day ?? 1, room: room.id });
+      // death. INTEGRATOR R4: the kit owns dying (player.dead, deadTicks, 'x:player-dead'); the scene announces it
+      // once ('player:die': the death sound) and hands over to the death scene only when the kneel and the
+      // dissolve have played (TUNING.combat.deathF ticks). Not while a transition runs: manager.go() would
+      // refuse it; the check repeats every tick, so it fires once the fade ends.
+      if (player.dead && !dieSent) { dieSent = true; events.emit('player:die', 0); }
+      if (player.dead && !deathSent && player.deadTicks >= T.combat.deathF && !sh.manager.busy()) {
+        deathSent = true;
+        if (kind === 'room') sh.onDeath({ killer: lastHurtBy, realm: room.realm, day: sh.run?.day ?? 1, room: room.id });
+        else { kit.player.revive(player, player.maxHp); hero.reset(player, room.map); deathSent = false; dieSent = false; }   // the hub cannot kill: wake again
       }
       // leaving through a side door: the next day (room) or the descent (hub)
       // INTEGRATOR: PHYS's findExit (fully past the edge, within the door's rows)
-      if (!dead && !sh.manager.busy()) {
+      if (!player.dead && !sh.manager.busy()) {
         const door = findExit(room, player);
         if (door) { events.emit('door:open', door.id); sh.onDoor(kind, door, room); }
       }
@@ -335,7 +455,11 @@ export function createPlayScene(kind, sh) {
         const z = zones[i], r = z.rect;
         if (player.x < r[0] + r[2] && player.x + player.w > r[0] && player.y < r[1] + r[3] && player.y + player.h > r[1]) { zone = z; break; }
       }
-      if (dlg) {
+      if (choosing) {
+        sh.choice.update();
+        const c = inputCommand(input);
+        if (c) { const r = sh.choice.command(c); if (typeof r === 'number') { input.consume('jump'); events.emit('ui:toast', 'The light is taken.'); events.emit('pickup', 'boon', r); } }
+      } else if (dlg) {
         const blips = dlg.tw.update(1);
         if (blips) events.emit('sfx', 'ui_blip');
         if (input.pressed('jump') || input.pressed('interact') || input.pressed('attack')) {
@@ -345,6 +469,13 @@ export function createPlayScene(kind, sh) {
       } else if (!locked && !sh.manager.busy() && zone && (input.pressed('interact') || input.pressed('up'))) {
         // busy() re-read: findExit above may have started a transition THIS tick (gate fired twice, R3 FIXER)
         if (zone.npc) { if (openTalk(zone.npc)) events.emit('sfx', 'ui_select'); }
+        else if (zone.id === 'rest:censer') {
+          // INTEGRATOR R4: the rest room's censer (PRETA trigger): once per visit, REST_HEAL_PCT of max HP, Fading cleared
+          if (!rested && player.hp < player.maxHp) {
+            rested = true; player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * REST_HEAL_PCT)); player.fading = 0;
+            events.emit('player:heal', player.hp); events.emit('ui:toast', 'The smoke carries some of it off.');
+          } else events.emit('sfx', 'ui_back');
+        }
         else if (zone.id === 'gate') {
           // the Descent Gate: interact is the same as walking out through the gate's door
           const door = room.doors.find((d) => d.side === 'right') ?? room.doors[0];
@@ -361,6 +492,11 @@ export function createPlayScene(kind, sh) {
      *  keeps blending prev -> cur and the hero and camera shimmer on >60 Hz displays (R3 FIXER). */
     frozen() {
       if (!player) return;
+      inStop = true;                                                      // INTEGRATOR R4: enemies draw at alpha 1 while the sim stands (no interpolation shimmer)
+      // INTEGRATOR R4: the enemies' hit flash runs on the LOOP clock (DESIGN_LOCK hit_flash: 2 f white, then the tint),
+      // like the hero's: counted on sim ticks it stayed pure white, and bloomed, for the whole 3-10 f stop.
+      // flashT is presentation state only (nothing in the sim reads it).
+      for (const e of enemies.enemies) if (e.flashT > 0) e.flashT--;
       player.prevX = player.x; player.prevY = player.y;
       camera.px = camera.x; camera.py = camera.y;
     },
@@ -373,13 +509,29 @@ export function createPlayScene(kind, sh) {
       for (const l of baked.lights) renderer.addLight(l);
       for (let i = 0; i < npcs.length; i++) { const n = npcs[i]; renderer.sprite(n.region, n.x, n.y, LAYER.ACTORS, 120, n.x > player.x); }
       const px = Math.round(player.prevX + (player.x - player.prevX) * alpha), py = Math.round(player.prevY + (player.y - player.prevY) * alpha);
-      const blink = !dead && player.iframes > 0 && ((player.iframes >> 2) & 1) === 1;
-      if (!blink) hero.draw(px + 6, py + 28);                             // INTEGRATOR: the rig replaces placeholder.player
+      // INTEGRATOR R4: enemies (their own lights first: ember bellies, moth lanterns, burning paper)
+      enemies.lights(renderer);
+      enemies.draw(renderer, inStop ? 1 : alpha);
+      // the i-frame blink starts when the knockback lock ends (the hurt pose itself is never hidden);
+      // the death dissolve owns the body from deadTicks 20 (cfx.heroHidden)
+      const hidden = cfx.heroHidden();
+      const blink = !player.dead && player.iframes > 0 && !(player.hurtLock > 0) && ((player.iframes >> 2) & 1) === 1;
+      if (!blink && !hidden) hero.draw(px + 6, py + 28, loop.tick);       // INTEGRATOR: the rig replaces placeholder.player
       fx.draw(renderer);                                                   // INTEGRATOR: particles, cloth, chains, chain lamps
+      cfx.draw(renderer, loop.tick, player);                               // INTEGRATOR R4: smears, sparks, rings, dust, afterimages, the dissolve
+      kit.joss.draw(renderer, loop.tick);
+      if (rt) rt.draw(renderer, loop.tick, cam, player);
       // pillar 2: the heart-light's radius IS the hero's health (72 px at full)
       const f = player.maxHp > 0 ? Math.max(0, player.hp / player.maxHp) : 0;
-      heart.x = px + 6; heart.y = py + 12; heart.radius = 20 + 52 * f; heart.intensity = 0.3 + 0.3 * f;
-      renderer.addLight(heart);
+      // R4 (contract request HERO ANIMATOR -> SHELL): the hero view owns the heart-light when it has one (it sits on
+      // the painted heart and gutters with the death clip); else the scene's own, with the same DESIGN_LOCK numbers
+      if (hero.heart) { if (!hidden) renderer.addLight(hero.heart); heart.radius = hero.heart.radius; }   // the dissolving body carries its own guttering light
+      else {
+        heart.x = px + 6; heart.y = py + 12; heart.intensity = 0.3 + 0.3 * f;
+        // DESIGN_LOCK heart_light: 72 px at full HP down to 32 px at 10%, then guttering toward nothing
+        heart.radius = f >= 0.1 ? HEART_R_LOW + (HEART_R_FULL - HEART_R_LOW) * ((f - 0.1) / 0.9) : Math.max(8, HEART_R_LOW * (f / 0.1));
+        renderer.addLight(heart);
+      }
       sh.audio.setListener(cam.x + 320, cam.y + 180);
       drawHud(cam);
     },
@@ -389,14 +541,29 @@ export function createPlayScene(kind, sh) {
         realm: room?.realm ?? null, room: room?.id ?? null,
         cam: { x: Math.round(camera.x * 100) / 100, y: Math.round(camera.y * 100) / 100 },
         player: p && { x: p.x, y: p.y, vx: Math.round(p.vx * 100) / 100, vy: Math.round(p.vy * 100) / 100, state: p.state, hp: p.hp, maxHp: p.maxHp, facing: p.facing, grounded: p.grounded, ...heroInfo() },
-        enemies: [],
-        play: { fx: fx.info(), zone: zone?.id ?? null, dialogue: dlg ? { speaker: dlg.speaker, line: dlg.lineId, shown: dlg.tw.shown, done: dlg.tw.done } : null, card: cardTicks > 0 ? cardTitle : null, heartRadius: Math.round(heart.radius), dead },
+        enemies: enemies.info(),
+        play: { fading: Math.round((p?.fading ?? 0) * 10) / 10, combat: p ? kit.info(p) : null, cfx: cfx.info(), wave: lastWave < 0 ? null : { now: wave, last: lastWave, alive: enemies.alive(), cleared }, feel: sh.feel ? { stops: sh.feel.stops, frames: sh.feel.frames, lastStop: sh.feel.lastStop, lastTrauma: sh.feel.lastTrauma, hitstopLeft: loop.hitstopLeft() } : null, choice: sh.choice ? sh.choice.info() : null, fx: fx.info(), zone: zone?.id ?? null, dialogue: dlg ? { speaker: dlg.speaker, line: dlg.lineId, shown: dlg.tw.shown, done: dlg.tw.done } : null, card: cardTicks > 0 ? cardTitle : null, heartRadius: Math.round(heart.radius), dead: !!p?.dead },
       };
     },
     // ---- hooks for cheats and the shell -----------------------------------------------------
     player: () => player,
     room: () => room,
     talk: (npc) => openTalk(npc),
+    /** damage through the real path (Fading health, the death line): the seam for combat / enemies. @param {number} n @param {string} [by] who the death screen names */
+    hurt: (n, by = 'the dark') => { if (player && !player.dead) { lastHurtBy = String(by); takeDamage(Number(n) || 10); } return player ? player.hp : 0; },
+    /** INTEGRATOR R4: cheat('kill-all') and the harness */
+    enemies: () => enemies,
+    kit: () => kit,
+    /** named places a harness can warp to: triggers, doors, spawns (returns the body's new top-left or null) */
+    place(name) {
+      if (!room) return null;
+      const tr = room.markers.find((m) => m.type === 'trigger' && m.id === name);
+      if (tr) return { x: Math.round(tr.x + ((tr.w ?? 1) * 16) / 2 - 6), y: Math.round(tr.y + (tr.h ?? 1) * 16 - 28), kind: 'trigger' };
+      const d = room.doors.find((x) => x.id === name) ?? (name === 'exit' ? room.doors.find((x) => x.to && x.side === 'right') ?? room.doors.find((x) => x.to) : null);
+      if (d) { const e = doorEntry(room, d.id, 12, 28); return { x: e.x, y: e.y, kind: 'door', side: d.side, id: d.id }; }
+      const sp = room.spawns[name];
+      return sp ? { x: Math.round(sp.x - 6), y: Math.round(sp.y - 28), kind: 'spawn' } : null;
+    },
     teleport(x, y) {
       if (!player) return;
       player.x = player.prevX = Math.round(Number(x)); player.y = player.prevY = Math.round(Number(y)); player.rx = player.ry = 0;
@@ -416,23 +583,25 @@ export function createPlayScene(kind, sh) {
 
   /** @param {{ x: number, y: number }} cam */
   function drawHud(cam) {
-    const U = ui.UIC;
-    ui.heartLight(6, 6, player.hp, player.maxHp, lagHp, t);
-    if (kind === 'room') {
-      ui.print(DAY_STR[Math.max(0, Math.min(49, sh.run?.day ?? 1))], 632, 8, 'body', U.text, U.ink0, -1, 2, -1, 'stone');
-      ui.print(REALM_TITLE[room.realm] ?? room.id, 632, 19, 'small', U.dim, U.ink0, -1, 2, -1, 'stone');
-    } else {
-      ui.print(REALM_TITLE.hub, 632, 8, 'body', U.text, U.ink0, -1, 2, -1, 'stone');
-      ui.print(DEATHS_STR(sh.save.meta.deaths), 632, 19, 'small', U.dim, U.ink0, -1, 2, -1, 'stone');
+    const U = ui.UIC, run = sh.run;
+    hs.hp = player.hp; hs.maxHp = player.maxHp; hs.fading = player.fading ?? 0;
+    hs.mode = kind === 'hub' ? 'hub' : 'room';
+    // INTEGRATOR R4: Embers and the purse are the body's (the kit spends and re-kindles them); sh.run mirrors them
+    hs.embers = player.ember ?? 3; hs.emberMax = T.ember.max; hs.emberT = (player.emberT ?? 0) / EMBER_REGEN;
+    if (run) { hs.masks = run.masks; hs.activeMask = run.activeMask; hs.swapCd = run.swapCd; hs.swapCdMax = run.swapCdMax; }
+    hs.joss = player.joss ?? 0; hs.day = Math.max(0, Math.min(49, run?.day ?? 2)); hs.place = REALM_CAPS[room.realm] ?? '';
+    hs.beads = sh.save.meta.deaths;
+    hs.affliction = kind === 'room' ? (REALM_AFFLICTION[room.realm] ?? null) : null;
+    hs.afflictionValue = hs.affliction === 'craving' ? Math.min(1, hs.joss / GREED_JOSS) : run ? run.affliction : 0;
+    if (sh.hud) sh.hud.draw(hs, t);
+    if (cardTicks > 0 && !(sh.choice && sh.choice.open)) {
+      if (cardTitle) { ui.print(cardTitle, 320, 64, 'display', 0, -1, -1, 1, -1, 'stone'); ui.print(cardSub, 320, 84, 'body', U.text, U.ink0, -1, 1, -1, 'stone'); }
+      else ui.print(cardSub, 320, 38, 'body', U.text, U.ink0, -1, 1, -1, 'stone');
     }
-    if (cardTicks > 0) {
-      ui.print(cardTitle, 320, 64, 'display', 0, -1, -1, 1, -1, 'stone');
-      ui.print(cardSub, 320, 84, 'body', U.text, U.ink0, -1, 1, -1, 'stone');
-    }
-    if (zone && !dlg && !dead) {
+    if (zone && !dlg && !player.dead) {
       const r = zone.rect;
       const sx = Math.round(r[0] + r[2] / 2 - cam.x), sy = Math.round(r[1] - cam.y) - 14;
-      const label = zone.npc ? 'Speak' : zone.id === 'gate' ? 'Descend' : '';
+      const label = zone.npc ? (zone.npc === 'yid' ? 'Look' : 'Speak') : zone.id === 'gate' ? 'Descend' : zone.id === 'rest:censer' && !rested ? 'Rest' : '';
       if (label) {
         const w = ui.layout(label, 'body').w + 14;
         const kx = sx - (w >> 1);
@@ -442,9 +611,10 @@ export function createPlayScene(kind, sh) {
     }
     if (dlg) {
       // bottom box (Emberwick layout) unless the hero stands in the bottom third: then the top
-      const dy = player.y - cam.y > 230 ? 56 : 262;
-      ui.dialogue(20, dy, 600, 64, dlg.speaker, dlg.text, dlg.tw.done ? -1 : dlg.tw.shown, dlg.portrait, dlg.tw.done, t);
+      const dy = player.y - cam.y > 230 ? 62 : 284;
+      ui.dialogue(20, dy, 600, 62, dlg.speaker, dlg.text, dlg.tw.done ? -1 : dlg.tw.shown, dlg.portrait, dlg.tw.done, t);
     }
+    if (sh.choice && sh.choice.open) sh.choice.draw(t);
   }
 
   return scene;

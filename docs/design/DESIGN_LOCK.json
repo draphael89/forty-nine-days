@@ -39,7 +39,8 @@
         "butter_lamp": ["#3a1d08", "#7a3c0c", "#c46f17", "#f0a93a", "#ffe08a"],
         "mirror_water": ["#05080f", "#0a1220", "#121e33", "#1c2d4a", "#2a4266"],
         "faded_maroon": ["#1e0d12", "#3a1820", "#5c2a33", "#85414a", "#b0636a"],
-        "forge_ember": ["#2a0c04", "#6a1c08", "#b83c10", "#f07020", "#ffb060"]
+        "forge_ember": ["#2a0c04", "#6a1c08", "#b83c10", "#f07020", "#ffb060"],
+        "lamplit_stone": ["#2a2220", "#3e3029", "#534137", "#6f5641", "#90704d"]
       },
       "light": {
         "ambient": { "color": "#22284a", "intensity": 0.14 },
@@ -61,7 +62,9 @@
         "incense_smoke": ["#1a2326", "#2b3a3d", "#455a5b", "#6b827f", "#9fb3ab"],
         "rust_copper": ["#2a140c", "#4f2616", "#7d4124", "#a8643a", "#d29458"],
         "grave_moss": ["#141a10", "#222c18", "#344223", "#4c5e30", "#6d7f43"],
-        "mirage_silver": ["#161c28", "#26304a", "#3e4c6e", "#66749a", "#a2acc8"]
+        "mirage_silver": ["#161c28", "#26304a", "#3e4c6e", "#66749a", "#a2acc8"],
+        "haze_teal": ["#222f32", "#374a4c", "#566e6d", "#84998f"],
+        "lamplit_soot": ["#6e5540", "#8f6f4c"]
       },
       "light": {
         "ambient": { "color": "#2b3a3d", "intensity": 0.1 },

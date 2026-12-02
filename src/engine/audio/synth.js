@@ -142,6 +142,32 @@ const RECIPES = {
     k.tone('sine', 196, 392, 1.6, 0.2, 0.6, 1.2, 0.14),
     k.tone('sine', 293.66, 587.33, 1.6, 0.35, 0.6, 1.1, 0.08),
   ] }),
+  // INTEGRATOR R4 (contract request ENEMY builder -> SHELL): one voice per realm I enemy, so three telegraphs
+  // do not share one beep (WORLD_BIBLE consistency rule 10). audio.js maps the 'telegraph' event's kind
+  // ('bite' | 'fold' | 'rattle') onto the first three; play.js plays the last two on 'projectile:spawn'.
+  preta_bite: (k) => ({ layers: [
+    k.tone('sawtooth', k.v(150, 175), k.v(300, 340), 0.22, 0, 0.02, 0.24, 0.16, { filter: { type: 'bandpass', f0: 700, f1: 1500, q: 4 } }),
+    k.noise('pink', 0.02, 0.05, 0.18, 0.22, { type: 'bandpass', f0: k.v(500, 650), f1: 1400, q: 2 }),
+  ] }),
+  moth_fold: (k) => ({ layers: [
+    k.noise('white', 0, 0.004, k.v(0.05, 0.07), 0.2, { type: 'highpass', f0: k.v(3200, 4200), q: 0.8 }),
+    k.noise('white', 0.07, 0.004, 0.05, 0.16, { type: 'highpass', f0: 3600, q: 0.8 }),
+    k.tone('sine', k.v(1250, 1400), k.v(1900, 2100), 0.16, 0.02, 0.01, 0.18, 0.07),
+  ] }),
+  abacus_rattle: (k) => ({ layers: [
+    k.fm(k.v(620, 700), 600, 3.1, 300, 30, 0, 0.001, 0.05, 0.14),
+    k.fm(k.v(760, 840), 720, 3.1, 300, 30, 0.07, 0.001, 0.05, 0.13),
+    k.fm(k.v(900, 980), 860, 3.1, 300, 30, 0.14, 0.001, 0.07, 0.13),
+    k.noise('white', 0, 0.001, 0.2, 0.08, { type: 'bandpass', f0: 2400, q: 3 }),
+  ] }),
+  coin_ricochet: (k) => { const f = k.v(1650, 1950); return { layers: [
+    k.fm(f, f * 0.985, 2.76, 500, 20, 0, 0.001, k.v(0.16, 0.22), 0.16),
+    k.tone('sine', f * 2.01, f * 2, 0, 0, 0.001, 0.12, 0.05),
+  ] }; },
+  paper_burn: (k) => ({ layers: [
+    k.noise('pink', 0, 0.03, k.v(0.22, 0.3), 0.22, { type: 'bandpass', f0: k.v(900, 1300), f1: 2600, q: 0.9 }),
+    k.noise('white', 0.04, 0.001, 0.02, 0.14, { type: 'highpass', f0: 4200, q: 0.8 }),
+  ] }),
   drip: (k) => { const f = k.v(1100, 1900); return { layers: [k.tone('sine', f, f * 1.9, 0.03, 0, 0.001, 0.07, 0.12)] }; },
   crackle: (k) => ({ layers: [k.noise('white', 0, 0.001, k.v(0.006, 0.02), k.v(0.05, 0.15), { type: 'highpass', f0: k.v(2000, 5000), q: 0.8 })] }),
 };

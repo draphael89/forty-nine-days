@@ -12,6 +12,9 @@
 // directional sky map + analytic shafts with dust, bloom chain before the snap, composite
 // (saturation squash, per-layer fog with a horizon gradient, foreground darkening, grade,
 // vignette), per-layer world-anchored dither, per-layer present fractions.
+// R4: shaft landing patches in the light pass (the beam's first hit, from the sky map), per-layer
+// fog colours and a per-room shaft colour in composite, and a POST pass between composite and snap
+// (mirror water with ripple rings and light glints, heat shimmer; whole-pixel offsets only).
 // The shadow and sky formulas are mirrored by shading.js (CPU twins); keep them identical.
 
 import { MAX_LIGHTS } from './lights.js';
@@ -25,7 +28,7 @@ precision highp float; precision highp int; precision highp sampler3D; precision
 /** View codes shared by the passes (renderer.js VIEW_CODE). */
 export const VIEW = Object.freeze({
   final: 0, lit: 1, albedo: 2, normal: 3, height: 4, emissive: 5, light: 6, layer: 7, material: 8,
-  shadow: 9, fog: 10, occluder: 11, depth: 12, bloom: 13, layerid: 14,
+  shadow: 9, fog: 10, occluder: 11, depth: 12, bloom: 13, layerid: 14, water: 15, waterid: 16,
 });
 
 /** Instance layout (6 x uint32, 24 B): see renderer.js writeInst(). */
@@ -183,6 +186,29 @@ float sunVis(vec2 wc, bool solid) {   // wc = world pixel centre (play layer)
   for (int k = -1; k <= 1; k++) acc += soakVis(t - skyHit(c + k), solid, u_sunSoak);
   return quantVis(acc / 3.0);
 }
+// signed px past the beam's first occluder at wc: < 0 still in the beam, 0 at the hit, > 0 behind it
+// (nearest hit of the 3 columns, like sunVis; -1e9 when the beam never lands)
+float sunDepth(vec2 wc) {
+  vec2 d = u_skyBasis.xy, uu = vec2(-d.y, d.x);
+  float s = dot(wc, uu) - u_skyBasis.z, t = dot(wc, d);
+  int c = int(floor(s));
+  float hit = min(skyHit(c), min(skyHit(c - 1), skyHit(c + 1)));
+  return hit > 1e8 ? -1e9 : t - hit;
+}
+// how much of a BEAM the light at wc is: 0 under open sky, 1 inside a shaft. Counts columns up to
+// u_shaftWide px to either side across the beam whose first occluder is in front of wc (six taps; two in
+// shadow = a full beam). Lets a room keep shafts under a broken roof and drop them under open sky.
+float sunBeam(vec2 wc, float wide) {
+  vec2 d = u_skyBasis.xy, uu = vec2(-d.y, d.x);
+  float s = dot(wc, uu) - u_skyBasis.z, t = dot(wc, d);
+  int c = int(floor(s));
+  float sh = 0.0;
+  for (int k = 1; k <= 3; k++) {
+    int o = max(1, int(wide * float(k) / 3.0));
+    sh += step(u_skin, t - skyHit(c + o)) + step(u_skin, t - skyHit(c - o));
+  }
+  return min(1.0, sh * 0.5);
+}
 `;
 
 const NOISE = `
@@ -212,9 +238,10 @@ uniform highp usampler2D u_polar;
 uniform int u_th, u_view, u_A, u_pcf, u_shadowOn;
 uniform ivec2 u_playCam;
 uniform ivec4 u_occRect;
-uniform vec3 u_ambient, u_void, u_sunCol;
+uniform vec3 u_ambient, u_void, u_sunCol, u_shaftCol;
 uniform vec4 u_sun;          // to-light x, y (y down), z, on
 uniform float u_emissive, u_shoulder, u_store, u_wrap, u_backZ, u_farAmbient, u_rimK, u_specK, u_penumbra, u_sunFar, u_falloff, u_soak;
+uniform float u_landK, u_landDepth, u_landReach, u_landBands;
 out vec4 o;
 ${SUNVIS}
 const int OCCLUDER = 1, RECEIVES = 2, UNLIT = 8, FOLIAGE = 16, METAL = 32, MOTE = 64, EMITTER = 128;
@@ -291,6 +318,24 @@ void main() {
       L += u_sunCol * sunV * (ndl + rim);
       vec3 H = normalize(l + vec3(0.0, 0.0, 1.0));
       Ls += u_sunCol * sunV * mSpec * pow(max(dot(N, H), 0.0), mGloss) * max(dot(N, l), 0.0);
+      // shaft landing (R4, LOCK 4.4): where the beam meets its first occluder it leaves a lit patch.
+      // Keyed on depth along the BEAM (sky map), so it works for any key angle: the solid glows
+      // u_landDepth px into its face, and back wall / actors standing in the beam brighten over the
+      // last u_landReach px before the hit. Posterised like the shafts; u_landK 0 = off (the control).
+      // Not on the room's outer rim (top / left / right of the occluder map): the sun's first hit there is
+      // the outside of the shell, not a landing. Not past the hit for wall / actors either: at a beam's
+      // edge the neighbouring column is already blocked (dp > skin), which would draw a bright line down
+      // the whole beam (R4 review of the first version; shaft-landing checks a beam edge far from the foot).
+      vec2 rimRel = wc - vec2(u_occRect.xy);
+      float rimM = u_landDepth + 2.0;
+      bool onRim = rimRel.x < rimM || rimRel.y < rimM || rimRel.x > float(u_occRect.z) - rimM;
+      if (u_landK > 0.0 && receives && u_skyOn == 1 && !onRim) {
+        float dp = sunDepth(wc);
+        float land = solid ? (dp > -2.0 ? 1.0 - clamp((dp - u_skin) / u_landDepth, 0.0, 1.0) : 0.0)
+                           : (dp <= u_skin ? sunV * (1.0 - clamp(-dp / u_landReach, 0.0, 1.0)) : 0.0);
+        if (u_landBands > 0.5) land = floor(land * u_landBands + 0.5) / u_landBands;
+        L += u_shaftCol * (u_landK * land);
+      }
     }
     int n = int(lhdr.x + 0.5);
     for (int i = 0; i < ${MAX_LIGHTS}; i++) {
@@ -405,12 +450,14 @@ uniform ivec2 u_layerCam[8];
 uniform ivec2 u_bloomOff;
 uniform vec2 u_bloomSize;
 uniform float u_load, u_store;
-uniform vec3 u_fogCol, u_fgCol, u_sunCol, u_gain, u_lift;
+uniform vec3 u_fgCol, u_shaftCol, u_gain, u_lift;
+uniform vec3 u_fogCols[8];    // fog colour per layer (R4: a room may give each far plane its own haze)
 uniform vec4 u_sun;
 uniform float u_fogAmt[8];
 uniform float u_sat[3];
 uniform float u_air[5];
 uniform float u_shaftK, u_shaftBands, u_shaftNoise, u_dustK, u_dustDensity, u_bloomK, u_fogGrad, u_horizon, u_vignette, u_fogAnchor;
+uniform float u_shaftOpen, u_shaftWide;
 uniform float u_bandY[8];     // per layer: layer-world y that maps to screen y 0 when the camera is mid-room (R3 FIXER)
 out vec4 o;
 ${SUNVIS}
@@ -418,7 +465,7 @@ ${NOISE}
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy);
   vec3 c = texelFetch(u_lit, q, 0).rgb * u_load;
-  if (!(u_view == ${VIEW.final} || u_view == ${VIEW.lit} || u_view == ${VIEW.fog} || u_view == ${VIEW.bloom})) { o = vec4(c * u_store, 1.0); return; }
+  if (!(u_view == ${VIEW.final} || u_view == ${VIEW.lit} || u_view == ${VIEW.fog} || u_view == ${VIEW.bloom} || u_view == ${VIEW.water})) { o = vec4(c * u_store, 1.0); return; }
   vec4 g0 = texelFetch(u_g0, q, 0), g2 = texelFetch(u_g2, q, 0);
   bool empty = g0.a == 0.0;
   int layer = empty ? 4 : int(g2.r * 255.0 + 0.5);
@@ -431,24 +478,26 @@ void main() {
   float ly = (u_fogAnchor > 0.5 && !empty && layer <= 3) ? float(sp.y + u_layerCam[layer].y) - u_bandY[layer] : float(sp.y);
   float fy = (ly - 0.5) / 360.0;
   float hz = 1.0 - clamp(abs(fy - u_horizon) * 2.0, 0.0, 1.0);
-  vec3 fogC = u_fogCol * (1.0 + u_fogGrad * hz);
+  vec3 fogBase = u_fogCols[empty ? 4 : layer];
+  vec3 fogC = fogBase * (1.0 + u_fogGrad * hz);
   float fogF = 0.0;
   if (!empty) {
     if (layer == 7) c = mix(c, u_fgCol, u_fogAmt[7]);
-    else { fogF = u_fogAmt[layer]; c = mix(c, layer <= 3 ? fogC : u_fogCol, fogF); }
+    else { fogF = u_fogAmt[layer]; c = mix(c, layer <= 3 ? fogC : fogBase, fogF); }
   }
   vec3 shaft = vec3(0.0);
   if (u_sun.w > 0.5 && (empty || layer <= 3)) {
     float vis = sunVis(wc, false);
+    if (vis > 0.0 && u_shaftOpen < 1.0) vis *= mix(u_shaftOpen, 1.0, sunBeam(wc, u_shaftWide));   // open sky is not a shaft
     if (vis > 0.0) {
       float air = u_air[empty ? 4 : layer];
       float tq = float(u_tick / 15) * 0.25;
       float n = vnoise(vec2(wc.x * 0.035 + tq * 0.6, wc.y * 0.012 - tq * 0.1));
       float s = vis * air * (1.0 - u_shaftNoise + u_shaftNoise * n);
       if (u_shaftBands > 0.5) s = floor(s * u_shaftBands + 0.5) / u_shaftBands;
-      shaft = u_sunCol * u_shaftK * s;
+      shaft = u_shaftCol * u_shaftK * s;
       uint hh = hash3(uint(int(wc.x) + 65536), uint(int(wc.y) - u_tick / 6 + 65536), 0x5eedu);
-      if (float(hh & 0xffffu) / 65535.0 < u_dustDensity) shaft += u_sunCol * u_dustK * vis;
+      if (float(hh & 0xffffu) / 65535.0 < u_dustDensity) shaft += u_shaftCol * u_dustK * vis;
     }
   }
   c += shaft;
@@ -470,6 +519,153 @@ void main() {
   if (u_view == ${VIEW.fog}) col = fogC * fogF + shaft;
   else if (u_view == ${VIEW.bloom}) col = bl;
   o = vec4(col * u_store, 1.0);
+}`;
+
+/**
+ * Post (R4): between composite and snap, in lit space. Reads the composited scene (fog, shafts and
+ * bloom included) and writes it back with
+ *   - mirror water (rendering.md §5.5, LOCK 4.8): a pixel `d` px below its waterline shows the scene
+ *     row `1 + d * u_wScale` above it, in the SAME column (reflections sit directly under their
+ *     source), tinted and darkened in flat depth bands; calm rows slide 1 px (never mirror-perfect);
+ *     ripple rings are 1 px flattened ellipses that also slide the reflection behind their front;
+ *     every point light leaves a broken streak directly under itself;
+ *   - heat shimmer (§5.6): inside a region, pixels read their left / right neighbour in rising bands.
+ * Every sample is a texelFetch at a WHOLE pixel offset, so nothing is filtered and the snap that
+ * follows puts every reflection pixel on the palette. Patterns are anchored to world px and held for
+ * several ticks. The waterline comes from the room-static water map (shading.js buildWaterMap).
+ */
+export const FS_POST = `${HEAD}
+layout(std140) uniform Lights { vec4 lpos[${MAX_LIGHTS}]; vec4 lcol[${MAX_LIGHTS}]; vec4 ldir[${MAX_LIGHTS}]; vec4 lhdr; };
+uniform sampler2D u_comp, u_g0, u_g2, u_mat, u_wmap;
+uniform int u_th, u_view, u_tick, u_waterOn, u_nRip, u_nShim, u_wScale, u_wHold, u_shimHold;
+uniform ivec2 u_playCam, u_tsize;
+uniform ivec4 u_wRect;        // water map: world origin x, y, size w, h
+uniform vec4 u_rip[16];       // ripple: centre world x, y, age in ticks, strength
+uniform vec4 u_shim[8];       // shimmer region: world x, y, w, h
+uniform float u_shimK[8];
+uniform vec3 u_wTint, u_wRing;
+uniform float u_wReflect, u_wTintAmt, u_wDark, u_wDeep, u_wFade, u_wBands, u_wWobble, u_wGlint, u_wGlintMax, u_wRingK, u_ripSpeed, u_ripLife, u_wAnchor, u_store;
+out vec4 o;
+${NOISE}
+const float RIP_FLAT = 0.3;   // a ring on a surface seen side-on is a flattened ellipse
+int waterDepth(ivec2 w) {     // -1 = not water, 0 = the surface row
+  ivec2 p = w - u_wRect.xy;
+  if (p.x < 0 || p.y < 0 || p.x >= u_wRect.z || p.y >= u_wRect.w) return -1;
+  return int(texelFetch(u_wmap, p, 0).r * 255.0 + 0.5) - 1;
+}
+float ringF(vec2 dp, float rad) { return length(vec2(dp.x, dp.y / RIP_FLAT)) - rad; }
+int layerAt(ivec2 q) { return texelFetch(u_g0, q, 0).a == 0.0 ? 4 : int(texelFetch(u_g2, q, 0).r * 255.0 + 0.5); }
+void main() {
+  ivec2 q = ivec2(gl_FragCoord.xy);
+  ivec2 sp = ivec2(q.x, u_th - 1 - q.y);            // top-down target px
+  ivec2 w = sp + u_playCam;                          // play-layer world px
+  vec4 g0 = texelFetch(u_g0, q, 0);
+  int mat = int(g0.a * 255.0 + 0.5);
+  int layer = mat == 0 ? 4 : int(texelFetch(u_g2, q, 0).r * 255.0 + 0.5);
+  vec3 own = texelFetch(u_comp, q, 0).rgb;
+  vec3 c = own;
+  vec3 dbg = own * 0.22;
+  float srcLayer = 255.0, kind = 0.0;                // waterid view: reflection source layer, pixel kind
+
+  int d = -1;
+  if (u_waterOn == 1 && mat != 0 && layer >= 3 && layer <= 6
+      && (int(texelFetch(u_mat, ivec2(mat, 0), 0).a * 255.0 + 0.5) & 4) != 0) d = waterDepth(w);
+
+  if (d >= 0) {
+    // ---- mirror water ----
+    int yw = w.y - d;                                // world row of the surface line
+    int hold = u_tick / u_wHold;
+    ivec2 a = u_wAnchor > 0.5 ? w : sp;              // pattern anchor (screen px only as the crawl control)
+    // calm wobble: a few rows, in 16 px runs, slide 1 px; the pattern drifts slowly down the strip
+    float ws = sin(float(a.y) * 0.71 + float(a.x >> 4) * 1.9 - float(hold) * 0.4);
+    float wt = cos(3.14159265 * u_wWobble);
+    int wob = (d > 0 && u_wWobble > 0.0) ? (ws > wt ? 1 : ws < -wt ? -1 : 0) : 0;
+    // ripple rings
+    float ring = 0.0; int rdx = 0;
+    for (int i = 0; i < 16; i++) {
+      if (i >= u_nRip) break;
+      vec4 R = u_rip[i];
+      float life = 1.0 - R.z / u_ripLife;
+      vec2 dp = vec2(w) + 0.5 - R.xy;
+      for (int k = 0; k < 2; k++) {
+        float rad = 2.0 + (R.z - float(k) * 16.0) * u_ripSpeed;
+        if (rad < 2.0) continue;                     // the second ring starts 16 ticks later
+        float f0 = ringF(dp, rad);
+        if (f0 > 0.0 || f0 < -5.0) continue;
+        float s = R.w * life * (k == 0 ? 1.0 : 0.6);
+        if (f0 > -3.5 && d > 0) rdx = dp.x > 0.0 ? 1 : -1;        // the reflection breaks just behind the front
+        bool edge = ringF(dp + vec2(1.0, 0.0), rad) > 0.0 || ringF(dp - vec2(1.0, 0.0), rad) > 0.0
+                 || ringF(dp + vec2(0.0, 1.0), rad) > 0.0 || ringF(dp - vec2(0.0, 1.0), rad) > 0.0;
+        if (!edge) continue;
+        // a dying ring breaks into dashes (sector gate), then goes
+        int sector = int(floor(atan(dp.y / RIP_FLAT, dp.x) * 4.0)) + 16;
+        float gate = h01(ivec2(sector + i * 37 + k * 11, int(R.x) + int(R.y) * 7));
+        if (s > 0.55 || gate < s * 1.8) ring = max(ring, floor(clamp(s, 0.0, 1.0) * 3.0 + 0.999) / 3.0);
+      }
+    }
+    // the mirrored scene pixel: same column (+ the 1 px slides), u_wScale rows per px of depth
+    ivec2 rs = ivec2(sp.x + wob + rdx, yw - 1 - d * u_wScale - u_playCam.y);
+    vec3 ref = vec3(0.0); float valid = 0.0;
+    if (rs.y >= 0 && rs.x >= 0 && rs.x < u_tsize.x) {
+      ivec2 rq = ivec2(rs.x, u_th - 1 - rs.y);
+      int sl = layerAt(rq);
+      if (sl != 7) { ref = texelFetch(u_comp, rq, 0).rgb; valid = 1.0; srcLayer = float(sl); }   // foreground silhouettes are in front of the water
+    }
+    float df = clamp(float(d) / u_wFade, 0.0, 1.0);
+    if (u_wBands > 0.5) df = floor(df * u_wBands + 0.5) / u_wBands;
+    ref = mix(ref, ref * u_wTint, u_wTintAmt) * (1.0 - u_wDark) * (1.0 - u_wDeep * df);
+    c = mix(own, ref, u_wReflect * valid * (d == 0 ? 0.4 : 1.0));   // the surface row keeps its painted line
+    // glints: a short streak directly under each light, broken row by row
+    vec3 gl = vec3(0.0);
+    if (u_wGlint > 0.0 && d > 0) {
+      int n = int(lhdr.x + 0.5);
+      float fy = float(yw - u_playCam.y);
+      bool broken = h01(ivec2(a.y * 3 + 11, hold >> 1)) < 0.3;
+      float px = float(sp.x + wob + rdx) + 0.5;
+      for (int i = 0; i < ${MAX_LIGHTS}; i++) {
+        if (i >= n || broken) break;
+        vec4 lp = lpos[i];
+        float hy = fy - lp.y, dxl = abs(px - lp.x);
+        if (hy <= 0.0 || dxl > 2.0) continue;
+        float reach = clamp(1.0 - hy / (lp.w * 2.0), 0.0, 1.0);
+        float dc = clamp(hy / float(u_wScale), 1.0, u_wGlintMax), hl = 2.0 + lp.w * 0.02;
+        float v = clamp(1.0 - abs(float(d) - dc) / hl, 0.0, 1.0);
+        gl += lcol[i].rgb * (v * reach * (dxl < 1.0 ? 1.0 : 0.5));
+      }
+    }
+    c += (gl * u_wGlint + u_wRing * (ring * u_wRingK)) * u_store;
+    kind = ring > 0.0 ? 3.0 : (dot(gl, vec3(1.0)) > 0.02 ? 2.0 : 1.0);
+    dbg = mix(vec3(0.05, 0.16, 0.42), vec3(0.02, 0.05, 0.16), df) + (valid > 0.5 ? vec3(0.0) : vec3(0.45, 0.0, 0.0));
+    if (wob != 0 || rdx != 0) dbg += vec3(0.0, 0.22, 0.2);
+    dbg += gl * u_wGlint + vec3(ring);
+    dbg *= u_store;
+  } else if (u_nShim > 0 && layer != 7) {
+    // ---- heat shimmer ----
+    int ph = u_tick / u_shimHold;
+    int sdx = 0; float inside = 0.0;
+    for (int i = 0; i < 8; i++) {
+      if (i >= u_nShim) break;
+      vec4 R = u_shim[i];
+      vec2 rel = (vec2(w) + 0.5 - R.xy) / R.zw;
+      if (rel.x <= 0.0 || rel.x >= 1.0 || rel.y <= 0.0 || rel.y >= 1.0) continue;
+      inside = 1.0;
+      // strongest low in the region, thinning toward its top and its sides
+      float cover = u_shimK[i] * min(1.0, min(rel.x, 1.0 - rel.x) * R.z / 8.0) * smoothstep(0.0, 0.45, rel.y);
+      float n = h01(ivec2((w.x >> 1) + i * 131, (w.y + ph * 2) >> 1));      // 2x2 world blocks drifting up
+      if (n >= cover * 0.45) continue;
+      float sv = sin(float(w.y) * 0.9 + float(ph) * 1.7);                    // bands of rows rising
+      sdx = sv > 0.3 ? 1 : (sv < -0.3 ? -1 : 0);
+    }
+    if (sdx != 0) {
+      ivec2 q2 = ivec2(clamp(q.x + sdx, 0, u_tsize.x - 1), q.y);
+      if (layerAt(q2) != 7) { c = texelFetch(u_comp, q2, 0).rgb; kind = 4.0; }
+    }
+    if (inside > 0.5) dbg += vec3(0.16, 0.03, 0.0) * u_store;
+    if (kind > 3.5) dbg = vec3(1.0, 0.3, 0.85) * u_store;
+  }
+  if (u_view == ${VIEW.water}) c = dbg;
+  else if (u_view == ${VIEW.waterid}) c = vec3(d >= 0 ? float(min(d, 254) + 1) / 255.0 : 0.0, srcLayer / 255.0, kind / 255.0) * u_store;
+  o = vec4(c, 1.0);
 }`;
 
 /** Snap: OKLab LUT + 4x4 Bayer anchored to each layer's world pixels, with the LUT's dead zone.

@@ -1,0 +1,311 @@
+// Combat FX at run time: pooled instances of the painted frames (./paint.js), a small analytic
+// particle pool (hit chips, death motes), the hero's afterimages and death dissolve, and the
+// short-lived lights that go with them. Everything is drawn through the renderer API as sprite
+// instances, 1-2 px rects and point lights. No DOM, no clock, no Math.random; update and draw
+// allocate nothing. Owner: COMBAT (R4).
+//
+//   const fx = createCombatFx({ events, seed });
+//   fx.setHero(() => heroView.buf(), ax, ay);       // the hero's CURRENT frame buffer + its feet anchor in it
+//   scene.enter:   fx.enter({ dustTint? })           scene.exit: fx.exit()
+//   scene.update:  fx.tick(player, loopTick)         // AFTER kit.resolve(); never from frozen()
+//   scene.draw:    fx.draw(renderer, loopTick, player)   // after the hero; skip the hero while fx.heroHidden()
+//
+// Two clocks. IMPACT effects (sparks, chips, rings and their lights) run on the LOOP tick, so they
+// keep playing through a hitstop while the actors stand frozen: that is what makes the stop read.
+// SWING effects (smears, dust, afterimages, the dissolve) run on SIM ticks and freeze with the sim,
+// so a smear holds on the frame that connected.
+//
+// What listens to what (all gated on enter/exit; two play scenes share one bus):
+//   'x:swing' (kind, feetX, feetY, facing)   the attack's smear; it follows the body while that swing lasts
+//   'x:hit-fx' (x, y, flags, dir)            light or heavy spark (heavy: finisher / heavy / crit) + chips + light
+//   'player:land' / 'player:dash'            painted dust puffs (opts.land / opts.dash; rooms/fx.js has
+//                                            particle versions of both: use one or the other)
+//   'x:plunge-land' (x, y, tiles)            the edge-on impact ring + dust
+//   'player:double-jump' (x, y)              the small ring under the feet
+//   'x:vault' (feetX, feetY, facing)         a small ring + dust at the plant
+//   dash / vault afterimages and the death dissolve come from tick(player), not from events.
+// DESIGN_LOCK player.animations: dash "3 cyan afterimages every 3 ticks, fade over 12 f";
+// death "kneel, heart gutters, dissolve to cyan motes".
+
+import { PixelBuf } from '../../engine/art/pixelbuf.js';
+import { MAT } from '../../engine/art/materials.js';
+import { LAYER } from '../../engine/render/layers.js';
+import { hash3 } from '../../engine/core/rng.js';
+import { HITF } from '../../engine/phys/hitbox.js';
+import { FERRY_POLE, ATK, HAND } from '../combat/weapons.js';
+import {
+  CY, PEARL, paintSlashes, paintSparkLight, paintSparkHeavy, paintRing, paintDust, ghostInto, erodeTop,
+  SLASH_LINGER, SPARK_LIGHT_FRAMES, SPARK_HEAVY_FRAMES, DUST_FRAMES, GHOST_STAGES, GHOST_STAGE_F,
+} from './paint.js';
+
+export const FXK = Object.freeze({ SLASH: 1, SPARK_L: 2, SPARK_H: 3, DUST_LAND: 4, DUST_DASH: 5, RING: 6, RING_S: 7 });
+const RING_FRAMES = 6, RING_S_FRAMES = 5;
+/** ticks per frame */
+const SLASH_LINGER_F = 2, SPARK_F = 2, RING_F = 2, DUST_F = 3;
+const CAP = 48, PCAP = 320, GHOSTS = 4;
+// FX lights stay faint: a strong cyan light snaps grey stone to flat soul-cyan slabs (seen under the first plunge ring)
+const CYAN_LIGHT = CY[2];
+
+/**
+ * @param {{ events: any, seed?: number, weapon?: typeof FERRY_POLE, land?: boolean, dash?: boolean,
+ *           kneelF?: number, deathF?: number }} o
+ */
+export function createCombatFx(o) {
+  const events = o.events, weapon = o.weapon ?? FERRY_POLE;
+  const kneelF = o.kneelF ?? 20, dissolveF = (o.deathF ?? 88) - kneelF - 12;
+  // ---- painted frames (regions filled by upload) -----------------------------------------------
+  const SL = paintSlashes(weapon);
+  const defOf = [null, weapon.combo[0], weapon.combo[1], weapon.combo[2], weapon.air, null];
+  const F = {
+    slash: [null, SL.c1, SL.c2, SL.c3, SL.air],
+    sparkL: [0, 1, 2, 3].map(paintSparkLight), sparkH: [0, 1, 2, 3, 4].map(paintSparkHeavy),
+    ring: [0, 1, 2, 3, 4, 5].map((f) => paintRing(24, f, RING_FRAMES)),
+    ringS: [0, 1, 2, 3, 4].map((f) => paintRing(12, f, RING_S_FRAMES, false)),       // in the air: teeth both ways
+    ringG: [0, 1, 2, 3, 4].map((f) => paintRing(12, f, RING_S_FRAMES, true)),        // on the floor (vault plant): teeth up only
+    dustLand: [0, 1, 2, 3, 4].map((f) => paintDust('land', f, DUST_FRAMES)),
+    dustDash: [0, 1, 2, 3, 4].map((f) => paintDust('dash', f, DUST_FRAMES)),
+  };
+  /** @type {any} */ let uploadedTo = null;
+  function upload(r) {
+    const add = (name, list) => list.forEach((fr, i) => { if (fr) fr.region = r.atlas.add(`fx.${name}.${i}`, fr.buf, 'static'); });
+    for (let k = 1; k <= 4; k++) add(`slash${k}`, F.slash[k]);
+    add('sparkL', F.sparkL); add('sparkH', F.sparkH); add('ring', F.ring); add('ringS', F.ringS); add('ringG', F.ringG); add('dustLand', F.dustLand); add('dustDash', F.dustDash);
+    uploadedTo = r;
+  }
+
+  // ---- instances ---------------------------------------------------------------------------------
+  const iKind = new Uint8Array(CAP), iX = new Int32Array(CAP), iY = new Int32Array(CAP), iDir = new Int8Array(CAP);
+  const iBorn = new Int32Array(CAP), iAge = new Int32Array(CAP), iA = new Int32Array(CAP), iB = new Int32Array(CAP);
+  let nInst = 0;
+  // ---- particles: p(t) = p0 + v * tau(t) + g t^2 / 2, tau = (1 - e^(-k t)) / k (drag), by age only ----
+  const pX = new Float32Array(PCAP), pY = new Float32Array(PCAP), pVx = new Float32Array(PCAP), pVy = new Float32Array(PCAP), pG = new Float32Array(PCAP);
+  const pBorn = new Int32Array(PCAP), pAge = new Int32Array(PCAP), pLife = new Int16Array(PCAP), pFlag = new Uint8Array(PCAP); // bit0 sim clock, bit1 pearl, bit2 2x2
+  let nPart = 0;
+  // ---- afterimages and the corpse ----------------------------------------------------------------------
+  /** @type {(() => PixelBuf | null) | null} */ let heroBuf = null;
+  let heroAx = 32, heroAy = 44;
+  const ghosts = [];
+  for (let g = 0; g < GHOSTS; g++) ghosts.push({ live: false, raw: /** @type {PixelBuf | null} */ (null), dst: /** @type {PixelBuf | null} */ (null), x: 0, y: 0, age: 0, stage: -1, facing: 1, region: /** @type {any} */ (null) });
+  const corpse = { live: false, buf: /** @type {PixelBuf | null} */ (null), x: 0, y: 0, age: 0, top: 0, bot: 0, dirty: false, region: /** @type {any} */ (null), left: 0 };
+
+  let active = false, sim = 0, now = 0, seed = (o.seed ?? 1) >>> 0, serial = 0, dustTint = 0xffffff;
+  const opt = { land: o.land ?? true, dash: o.dash ?? true };
+  const stats = { spawned: 0, sparks: 0, slashes: 0, ghosts: 0, motes: 0 };
+
+  function spawn(kind, x, y, dir = 1, a = 0, b = 0) {
+    if (!active) return -1;
+    let i = nInst;
+    if (i >= CAP) { i = 0; for (let k = 1; k < CAP; k++) if (iAge[k] > iAge[i]) i = k; } else nInst++;   // full: replace the oldest
+    iKind[i] = kind; iX[i] = Math.round(x); iY[i] = Math.round(y); iDir[i] = dir < 0 ? -1 : 1; iBorn[i] = -1; iAge[i] = 0; iA[i] = a; iB[i] = b;
+    stats.spawned++;
+    return i;
+  }
+  function part(x, y, vx, vy, g, life, flag) {
+    if (!active || nPart >= PCAP) return;
+    const i = nPart++;
+    pX[i] = x; pY[i] = y; pVx[i] = vx; pVy[i] = vy; pG[i] = g; pBorn[i] = -1; pAge[i] = 0; pLife[i] = life; pFlag[i] = flag;
+  }
+  const rnd = (salt) => (hash3(seed, serial++, salt) & 0xffff) / 65536;
+
+  function chips(x, y, dir, n, speed) {
+    for (let k = 0; k < n; k++) {
+      const a = (rnd(1) - 0.5) * 2.4 - 0.25, s = speed * (0.45 + rnd(2) * 0.75);
+      part(x, y, Math.cos(a) * s * dir, Math.sin(a) * s, 420, 7 + ((rnd(3) * 9) | 0), 0);
+    }
+  }
+
+  const offs = [
+    events.on('x:swing', (kind, x, y, facing) => {
+      if (!active || !F.slash[kind]) return;
+      spawn(FXK.SLASH, x, y, facing, kind, -1); stats.slashes++;
+    }),
+    events.on('x:hit-fx', (x, y, flags, dir) => {
+      if (!active) return;
+      const heavy = (flags & (HITF.HEAVY | HITF.FINISHER | HITF.CRIT)) !== 0;
+      // the star sits on the attacker's side of the contact point, clear of the target's white flash
+      spawn(heavy ? FXK.SPARK_H : FXK.SPARK_L, x - (dir || 1) * 6, y - 2, dir); stats.sparks++;
+      chips(x, y, dir || 1, heavy ? 9 : 4, heavy ? 170 : 110);
+    }),
+    events.on('player:land', (x, y, vy) => { if (active && opt.land && (vy ?? 0) > 150) spawn(FXK.DUST_LAND, x + 6, y + 28, 1, (vy ?? 0) > 380 ? 1 : 0); }),
+    events.on('player:dash', (x, y, dir) => { if (active && opt.dash) spawn(FXK.DUST_DASH, x + 6, y + 28, dir, 0, -2); }),
+    events.on('x:plunge-land', (x, y) => { if (!active) return; spawn(FXK.RING, x + 6, y + 28); spawn(FXK.DUST_LAND, x + 6, y + 28, 1, 1); }),
+    events.on('player:double-jump', (x, y) => { if (active) spawn(FXK.RING_S, x + 6, y + 30); }),
+    events.on('x:vault', (x, y, facing) => { if (!active) return; spawn(FXK.RING_S, x + facing * 10, y, 1, 1); spawn(FXK.DUST_DASH, x + facing * 6, y, facing); }),
+  ];
+
+  function lifeOf(i) {
+    switch (iKind[i]) {
+      case FXK.SLASH: { const d = defOf[iA[i]]; return d ? d.active + SLASH_LINGER * SLASH_LINGER_F : 0; }
+      case FXK.SPARK_L: return SPARK_LIGHT_FRAMES * SPARK_F;
+      case FXK.SPARK_H: return SPARK_HEAVY_FRAMES * SPARK_F;
+      case FXK.RING: return RING_FRAMES * RING_F;
+      case FXK.RING_S: return RING_S_FRAMES * RING_F;
+      default: return DUST_FRAMES * DUST_F;
+    }
+  }
+  const loopClock = (k) => k === FXK.SPARK_L || k === FXK.SPARK_H || k === FXK.RING || k === FXK.RING_S;
+  function killInst(i) {
+    const l = --nInst;
+    iKind[i] = iKind[l]; iX[i] = iX[l]; iY[i] = iY[l]; iDir[i] = iDir[l]; iBorn[i] = iBorn[l]; iAge[i] = iAge[l]; iA[i] = iA[l]; iB[i] = iB[l];
+  }
+  function killPart(i) {
+    const l = --nPart;
+    pX[i] = pX[l]; pY[i] = pY[l]; pVx[i] = pVx[l]; pVy[i] = pVy[l]; pG[i] = pG[l]; pBorn[i] = pBorn[l]; pAge[i] = pAge[l]; pLife[i] = pLife[l]; pFlag[i] = pFlag[l];
+  }
+
+  function ghost(p) {
+    const src = heroBuf ? heroBuf() : null;
+    if (!src) return;
+    let g = ghosts[0];
+    for (let k = 0; k < GHOSTS; k++) { if (!ghosts[k].live) { g = ghosts[k]; break; } if (ghosts[k].age > g.age) g = ghosts[k]; }
+    if (!g.raw || g.raw.w !== src.w || g.raw.h !== src.h) { g.raw = new PixelBuf(src.w, src.h, MAT.FX); g.dst = new PixelBuf(src.w, src.h, MAT.FX); }  // first use / a new rig size only
+    g.raw.reset(); g.raw.blit(src, 0, 0);
+    g.live = true; g.age = 0; g.stage = -1; g.facing = p.facing; g.x = p.x + 6 - heroAx; g.y = p.y + 28 - heroAy;
+    stats.ghosts++;
+  }
+  function mote(x, y, glow) {
+    if ((hash3(seed, x, y) & 7) > (glow ? 7 : 2)) return;                // about 3 in 8 of the body's pixels become a mote
+    const h = hash3(seed ^ 0x51ed, x, y);
+    part(corpse.x + x, corpse.y + y, ((h & 255) / 255 - 0.5) * 26, -14 - ((h >>> 8) & 255) / 255 * 44, -22, 26 + ((h >>> 16) & 63), 1 | (((h >>> 22) & 3) < 2 ? 4 : 0));
+    stats.motes++;
+  }
+
+  const fx = {
+    frames: F, stats,
+    /** the hero's current frame buffer (rasterised for this tick) and its feet anchor inside it */
+    setHero(getBuf, ax = 32, ay = 44) { heroBuf = getBuf; heroAx = ax; heroAy = ay; },
+    /** @param {{ dustTint?: number, seed?: number }} [e] */
+    enter(e = {}) {
+      active = true; nInst = 0; nPart = 0; sim = 0; serial = 0; dustTint = e.dustTint ?? 0xffffff; if (e.seed !== undefined) seed = e.seed >>> 0;
+      for (let g = 0; g < GHOSTS; g++) ghosts[g].live = false;
+      corpse.live = false;
+    },
+    exit() { active = false; nInst = 0; nPart = 0; },
+    detach() { for (const off of offs) off(); offs.length = 0; },
+
+    /** One SIM tick (after kit.resolve). @param {any} p player body or null @param {number} loopTick */
+    tick(p, loopTick) {
+      if (!active) return;
+      sim++; now = loopTick;
+      for (let i = 0; i < nInst;) {
+        if (iBorn[i] < 0) iBorn[i] = loopTick; else iAge[i]++;
+        const k = iKind[i];
+        if (k === FXK.SLASH && p) {
+          if (iB[i] < 0) iB[i] = p.swings;                                // bind to the swing that raised it
+          if (p.swings === iB[i] && p.atk === iA[i]) { iX[i] = p.x + 6; iY[i] = p.y + 28; }
+        }
+        if (k === FXK.DUST_DASH && iB[i] < 0) iB[i] = 0;
+        if (!loopClock(k) && iAge[i] >= lifeOf(i)) { killInst(i); continue; }
+        if (loopClock(k) && loopTick - iBorn[i] >= lifeOf(i)) { killInst(i); continue; }
+        i++;
+      }
+      for (let i = 0; i < nPart;) {
+        if (pBorn[i] < 0) pBorn[i] = loopTick; else pAge[i]++;
+        const age = (pFlag[i] & 1) ? pAge[i] : loopTick - pBorn[i];
+        if (age >= pLife[i]) { killPart(i); continue; }
+        i++;
+      }
+      for (let g = 0; g < GHOSTS; g++) { const G = ghosts[g]; if (G.live && ++G.age >= GHOST_STAGES * GHOST_STAGE_F) G.live = false; }
+      if (!p) return;
+      // afterimages: dash frames 1, 4, 7; the first ticks of a vault
+      if (p.dashTicks > 0 && (p.dashFrame === 1 || p.dashFrame === 4 || p.dashFrame === 7)) ghost(p);
+      else if (p.vaultLock > 0 && !p.grounded && p.dashTicks === 0 && (p.vaultLock % 5) === 2 && p.vy < -120) ghost(p);
+      // death: the heart gutters while kneeling, then the body lets go from the top down
+      if (p.dead) {
+        const fxX = p.x + 6, fyY = p.y + 28;
+        if (p.deadTicks < kneelF && p.deadTicks % 5 === 2) part(fxX + p.facing * 2, fyY - 17, (rnd(5) - 0.5) * 14, -20 - rnd(6) * 20, -20, 30, 1);
+        if (p.deadTicks === kneelF && !corpse.live) {
+          const src = heroBuf ? heroBuf() : null;
+          if (src) {
+            if (!corpse.buf || corpse.buf.w !== src.w || corpse.buf.h !== src.h) corpse.buf = new PixelBuf(src.w, src.h, MAT.ACTOR);
+            corpse.buf.reset(); corpse.buf.blit(src, 0, 0);
+            const r = corpse.buf.bounds();
+            corpse.live = true; corpse.age = 0; corpse.x = fxX - heroAx; corpse.y = fyY - heroAy; corpse.dirty = true;
+            corpse.top = r ? r.y : 0; corpse.bot = r ? r.y + r.h : src.h; corpse.left = 1;
+          }
+        }
+        if (corpse.live && corpse.left > 0 && corpse.buf) {
+          corpse.age++;
+          const line = corpse.top - 4 + (corpse.bot - corpse.top + 8) * Math.min(1, corpse.age / dissolveF);
+          if (erodeTop(corpse.buf, line, mote) > 0) corpse.dirty = true;
+          if (corpse.age > dissolveF) corpse.left = 0;
+        }
+      } else if (corpse.live) corpse.live = false;
+    },
+
+    /** true while the dissolve owns the body: the scene must not draw the hero */
+    heroHidden: () => corpse.live,
+
+    /** @param {any} r renderer @param {number} loopTick @param {any} [p] player body (plunge streaks) */
+    draw(r, loopTick, p = null) {
+      if (!active) return;
+      if (uploadedTo !== r) upload(r);
+      for (let i = 0; i < nInst; i++) {
+        const k = iKind[i], born = iBorn[i] < 0 ? loopTick : iBorn[i], age = loopClock(k) ? loopTick - born : iAge[i];
+        let fr = null, layer = LAYER.FRONT, z = 150, tint = 0xffffff;
+        let lr = 0, li = 0, lx = iX[i], ly = iY[i];
+        if (k === FXK.SLASH) {
+          const d = defOf[iA[i]], list = F.slash[iA[i]];
+          const f = age < d.active ? age : d.active + (((age - d.active) / SLASH_LINGER_F) | 0);
+          fr = list[Math.min(list.length - 1, f)];
+          const prog = Math.min(1, (age + 1) / d.active), ang = ((d.arc.a0 + (d.arc.a1 - d.arc.a0) * prog) * Math.PI) / 180;
+          lx = iX[i] + iDir[i] * (HAND[0] + Math.cos(ang) * 30); ly = iY[i] + HAND[1] + Math.sin(ang) * 30;
+          lr = d.kind === ATK.C3 ? 72 : 56; li = Math.max(0, 0.35 * (1 - age / (d.active + 4)));
+        } else if (k === FXK.SPARK_L) { fr = F.sparkL[Math.min(SPARK_LIGHT_FRAMES - 1, (age / SPARK_F) | 0)]; z = 180; lr = 40; li = Math.max(0, 0.35 * (1 - age / 5)); }
+        else if (k === FXK.SPARK_H) { fr = F.sparkH[Math.min(SPARK_HEAVY_FRAMES - 1, (age / SPARK_F) | 0)]; z = 180; lr = 72; li = Math.max(0, 0.5 * (1 - age / 8)); }
+        else if (k === FXK.RING) { fr = F.ring[Math.min(RING_FRAMES - 1, (age / RING_F) | 0)]; lr = 64; li = Math.max(0, 0.4 * (1 - age / 9)); ly -= 10; }
+        else if (k === FXK.RING_S) { fr = (iA[i] ? F.ringG : F.ringS)[Math.min(RING_S_FRAMES - 1, (age / RING_F) | 0)]; lr = 40; li = Math.max(0, 0.3 * (1 - age / 7)); }
+        else if (k === FXK.DUST_LAND) { fr = F.dustLand[Math.min(DUST_FRAMES - 1, (age / DUST_F) | 0)]; z = 100; tint = dustTint; }
+        else if (k === FXK.DUST_DASH) { fr = F.dustDash[Math.min(DUST_FRAMES - 1, (age / DUST_F) | 0)]; z = 100; tint = dustTint; }
+        if (fr && fr.region && !fr.empty) {
+          const flip = iDir[i] < 0;
+          r.sprite(fr.region, flip ? iX[i] - fr.ox - fr.buf.w : iX[i] + fr.ox, iY[i] + fr.oy, layer, z, flip, 0xffffff, 0, tint, 0);
+        }
+        if (li > 0.05) r.light(Math.round(lx), Math.round(ly), 20, lr, CYAN_LIGHT, li, 0, false);
+      }
+      // afterimages (behind the hero)
+      for (let g = 0; g < GHOSTS; g++) {
+        const G = ghosts[g];
+        if (!G.live || !G.raw || !G.dst) continue;
+        const stage = Math.min(GHOST_STAGES - 1, (G.age / GHOST_STAGE_F) | 0);
+        if (stage !== G.stage) { ghostInto(G.dst, G.raw, stage, G.facing); G.region = r.atlas.add(`fx.ghost.${g}`, G.dst, 'static'); G.stage = stage; }
+        if (G.region) r.sprite(G.region, G.x, G.y, LAYER.ACTORS, 110 + g, false);
+      }
+      // the dissolving body
+      if (corpse.live && corpse.buf) {
+        if (corpse.dirty || !corpse.region) { corpse.region = r.atlas.add('fx.corpse', corpse.buf, 'static'); corpse.dirty = false; }
+        r.sprite(corpse.region, corpse.x, corpse.y, LAYER.ACTORS, 128, false);
+        const k = Math.max(0, 1 - corpse.age / (dissolveF + 20));
+        if (k > 0.05) r.light(corpse.x + heroAx, corpse.y + heroAy - 20, 18, 30 + 40 * k, CYAN_LIGHT, 0.5 * k, 0, false);
+      }
+      // particles
+      for (let i = 0; i < nPart; i++) {
+        const simClock = (pFlag[i] & 1) !== 0, born = pBorn[i] < 0 ? loopTick : pBorn[i];
+        const age = simClock ? pAge[i] : loopTick - born, t = age / 60, u = age / pLife[i];
+        if (u >= 1) continue;
+        const tau = simClock ? t : (1 - Math.exp(-5 * t)) / 5;
+        const x = Math.round(pX[i] + pVx[i] * tau + (simClock ? Math.sin(age * 0.21 + i) * 1.5 : 0)), y = Math.round(pY[i] + pVy[i] * tau + 0.5 * pG[i] * t * t);
+        // hit chips start at the white-cyan step; the death motes are the S8 #24 squares: cyan, never white
+        const step = simClock ? (u < 0.3 ? 3 : u < 0.65 ? 2 : u < 0.88 ? 1 : 0) : (u < 0.2 ? 4 : u < 0.45 ? 3 : u < 0.7 ? 2 : u < 0.88 ? 1 : 0);
+        const c = (pFlag[i] & 2) ? PEARL[u < 0.5 ? 1 : 0] : CY[step];
+        const s = (pFlag[i] & 4) && u < 0.6 ? 2 : 1;
+        r.rect(x, y, s, s, LAYER.FRONT, 185, c, MAT.FX_SPARK, simClock ? 0.04 : 0.2 * (1 - u), 0);
+      }
+      // plunge: three broken speed lines above the diving body
+      if (p && p.plungePhase === 2) {
+        const cx = p.x + 6, top = p.y - 2;
+        for (let k = -1; k <= 1; k++) {
+          const x = cx + k * 4, len = k === 0 ? 20 : 12, y0 = top - (k === 0 ? 0 : 3) - len;
+          r.rect(x, y0 + len - 5, 1, 5, LAYER.FRONT, 140, CY[3], MAT.FX, 0.2, 0);
+          r.rect(x, y0 + len - 11, 1, 5, LAYER.FRONT, 140, CY[2], MAT.FX, 0.1, 0);
+          for (let y = y0; y < y0 + len - 12; y += 2) r.rect(x, y + ((loopTick + k) & 1), 1, 1, LAYER.FRONT, 140, CY[1], MAT.FX, 0, 0);
+        }
+      }
+    },
+
+    info: () => ({ active, instances: nInst, particles: nPart, ghosts: ghosts.filter((g) => g.live).length, dissolving: corpse.live, ...stats }),
+    /** live instance kinds (checks) */
+    kinds() { const out = []; for (let i = 0; i < nInst; i++) out.push(iKind[i]); return out; },
+  };
+  return fx;
+}

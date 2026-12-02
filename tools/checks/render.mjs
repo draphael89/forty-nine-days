@@ -12,8 +12,9 @@ import { buildLut, snapColor, runtimePalette, lutStats, handleLutMessage, palett
 import { createLightSet, createShadowSlots, flickerFactor, UBO_FLOATS, MAX_LIGHTS } from '../../src/engine/render/lights.js';
 import {
   decodeMaterial, GLOSS_EXP, polarRow, polarVisibility, buildSkyMap, skyVisibility, buildOccluderMask, sunDirFromAngle, POLAR_NO_HIT,
+  buildWaterMap, waterDepthAt, rippleAnchor, reflectSourceY,
 } from '../../src/engine/render/shading.js';
-import { LOOK_DEFAULTS, lookFromSearch, mergeLook, qualityOf } from '../../src/engine/render/look.js';
+import { LOOK_DEFAULTS, lookFromSearch, mergeLook, sanitizeLook, envFromSearch, qualityOf } from '../../src/engine/render/look.js';
 import { materialTable, materialDef, MAT, MATF } from '../../src/engine/art/materials.js';
 import { paletteFor, REALM_SETS } from '../../src/engine/art/palette.js';
 
@@ -65,7 +66,7 @@ const bytesEq = (a, b) => { if (a.length !== b.length) return false; for (let i 
   const other = handleLutMessage({ id: 2, palette: preta, opts: { deadZone: 0.08 } }).lut;
   if (problems.length) fail('lut-self-snap', problems.slice(0, 6).join('; '));
   else if (ctl === 0) fail('lut-self-snap', 'CONTROL PASSED: an unpinned zero-dead-zone LUT self-snapped too, so the check cannot see pinning');
-  else if (other && bytesEq(other, direct)) fail('lut-self-snap', 'CONTROL PASSED: dead zone 0.08 gave the same bytes as 0.45');
+  else if (other && bytesEq(other, direct)) fail('lut-self-snap', 'CONTROL PASSED: dead zone 0.08 gave the same bytes as the default');
   else pass('lut-self-snap', `${REALM_SETS.length} realms x 3 option sets self-snap at all 16 Bayer positions; worker handler byte-identical; unpinned control broke ${ctl} pairs (${notes.join(', ')})`);
 }
 
@@ -238,6 +239,80 @@ const bytesEq = (a, b) => { if (a.length !== b.length) return false; for (let i 
   if (problems.length) fail('occluders-look', problems.join('; '));
   else if (ctl === 0.5) fail('occluders-look', 'CONTROL PASSED: a camelCase URL key was accepted');
   else pass('occluders-look', 'play-layer OCCLUDER materials only (stone, metal; not actor/flame/back layer); URL look overrides parse (lower-case keys, arrays, bad numbers ignored)');
+}
+
+// ---- 6b. Water map, ripple anchor, mirror mapping (R4; CPU twins of the post pass) ----
+{
+  const problems = [];
+  const t = materialTable();
+  // 6 x 8 play buffer: column 1 has water rows 2..5; column 2 has two runs (rows 1..2 and 5..7); column 4 is stone
+  const mk = (cells) => { const b = { w: 6, h: 8, color: new Uint8Array(6 * 8 * 4) }; for (const [x, y, m] of cells) b.color[(y * 6 + x) * 4 + 3] = m; return b; };
+  const cells = [];
+  for (let y = 2; y <= 5; y++) cells.push([1, y, MAT.WATER]);
+  for (const y of [1, 2, 5, 6, 7]) cells.push([2, y, MAT.WATER]);
+  for (let y = 0; y < 8; y++) cells.push([4, y, MAT.STONE]);
+  const wm = buildWaterMap([{ layer: 4, buf: mk(cells), x: 100, y: 50 }, { layer: 0, buf: mk([[0, 0, MAT.WATER]]), x: 0, y: 0 }], t);
+  if (!wm) problems.push('no map for a buffer with water');
+  else {
+    if (wm.ox !== 101 || wm.oy !== 51 || wm.w !== 2 || wm.h !== 7 || wm.count !== 9) problems.push(`bounds ${wm.ox},${wm.oy} ${wm.w}x${wm.h} count ${wm.count} (want 101,51 2x7 count 9; far-layer water must be ignored)`);
+    const col = (x) => Array.from({ length: 8 }, (_, y) => waterDepthAt(wm, 100 + x, 50 + y)).join(',');
+    if (col(1) !== '-1,-1,0,1,2,3,-1,-1') problems.push(`column 1 depths ${col(1)}`);
+    if (col(2) !== '-1,0,1,-1,-1,0,1,2') problems.push(`column 2 depths ${col(2)} (a second run must restart at 0)`);
+    if (col(4) !== '-1,-1,-1,-1,-1,-1,-1,-1') problems.push('stone read as water');
+    const a = rippleAnchor(wm, 101, 50), b = rippleAnchor(wm, 102, 57), none = rippleAnchor(wm, 104, 50);
+    if (!a || a.surfaceY !== 52 || a.depth !== 4 || a.cx !== 101 || a.cy !== 53) problems.push(`ripple anchor ${JSON.stringify(a)} (want surface 52, depth 4, centre 101,53)`);
+    if (!b || b.surfaceY !== 55) problems.push(`a ripple 2 px deep in the lower of two pools must take that pool's surface (55): ${JSON.stringify(b)}`);
+    if (none) problems.push('a ripple over stone found water');
+  }
+  if ([0, 1, 5].map((d) => reflectSourceY(360, d, 3)).join() !== '359,356,344') problems.push('mirror rows for scale 3');
+  if (reflectSourceY(360, 2, 1) !== 357) problems.push('mirror rows for scale 1');
+  // controls: a room with no WATER-flag pixel has no map; a table without the water flag sees none either
+  const dry = buildWaterMap([{ layer: 4, buf: mk([[1, 1, MAT.STONE], [2, 2, MAT.ACTOR]]), x: 0, y: 0 }], t);
+  const noFlag = t.slice(); noFlag[MAT.WATER * 4 + 3] = 0;
+  const ctl = buildWaterMap([{ layer: 4, buf: mk(cells), x: 100, y: 50 }], noFlag);
+  if (problems.length) fail('water-map', problems.join('; '));
+  else if (dry || ctl) fail('water-map', 'CONTROL PASSED: a map was built without any WATER-flag pixel');
+  else pass('water-map', 'depth below each vertical run (second run restarts), far layers ignored, ripple anchor takes the surface of its own pool, mirror rows whole; no-water and no-flag controls give no map');
+}
+
+// ---- 6c. Per-room look: room < URL < opts; bad room values dropped; env URL keys; every R4 value says it has no verdict ----
+{
+  const problems = [];
+  const room = sanitizeLook({ bloomK: 0.6, fogK: 0.5, sat: [0.1, 0.2, 0.3], waterScale: 2.4, nope: 1, wrap: 'x', air: [1, 2] });
+  if (room.dropped.sort().join() !== 'air,nope,wrap') problems.push(`dropped ${room.dropped}`);
+  const url = lookFromSearch('?fogk=0.9&waterwobble=0');
+  const m = mergeLook(room.look, url, { bloomK: 0.1 });
+  if (m.fogK !== 0.9) problems.push('the URL must beat the room (blind A/B)');
+  if (m.bloomK !== 0.1) problems.push('createRenderer opts.look must beat the URL');
+  if (m.sat.join() !== '0.1,0.2,0.3' || m.waterWobble !== 0) problems.push('room array / URL scalar not merged');
+  if (m.waterScale !== 2) problems.push(`waterScale must be a whole number (got ${m.waterScale})`);
+  if (mergeLook({}, {}).fogK !== LOOK_DEFAULTS.fogK || mergeLook({}).bloomK !== LOOK_DEFAULTS.bloomK) problems.push('an empty room look must give the defaults back (no leak between rooms)');
+  const e = envFromSearch('?fogcolor=2B3a3d&ambient=0.1,0.2,0.3&gain=1,2&watertint=xyz&fogamt=1,1,1,1,0,0,0,1&shaftcolor=%23ffb070');
+  if (e.fogcolor !== 0x2b3a3d || e.ambient?.join() !== '0.1,0.2,0.3' || e.fogamt?.length !== 8 || e.shaftcolor !== 0xffb070) problems.push(`env URL keys ${JSON.stringify(e)}`);
+  // every look value added in R4 states that it has no blind verdict (or that it is a check control)
+  const src = readFileSync(join(ROOT, 'src/engine/render/look.js'), 'utf8');
+  const unmarked = (text) => {
+    const body = text.slice(text.indexOf('LOOK_DEFAULTS = Object.freeze({'), text.indexOf('});', text.indexOf('LOOK_DEFAULTS = Object.freeze({')));
+    const out = [];
+    let section = '';
+    for (const line of body.split('\n')) {
+      const sec = /^\s*\/\/ -- (.*) --\s*$/.exec(line);
+      if (sec) { section = sec[1]; continue; }
+      const key = /^\s*([A-Za-z]\w*):/.exec(line);
+      if (!key) continue;
+      const ok = /no (blind )?verdict/.test(line) || /no (blind )?verdict/.test(section) || /control\)/.test(line);
+      if (!ok) out.push(key[1]);
+    }
+    return out;
+  };
+  const um = unmarked(src);
+  const ctlLook = unmarked('LOOK_DEFAULTS = Object.freeze({\n  // -- tuned --\n  shiny: 3,   // looks nice\n});');
+  const ctlEnv = envFromSearch('?gain=1,2').gain !== undefined || envFromSearch('?watertint=xyz').watertint !== undefined;
+  if (problems.length) fail('room-look', problems.join('; '));
+  else if (um.length) fail('room-look', `look values with no 'no blind verdict yet' note: ${um.join(' ')}`);
+  else if (ctlLook.join() !== 'shiny') fail('room-look', 'CONTROL PASSED: a planted look value with no verdict note was not flagged');
+  else if (ctlEnv) fail('room-look', 'CONTROL PASSED: a 2-number gain or a non-hex colour was accepted from the URL');
+  else pass('room-look', `LOOK_DEFAULTS < room env.look < URL < opts.look; bad room keys dropped (${room.dropped.join(' ')}); whole-number keys rounded; env URL keys parse; all ${Object.keys(LOOK_DEFAULTS).length} look values carry a no-verdict note (planted un-noted value caught)`);
 }
 
 // ---- 7. Browser gates on the fixture (opt-in: --browser) ----
@@ -437,6 +512,287 @@ if (BROWSER || PERF) {
         else pass('snap-dark-hue', `fixture lit -> final, ${d.n} dark chromatic px: mean hue error ${d.mean.toFixed(1)} deg, ${d.badPct.toFixed(1)}% > 45 deg; plain-OKLab control ${c.mean.toFixed(1)} deg, ${c.badPct.toFixed(1)}%`);
       }
 
+      // ---- R4: water, shimmer, shaft landing, per-room look (the ?wet=1 variant of the fixture) ----
+      const palSet = new Set(runtimePalette(paletteFor('preta')).palette);
+      const rgbAt = (img, x, y) => { const o = (y * img.w + x) * 4; return (img.rgba[o] << 16) | (img.rgba[o + 1] << 8) | img.rgba[o + 2]; };
+      const lumAt = (img, x, y) => { const o = (y * img.w + x) * 4; return 0.2126 * img.rgba[o] + 0.7152 * img.rgba[o + 1] + 0.0722 * img.rgba[o + 2]; };
+      const isFlat = (img) => { for (let i = 4; i < img.rgba.length; i += 4) if (img.rgba[i] !== img.rgba[0] || img.rgba[i + 1] !== img.rgba[1] || img.rgba[i + 2] !== img.rgba[2]) return false; return true; };
+      // waterid view: R = 1 + depth (0 = not water), G = reflection source layer (255 = none), B = kind (1 water, 2 glint, 3 ring, 4 shimmer)
+      const WET = 'paused=1&nohud=1&wet=1';
+
+      // l. the water view and the post pass: water + shimmer in the wet room; the dry room skips the pass
+      {
+        const w = await session('swiftshader', WET, async (page) => {
+          await page.eval('(__game.step(36), true)');
+          return { wid: await grab(page, 'waterid'), wv: await grab(page, 'water'), fin: await grab(page, 'final'), lit: await grab(page, 'lit'), info: await page.eval('__game.info()') };
+        });
+        const dry = await session('swiftshader', 'paused=1&nohud=1', async (page) => ({ wv: await grab(page, 'water'), wid: await grab(page, 'waterid'), info: await page.eval('__game.info()'), hFinal: await page.eval('__game.hash("final")') }));
+        let nWater = 0, nShim = 0, nRing = 0, nGlint = 0, dryWater = 0;
+        for (let o = 0; o < w.wid.rgba.length; o += 4) { if (w.wid.rgba[o]) nWater++; const k = w.wid.rgba[o + 2]; if (k === 4) nShim++; else if (k === 3) nRing++; else if (k === 2) nGlint++; if (dry.wid.rgba[o] || dry.wid.rgba[o + 2]) dryWater++; }
+        const ri = w.info.render, di = dry.info.render;
+        if (w.errors.length || dry.errors.length) fail('water-view', `page errors: ${[...w.errors, ...dry.errors][0]}`);
+        else if (!(ri.water && ri.water.px > 20000 && ri.post === true)) fail('water-view', `the wet room has no water map / post pass: ${JSON.stringify({ water: ri.water, post: ri.post })}`);
+        else if (!(nWater > 15000 && nShim > 150 && nRing > 15 && nGlint > 10)) fail('water-view', `wet frame at tick 36: ${nWater} water px, ${nShim} shimmer px, ${nRing} ring px, ${nGlint} glint px (want > 15000 / 150 / 15 / 10)`);
+        else if (isFlat(w.wv) || isFlat(dry.wv)) fail('water-view', `the water view is flat (${isFlat(dry.wv) ? 'dry' : 'wet'} room)`);
+        else if (di.water !== null || dryWater !== 0) fail('water-view', `CONTROL PASSED: the dry room reports water (${JSON.stringify(di.water)}, ${dryWater} px), so the wet numbers prove nothing`);
+        else if (di.post !== false && di.view === 'final') fail('water-view', 'the dry room runs the post pass for the final view (it must cost nothing without water or shimmer)');
+        else pass('water-view', `wet room at tick 36: water map ${ri.water.w}x${ri.water.h} (${ri.water.px} px), ${nWater} water px in view, ${nRing} ripple-ring px, ${nGlint} glint px, ${nShim} shimmer px, ${ri.ripples} live ripples; water view not flat in either room; dry-room control: no water, no post pass`);
+
+        // m. reflections are on the palette: every wet-frame final pixel (water, shimmer region and all) is a
+        //    preta palette colour. Control: the same frame unsnapped ('lit') must be off-palette IN the water.
+        let offAll = 0, offWater = 0, litOffWater = 0;
+        for (let y = 0; y < 360; y++) for (let x = 0; x < 640; x++) {
+          const o = (y * 640 + x) * 4, wet = w.wid.rgba[o] > 0;
+          if (!palSet.has(rgbAt(w.fin, x, y))) { offAll++; if (wet) offWater++; }
+          if (wet && !palSet.has(rgbAt(w.lit, x, y))) litOffWater++;
+        }
+        if (offAll) fail('water-palette', `${offAll} final pixels of the wet frame are off the preta palette (${offWater} of them water)`);
+        else if (litOffWater < nWater * 0.5) fail('water-palette', `CONTROL PASSED: only ${litOffWater} of ${nWater} unsnapped ('lit') reflection pixels are off-palette`);
+        else pass('water-palette', `all 230400 final pixels of the wet frame are preta palette colours, ${nWater} of them reflections; unsnapped control: ${litOffWater} of ${nWater} reflection pixels are off-palette`);
+      }
+
+      // n. reflections sit directly under their source (LOCK 4.8: never offset). With the look stripped to a
+      //    pure mirror (no wobble / ripples / glint / tint / darkening, reflect 1), every water pixel d px below
+      //    its waterline must equal the lit scene pixel in the SAME column, 1 + d*scale rows above the waterline.
+      //    Controls: the same test against the column one px to the side, and against scale 2, must fail.
+      {
+        const PURE = `${WET}&ripples=0&waterwobble=0&waterglint=0&watertintamt=0&waterdark=0&waterdeep=0&waterreflect=1&shimmerk=0`;
+        const m = await session('swiftshader', PURE, async (page) => ({ lit: await grab(page, 'lit'), wid: await grab(page, 'waterid'), cam: (await page.eval('__game.info()')).cam }));
+        const test = (dx, scale) => {
+          let n = 0, bad = 0;
+          for (let y = 0; y < 360; y++) for (let x = 1; x < 639; x++) {
+            const o = (y * 640 + x) * 4, d = m.wid.rgba[o] - 1;
+            if (d < 1 || m.wid.rgba[o + 1] === 255) continue;                 // not water, the surface row, or no source on screen
+            const sy = reflectSourceY(y - d, d, scale);                        // screen rows mirror like world rows
+            if (sy < 0) continue;
+            n++; if (rgbAt(m.lit, x, y) !== rgbAt(m.lit, x + dx, sy)) bad++;
+          }
+          return { n, bad };
+        };
+        const ok = test(0, 3), side = test(1, 3), sc2 = test(0, 2);
+        // the shipped default is the true mirror (waterScale 1; the fixture room pins 3): same test with the URL at 1
+        const m1 = await session('swiftshader', `${PURE}&waterscale=1`, async (page) => ({ lit: await grab(page, 'lit'), wid: await grab(page, 'waterid') }));
+        const def1 = (() => { const keep = m.lit, keepW = m.wid; m.lit = m1.lit; m.wid = m1.wid; const r1 = test(0, 1), r3 = test(0, 3); m.lit = keep; m.wid = keepW; return { r1, r3 }; })();
+        // glints: the water column under the hanging lantern (world x 560) is warmer with glints than without,
+        // and a column with no light above it (world x 620) is not
+        const gl = async (q) => session('swiftshader', `${WET}&ripples=0&waterwobble=0${q}`, async (page) => ({ lit: await grab(page, 'lit'), wid: await grab(page, 'waterid') }));
+        const gOn = await gl(''), gOff = await gl('&waterglint=0');
+        const red = (r, wx) => { let s = 0; for (let y = 0; y < 360; y++) for (let x = wx - 150 - 1; x <= wx - 150 + 1; x++) { const o = (y * 640 + x) * 4; if (r.wid.rgba[o] > 1) s += r.lit.rgba[o]; } return s; };
+        const under = red(gOn, 560) - red(gOff, 560), away = red(gOn, 620) - red(gOff, 620);
+        if (m.errors.length) fail('water-mirror', `page errors: ${m.errors[0]}`);
+        else if (!(ok.n > 10000) || ok.bad > 0) fail('water-mirror', `${ok.bad} of ${ok.n} mirror pixels differ from the scene pixel straight above them`);
+        else if (!(def1.r1.n > 10000) || def1.r1.bad > 0) fail('water-mirror', `default scale 1: ${def1.r1.bad} of ${def1.r1.n} mirror pixels differ from the scene pixel 1 + d rows above the waterline`);
+        else if (def1.r3.bad < def1.r3.n * 0.2) fail('water-mirror', `CONTROL PASSED: the scale-1 frame also matches the scale-3 mapping (${def1.r3.bad}/${def1.r3.n} differ)`);
+        else if (side.bad < side.n * 0.2 || sc2.bad < sc2.n * 0.2) fail('water-mirror', `CONTROL PASSED: the mirror also matches a 1 px side offset (${side.bad}/${side.n} differ) or scale 2 (${sc2.bad}/${sc2.n})`);
+        else if (!(under > 60)) fail('water-mirror', `no glint under the lantern at world x 560 (red sum +${under} with glints)`);
+        else if (away !== 0) fail('water-mirror', `CONTROL PASSED: a water column with no light above it changed with glints (${away}), so the lantern test cannot say the streak is under the light`);
+        else pass('water-mirror', `pure mirror: ${ok.n} water pixels equal the scene pixel in the same column, 1 + 3d rows above the waterline (0 differ); controls differ: 1 px side offset ${side.bad}/${side.n}, scale 2 ${sc2.bad}/${sc2.n}; default scale 1 (URL): ${def1.r1.n} px equal the pixel 1 + d rows up, 0 differ (scale-3 mapping control ${def1.r3.bad}/${def1.r3.n}); glint under the lantern adds ${under} red over 3 columns, 0 in a column with no light above`);
+      }
+
+      // o. ripples: a pure function of (birth tick, tick). A ripple born 20 ticks ago draws a 1 px ring around
+      //    its centre and changes nothing elsewhere; a ripple over the pier (no water) is refused and changes
+      //    nothing (control); 40 single steps and one step(40) give the same frame.
+      {
+        const r = await session('swiftshader', `${WET}&ripples=0`, async (page) => {
+          await page.eval('(__game.step(30), true)');
+          const A = await grab(page, 'final'), idA = await grab(page, 'waterid');
+          const refused = await page.eval('__game.ripple(436, 352, 1, 20)');
+          const C = await grab(page, 'final');
+          const made = await page.eval('__game.ripple(300, 352, 1, 20)');
+          const B = await grab(page, 'final'), idB = await grab(page, 'waterid');
+          return { A, B, C, idA, idB, refused, made, anchor: await page.eval('__game.waterBelow(300, 352)'), cam: (await page.eval('__game.info()')).cam };
+        });
+        const cx = r.anchor.cx - Math.floor(r.cam.x), cy = r.anchor.cy - Math.floor(r.cam.y);     // screen px of the ring centre
+        const R = 2 + 20 * LOOK_DEFAULTS.rippleSpeed;
+        let changed = 0, outside = 0, ring = 0, ringBefore = 0, ctlChanged = 0;
+        for (let y = 0; y < 360; y++) for (let x = 0; x < 640; x++) {
+          const o = (y * 640 + x) * 4;
+          if (r.idB.rgba[o + 2] === 3) ring++; if (r.idA.rgba[o + 2] === 3) ringBefore++;
+          if (rgbAt(r.A, x, y) !== rgbAt(r.C, x, y)) ctlChanged++;
+          if (rgbAt(r.A, x, y) === rgbAt(r.B, x, y)) continue;
+          changed++; if (Math.abs(x - cx) > R + 2 || Math.abs(y - cy) > R * 0.3 + 2) outside++;
+        }
+        const stepRun = async (single) => (await session('swiftshader', WET, async (page) => {
+          if (single) await page.eval('(() => { for (let i = 0; i < 40; i++) __game.step(1); return true; })()'); else await page.eval('(__game.step(40), true)');
+          return { h: await page.eval('[__game.hash("final"), __game.hash("water")].join()') };
+        })).h;
+        const hBulk = await stepRun(false), hSingle = await stepRun(true);
+        const hOther = (await session('swiftshader', WET, async (page) => ({ h: await page.eval('(__game.step(41), [__game.hash("final"), __game.hash("water")].join())') }))).h;
+        if (r.errors.length) fail('ripple', `page errors: ${r.errors[0]}`);
+        else if (r.made !== true || !(ring >= 12 && ring <= 90) || ringBefore !== 0) fail('ripple', `ripple(300, 352) made ${r.made}, ring px ${ring} (want 12..90 for a 1 px ring of radius ${R}), before ${ringBefore}`);
+        else if (!(changed >= 8) || outside) fail('ripple', `${changed} final px changed, ${outside} of them outside the ring's box`);
+        else if (r.refused !== false || ctlChanged !== 0) fail('ripple', `CONTROL PASSED: a ripple over the stone pier returned ${r.refused} and changed ${ctlChanged} px`);
+        else if (hBulk !== hSingle) fail('ripple', `step(40) and 40 x step(1) differ (${hBulk} vs ${hSingle}): ripples depend on render count`);
+        else if (hBulk === hOther) fail('ripple', 'CONTROL PASSED: tick 41 hashed like tick 40');
+        else pass('ripple', `a ripple born 20 ticks ago: ${ring} ring px (1 px ellipse, radius ${R}), ${changed} final px changed, all inside its box; over the pier it is refused and changes 0 px; step(40) == 40 x step(1) (${hBulk.split(',')[0]}), tick 41 differs`);
+      }
+
+      // p. no crawl with water + shimmer in view (camera pans, R3 F2 lesson applied to R4): 4 px pans move every
+      //    parallax-1 pixel with its content, shimmer region included, and every water pixel whose mirror source
+      //    is a parallax-1 pixel on screen in both frames. (Water that mirrors a far layer changes on a pan, as
+      //    the far layer itself does behind the wall.) Shafts / dust / bloom off as in check j.
+      //    Control: wobble anchored to screen px (wateranchor=0) must crawl.
+      {
+        const panWet = (q) => session('swiftshader', `${WET}&ripples=0&shaftk=0&dustk=0&bloomk=0${q}`, async (page) => {
+          await page.eval('(__game.step(12), true)');
+          const out = {};
+          for (const [name, c0, c1] of [['x', [152, 40], [156, 40]], ['y', [152, 36], [152, 40]]]) {
+            await page.eval(`(__game.setCam(${c0}), true)`); const A = await grab(page, 'final'), LA = await grab(page, 'layerid'), WA = await grab(page, 'waterid');
+            await page.eval(`(__game.setCam(${c1}), true)`); const B = await grab(page, 'final'), LB = await grab(page, 'layerid'), WB = await grab(page, 'waterid');
+            const dry = { n: 0, bad: 0 }, wet = { n: 0, bad: 0 }, shim = { n: 0 };
+            const sx = c1[0] - c0[0], sy = c1[1] - c0[1];
+            for (let y = 0; y < 360; y++) for (let x = 0; x < 640; x++) {
+              const o = (y * 640 + x) * 4, l = LA.rgba[o]; if (l < 3 || l > 6) continue;
+              const bx = x - sx, by = y - sy; if (bx < 0 || by < 0) continue;
+              const ob = (by * 640 + bx) * 4; if (LB.rgba[ob] !== l) continue;
+              const wa = WA.rgba[o] > 0, wb = WB.rgba[ob] > 0; if (wa !== wb) continue;
+              let g = dry;
+              if (wa) { const la = WA.rgba[o + 1], lb = WB.rgba[ob + 1]; if (la < 3 || la > 6 || lb !== la) continue; g = wet; }
+              else if (WA.rgba[o + 2] === 4 || WB.rgba[ob + 2] === 4) shim.n++;
+              g.n++; if (A.rgba[o] !== B.rgba[ob] || A.rgba[o + 1] !== B.rgba[ob + 1] || A.rgba[o + 2] !== B.rgba[ob + 2]) g.bad++;
+            }
+            out[name] = { dry, wet, shim };
+          }
+          return out;
+        });
+        const d = await panWet(''), c = await panWet('&wateranchor=0');
+        const tol = (r) => r.bad <= Math.ceil(r.n * 1e-4), f = (r) => `${r.bad}/${r.n}`;
+        if (d.errors.length) fail('water-pan-no-crawl', `page errors: ${d.errors[0]}`);
+        else if (!(d.x.wet.n > 3000 && d.y.wet.n > 3000 && d.x.shim.n > 100)) fail('water-pan-no-crawl', `too few pixels compared: water x ${d.x.wet.n}, y ${d.y.wet.n}, shimmer ${d.x.shim.n}`);
+        else if (!tol(d.x.wet) || !tol(d.y.wet)) fail('water-pan-no-crawl', `water pixels changed on a 4 px pan: x ${f(d.x.wet)}, y ${f(d.y.wet)}`);
+        else if (!tol(d.x.dry) || !tol(d.y.dry)) fail('water-pan-no-crawl', `parallax-1 pixels (shimmer region included) changed on a 4 px pan: x ${f(d.x.dry)}, y ${f(d.y.dry)}`);
+        else if (tol(c.x.wet) && tol(c.y.wet)) fail('water-pan-no-crawl', `CONTROL PASSED: screen-anchored wobble (wateranchor=0) did not crawl (x ${f(c.x.wet)}, y ${f(c.y.wet)})`);
+        else pass('water-pan-no-crawl', `4 px pans with water + shimmer in view: water pixels with a parallax-1 mirror source x ${f(d.x.wet)}, y ${f(d.y.wet)}; other parallax-1 pixels x ${f(d.x.dry)}, y ${f(d.y.dry)} (${d.x.shim.n} of them shimmer-displaced); screen-anchored wobble control crawls: x ${f(c.x.wet)}, y ${f(c.y.wet)}`);
+      }
+
+      // q. shaft landing (LOCK 4.4): the beam through the ceiling gap leaves a lit patch where it meets the
+      //    floor (floor face, world 494..532 x 352..358) and on the back wall just above (world 500..528 x 338..350),
+      //    and nowhere else (floor 120 px to the left). Control: landk=0. Per-room shaft colour: ?shaftcolor=
+      //    (the URL twin of env.shaft.color) turns the patch warm; the cool recipe key must not read warm.
+      {
+        const shot = (q) => session('swiftshader', `paused=1&nohud=1${q}`, async (page) => ({ light: await grab(page, 'light'), lid: await grab(page, 'layerid') }));
+        const box = (r, wx0, wy0, wx1, wy1, layer) => {
+          let s = 0, n = 0, rr = 0, bb = 0;
+          for (let y = wy0 - 20; y <= wy1 - 20; y++) for (let x = wx0 - 150; x <= wx1 - 150; x++) {
+            const o = (y * 640 + x) * 4; if (r.lid.rgba[o] !== layer) continue;
+            s += lumAt(r.light, x, y); rr += r.light.rgba[o]; bb += r.light.rgba[o + 2]; n++;
+          }
+          return { luma: n ? s / n : NaN, n, warm: n ? (rr - bb) / n : NaN };
+        };
+        const on = await shot(''), off = await shot('&landk=0'), warm = await shot('&shaftcolor=ffb070');
+        const fl = [box(on, 494, 353, 532, 358, 4), box(off, 494, 353, 532, 358, 4)];
+        const wl = [box(on, 500, 338, 528, 350, 3), box(off, 500, 338, 528, 350, 3)];
+        const away = [box(on, 374, 353, 412, 358, 4), box(off, 374, 353, 412, 358, 4)];
+        const tw = box(warm, 494, 353, 532, 358, 4);
+        // beam edges far from either end: between the ceiling gap (its side faces are first hits too: the beam
+        // lands on the lip of the hole, screen y < 56 with the 26 px reach) and the foot (world y 352), no
+        // back-wall pixel may change with landing. The first version drew a bright line down both beam edges.
+        let upBeam = 0, upN = 0, footDiff = 0;
+        for (let y = 0; y < 360; y++) for (let x = 0; x < 640; x++) {
+          const o = (y * 640 + x) * 4, same = on.light.rgba[o] === off.light.rgba[o] && on.light.rgba[o + 1] === off.light.rgba[o + 1] && on.light.rgba[o + 2] === off.light.rgba[o + 2];
+          if (y >= 56 && y < 280 && on.lid.rgba[o] === 3) { upN++; if (!same) upBeam++; } else if (y >= 300 && !same) footDiff++;
+        }
+        if (on.errors.length || off.errors.length) fail('shaft-landing', `page errors: ${[...on.errors, ...off.errors][0]}`);
+        else if (!(fl[0].n > 100 && wl[0].n > 100)) fail('shaft-landing', `too few pixels measured (floor ${fl[0].n}, wall ${wl[0].n})`);
+        else if (!(fl[0].luma > fl[1].luma + 20 && wl[0].luma > wl[1].luma + 12)) fail('shaft-landing', `no lit patch under the shaft: floor ${fl[0].luma.toFixed(1)} vs ${fl[1].luma.toFixed(1)} without, wall ${wl[0].luma.toFixed(1)} vs ${wl[1].luma.toFixed(1)}`);
+        else if (Math.abs(away[0].luma - away[1].luma) > 0.01) fail('shaft-landing', `CONTROL PASSED: the floor away from the beam changed too (${away[0].luma.toFixed(2)} vs ${away[1].luma.toFixed(2)}), so the patch is not under the shaft`);
+        else if (upBeam !== 0) fail('shaft-landing', `${upBeam} back-wall pixels between the ceiling gap and the foot changed with landing (a fringe along the beam's edges)`);
+        else if (!(footDiff > 300)) fail('shaft-landing', `CONTROL PASSED: only ${footDiff} pixels differ at the foot, so the 'nothing changes up the beam' test cannot see landing at all`);
+        else if (!(tw.warm > 10) || !(fl[0].warm < 0)) fail('shaft-landing', `shaft colour: patch red-blue ${tw.warm.toFixed(1)} with shaftcolor=ffb070 (want > 10), ${fl[0].warm.toFixed(1)} with the cool recipe key (control, want < 0)`);
+        else pass('shaft-landing', `light view under the fixture shaft: floor face ${fl[0].luma.toFixed(1)} vs ${fl[1].luma.toFixed(1)} with landk=0, back wall above it ${wl[0].luma.toFixed(1)} vs ${wl[1].luma.toFixed(1)}; floor 120 px away unchanged (${away[0].luma.toFixed(1)}); 0 of ${upN} back-wall px between the gap and the foot change (${footDiff} px change at the foot); shaftcolor=ffb070 turns the patch warm (red-blue ${tw.warm.toFixed(1)} vs ${fl[0].warm.toFixed(1)} for the cool key)`);
+      }
+
+      // q2. shafts under open sky (R4, hub request): shaftopen=0 keeps a real beam (the 48 px ceiling gap: shadow
+      //     within shaftWide px on both sides) and leaves air outside any beam alone. Control: with shaftwide=6
+      //     the middle of that beam sees no shadow edge, counts as open sky and loses its shaft.
+      {
+        const fog = (q) => session('swiftshader', `paused=1&nohud=1&dustk=0&shaftnoise=0${q}`, async (page) => ({ fog: await grab(page, 'fog') }));
+        // beam axis: gap centre world (624, 48), travelling (-0.342, 0.940) -> world (569, 200) = screen (419, 180)
+        const at = (r, sx, sy) => { let s2 = 0; for (let y = sy - 3; y < sy + 3; y++) for (let x = sx - 3; x < sx + 3; x++) s2 += lumAt(r.fog, x, y); return s2 / 36; };
+        const all = await fog(''), beams = await fog('&shaftopen=0'), narrow = await fog('&shaftopen=0&shaftwide=6');
+        const mid = [at(all, 419, 180), at(beams, 419, 180), at(narrow, 419, 180)], out = [at(all, 350, 180), at(beams, 350, 180)];
+        if (all.errors.length || beams.errors.length) fail('shaft-open', `page errors: ${[...all.errors, ...beams.errors][0]}`);
+        else if (!(mid[0] > out[0] + 8)) fail('shaft-open', `no shaft measured on the beam axis (fog view ${mid[0].toFixed(1)} vs ${out[0].toFixed(1)} beside it)`);
+        else if (Math.abs(mid[1] - mid[0]) > 0.01 || Math.abs(out[1] - out[0]) > 0.01) fail('shaft-open', `shaftopen=0 changed a real beam (${mid[0].toFixed(1)} -> ${mid[1].toFixed(1)}) or the air beside it (${out[0].toFixed(1)} -> ${out[1].toFixed(1)})`);
+        else if (!(mid[2] < mid[0] - 8)) fail('shaft-open', `CONTROL PASSED: with shaftwide=6 the beam's middle kept its shaft (${mid[2].toFixed(1)} vs ${mid[0].toFixed(1)}), so open sky is not being told from a beam`);
+        else pass('shaft-open', `fog view on the fixture beam's axis: ${mid[0].toFixed(1)} by default, ${mid[1].toFixed(1)} with shaftopen=0 (a 45 px beam is still a beam), ${out[0].toFixed(1)} beside it; control shaftwide=6 treats the middle as open sky: ${mid[2].toFixed(1)}`);
+      }
+
+      // r. per-room look overrides: env.look changes the frame, an empty env.look gives the base frame back (no
+      //    leak into the next room), unknown keys are dropped and reported, and a URL value beats the room's.
+      {
+        const LK = '{ bloomK: 0, fogK: 0.4, shaftK: 0.9, sat: [1, 1, 1], nope: 3 }';
+        const a = await session('swiftshader', 'paused=1&nohud=1', async (page) => {
+          const base = await page.eval('__game.hash("final")');
+          const dropped = await page.eval(`__game.setRoomLook(${LK})`);
+          const room = await page.eval('__game.hash("final")'), look = await page.eval('__game.look()');
+          await page.eval('__game.setRoomLook({})');
+          return { base, dropped, room, look, back: await page.eval('__game.hash("final")'), lookBack: await page.eval('__game.look()') };
+        });
+        const u = await session('swiftshader', 'paused=1&nohud=1&bloomk=0.35&fogk=1&shaftk=0.35&sat=0.45,0.6,0.8', async (page) => {
+          const base = await page.eval('__game.hash("final")');
+          await page.eval(`__game.setRoomLook(${LK})`);
+          return { base, room: await page.eval('__game.hash("final")'), look: await page.eval('__game.look()') };
+        });
+        // room-env extras through setEnv (what a room file's env carries): a fog colour for layer 0 only, a grade,
+        // a shaft colour; and one env key from the URL (fogcolor) through the real page
+        const e = await session('swiftshader', 'paused=1&nohud=1', async (page) => {
+          const base = await page.eval('__game.hash("final")');
+          const fog0 = await grab(page, 'fog'), lid = await grab(page, 'layerid'), light0 = await grab(page, 'light');
+          await page.eval('__game.setRoomEnv({ fogColors: [0xc02020, null, null, null, null, null, null, null] })');
+          const fog1 = await grab(page, 'fog');
+          await page.eval('__game.setRoomEnv({ grade: { gain: [1, 0.6, 0.6], lift: [0, 0, 0] } })');
+          const graded = await page.eval('__game.hash("final")'), fogG = await page.eval('__game.hash("fog")');
+          await page.eval('__game.setRoomEnv({ shaft: { color: "#ffb070" } })');
+          const light1 = await grab(page, 'light');
+          await page.eval('__game.setRoomEnv({})');
+          return { base, fog0, fog1, lid, light0, light1, graded, fogG, back: await page.eval('__game.hash("final")'), fogBase: await page.eval('__game.hash("fog")') };
+        });
+        const uf = await session('swiftshader', 'paused=1&nohud=1&fogcolor=c02020', async (page) => ({ fog: await grab(page, 'fog') }));
+        let l0 = 0, l0ch = 0, other = 0, urlCh = 0, warmOn = 0, warmOff = 0, nPatch = 0;
+        for (let o = 0; o < e.fog0.rgba.length; o += 4) {
+          const ch = e.fog0.rgba[o] !== e.fog1.rgba[o] || e.fog0.rgba[o + 1] !== e.fog1.rgba[o + 1] || e.fog0.rgba[o + 2] !== e.fog1.rgba[o + 2];
+          if (e.lid.rgba[o] === 0) { l0++; if (ch) l0ch++; } else if (ch) other++;
+          if (e.lid.rgba[o] >= 1 && e.lid.rgba[o] <= 3 && (uf.fog.rgba[o] !== e.fog0.rgba[o] || uf.fog.rgba[o + 2] !== e.fog0.rgba[o + 2])) urlCh++;
+        }
+        for (let y = 333; y <= 338; y++) for (let x = 344; x <= 382; x++) { const o = (y * 640 + x) * 4; if (e.lid.rgba[o] !== 4) continue; nPatch++; warmOn += e.light1.rgba[o] - e.light1.rgba[o + 2]; warmOff += e.light0.rgba[o] - e.light0.rgba[o + 2]; }
+        const envProblems = [];
+        if (!(l0 > 3000 && l0ch > l0 * 0.9)) envProblems.push(`fogColors[0] changed ${l0ch} of ${l0} layer-0 fog pixels`);
+        if (other !== 0) envProblems.push(`fogColors[0] changed ${other} pixels of OTHER layers`);
+        if (e.graded === e.base) envProblems.push('env.grade did not change the frame');
+        if (e.fogG !== e.fogBase) envProblems.push('env.grade changed the fog view (grade comes after fog; the fog view shows fog + shafts only)');
+        if (!(nPatch > 100 && warmOn / nPatch > 10 && warmOff / nPatch < 0)) envProblems.push(`env.shaft.color: landing patch red-blue ${(warmOn / nPatch).toFixed(1)} (want > 10), base ${(warmOff / nPatch).toFixed(1)}`);
+        if (e.back !== e.base) envProblems.push('env extras leaked into the next setEnv');
+        if (!(urlCh > 20000)) envProblems.push(`?fogcolor= changed only ${urlCh} fogged pixels`);
+        if (a.errors.length || u.errors.length || e.errors.length || uf.errors.length) fail('room-look-frame', `page errors: ${[...a.errors, ...u.errors, ...e.errors, ...uf.errors][0]}`);
+        else if (envProblems.length) fail('room-look-frame', envProblems.join('; '));
+        else if (a.errors.length || u.errors.length) fail('room-look-frame', `page errors: ${[...a.errors, ...u.errors][0]}`);
+        else if (a.look.fogK !== 0.4 || a.look.bloomK !== 0 || a.look.shaftK !== 0.9 || a.room === a.base) fail('room-look-frame', `env.look did not apply (look ${JSON.stringify({ fogK: a.look.fogK, bloomK: a.look.bloomK })}, frame ${a.room === a.base ? 'unchanged' : 'changed'})`);
+        else if (a.dropped.join() !== 'nope') fail('room-look-frame', `unknown key not reported: ${JSON.stringify(a.dropped)}`);
+        else if (a.back !== a.base || a.lookBack.fogK !== LOOK_DEFAULTS.fogK) fail('room-look-frame', 'a room look leaked into the next setEnv (frame or look not back to the base)');
+        else if (u.base !== a.base) fail('room-look-frame', 'URL values equal to the defaults changed the base frame');
+        else if (u.room !== u.base || u.look.fogK !== 1) fail('room-look-frame', `the room look beat the URL (fogK ${u.look.fogK}); blind A/B needs the URL to win`);
+        else pass('room-look-frame', `env.look { bloomK 0, fogK 0.4, shaftK 0.9, sat 1,1,1 } changes the frame (${a.base} -> ${a.room}); an empty look restores it; 'nope' dropped and reported; with the same keys in the URL the room look changes nothing (URL wins); env.fogColors[0] recolours ${l0ch} of ${l0} layer-0 fog px and 0 px of other layers, env.grade changes the frame (not the fog view), env.shaft.color warms the landing patch (red-blue ${(warmOn / nPatch).toFixed(1)} vs ${(warmOff / nPatch).toFixed(1)}), an empty env restores the base; ?fogcolor= recolours ${urlCh} fogged px`);
+      }
+
+      // s. the wet room is deterministic across fresh loads and survives a context loss (water map re-uploaded);
+      //    control: with the water pass off (waterk=0) the frame differs, so the water is in what was compared.
+      {
+        const run = async (q) => (await session('swiftshader', q, async (page) => ({ h: await page.eval('(__game.step(30), [__game.hash("final"), __game.hash("water")].join())') }))).h;
+        const h1 = await run('paused=1&wet=1&pan=0.37'), h2 = await run('paused=1&wet=1&pan=0.37'), h3 = await run('paused=1&wet=1&pan=0.37&waterk=0');
+        const c = await session('swiftshader', `${WET}`, async (page) => {
+          await page.eval('(__game.step(36), true)');
+          const before = await page.eval('__game.hash("final")');
+          const res = await page.eval('__game.loseContext()');
+          return { before, res, after: await page.eval('__game.hash("final")'), info: await page.eval('__game.info()') };
+        });
+        if (h1 !== h2) fail('water-determinism', `two fresh loads of the wet room differ: ${h1} vs ${h2}`);
+        else if (h1.split(',')[0] === h3.split(',')[0]) fail('water-determinism', 'CONTROL PASSED: the wet room hashed the same with the water pass off');
+        else if (!c.res.ok || c.before !== c.after) fail('water-determinism', `wet frame differs after a context restore (${c.before} vs ${c.after}; ${JSON.stringify(c.res)})`);
+        else if (!(c.info.render.water && c.info.render.ripples > 0)) fail('water-determinism', 'water map or ripples lost over the context restore');
+        else pass('water-determinism', `wet room: final/water hashes identical across two fresh loads after 30 panned ticks (${h1.split(',')[0]}); water-off control differs; context lose -> restore gives the same frame (${c.after}) with ${c.info.render.ripples} live ripples`);
+      }
+
       // h. present pass: page screenshot equals the internal frame under the per-layer shift mapping
       for (const q of ['low', 'med']) {
         const p = await session('swiftshader', `paused=1&q=${q}&camx=150.95&camy=20.3`, async (page) => {
@@ -470,9 +826,11 @@ if (BROWSER || PERF) {
       }
     }
     if (PERF) {
-      // GPU-synced frame time (CPU submit + GPU, 1 px readPixels after n frames). Budget: 8 ms (ARCHITECTURE §2.3).
-      for (const [q, extra, size] of [['med', '', [1280, 720]], ['low', '', [1280, 720]], ['med', '&stress=1', [1280, 720]], ['low', '&stress=1', [1280, 720]], ['med', '&stress=1', [3840, 2160]]]) {
-        const name = `perf-${q}${extra ? '-stress' : ''}-${size[0]}`;
+      // GPU-synced frame time (CPU submit + GPU, 1 px readPixels after n frames). Budget: 3 ms (R4 gate; the
+      // architecture budget is 8 ms, ARCHITECTURE §2.3). R4 adds the wet room (post pass: water + shimmer + ripples).
+      const BUDGET = 3;
+      for (const [q, extra, size] of [['med', '', [1280, 720]], ['low', '', [1280, 720]], ['med', '&wet=1', [1280, 720]], ['low', '&wet=1', [1280, 720]], ['med', '&stress=1', [1280, 720]], ['low', '&stress=1', [1280, 720]], ['med', '&wet=1&stress=1', [1280, 720]], ['med', '&stress=1', [3840, 2160]], ['med', '&wet=1&stress=1', [3840, 2160]]]) {
+        const name = `perf-${q}${extra.replace(/&(\w+)=1/g, '-$1')}-${size[0]}`;
         const r = await session('metal', `q=${q}${extra}`, async (page) => {
           await page.eval('(__game.pause(true), true)');
           await page.eval('__game.bench(60)');
@@ -480,7 +838,7 @@ if (BROWSER || PERF) {
         }, size);
         const ms = r.b.msPerFrame;
         if (r.errors.length) fail(name, r.errors[0]);
-        else if (!(ms < 8)) fail(name, `${ms} ms per frame on Metal (budget 8 ms)`);
+        else if (!(ms < BUDGET)) fail(name, `${ms} ms per frame on Metal (budget ${BUDGET} ms)`);
         else pass(name, `Metal: ${ms} ms/frame over ${r.b.n} frames, k=${r.b.scale}, ${r.b.drawCalls} draws, ${r.b.lights} lights, ${r.b.shadowLights} shadowed, ${r.b.polarRowsPerFrame} polar rows rebuilt/frame`);
       }
     }

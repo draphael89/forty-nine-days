@@ -10,11 +10,12 @@
 //
 // Owner: SHELL.
 
-import { rampAt } from '../../engine/art/palette.js';
+import { rampAt, rampColors } from '../../engine/art/palette.js';
+import { paintHeartGlow } from '../hud/hud_art.js';
 import { PixelBuf } from '../../engine/art/pixelbuf.js';
 import { MAT } from '../../engine/art/materials.js';
-import { bakeArt } from '../../engine/art/registry.js';
 import { killerLine } from './lines.js';
+import { paintSoul, SOUL_ANCHOR } from './title_art.js';
 
 export const DEATH_A = 40, DEATH_B = 180, DEATH_C = 60;
 
@@ -35,38 +36,43 @@ const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
  */
 export function createDeathScene(sh) {
   const { renderer, loop, ui } = sh;
-  // bake dull + bright discs per realm light (radius 9)
+  // bake dull + bright discs per realm light: a small core, a ring, a Bayer halo that thins outward
+  const LR = 15;
   const discs = REALM_LIGHTS.map((L) => {
     const mk = (bright) => {
-      const R = 9, S = R * 2 + 1, b = new PixelBuf(S, S, MAT.UI);
-      const n = 3, steps = bright ? [n - 1, n - 2, 0] : [0, 0, 0];
+      const R = LR, S = R * 2 + 1, b = new PixelBuf(S, S, MAT.UI);
+      const n = rampColors(L.ramp).length, hi = rampAt(L.ramp, n - 1), mid = rampAt(L.ramp, Math.max(0, n - 2)), lo = rampAt(L.ramp, 0);
       for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
         const d = Math.hypot(x - R, y - R) / (R + 0.5); if (d > 1) continue;
         const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
-        let st = d < 0.35 ? steps[0] : d < 0.65 ? steps[1] : th < (1 - d) / 0.4 ? steps[2] : -1;
-        if (!bright && d >= 0.35 && th > 0.5) st = -1;      // dull lights are sparse, half there
-        if (st >= 0) b.set(x, y, rampAt(L.ramp, st), MAT.UI, 0, 0, 0, 0);
+        let c = -1;
+        if (bright) c = d < 0.22 ? hi : d < 0.4 ? mid : d < 0.55 ? (th < 0.6 ? mid : lo) : th < (1 - d) * 1.5 ? lo : -1;
+        else c = d < 0.16 ? mid : d < 0.3 ? lo : th < (0.62 - d) * 0.9 ? lo : -1;      // dull lights are sparse, half there
+        if (c >= 0) b.set(x, y, c, MAT.UI, 0, 0, 0, 0);
       }
       return b;
     };
     return { id: L.id, dull: renderer.atlas.add(`ui.realmlight.${L.id}.dull`, mk(false)), bright: renderer.atlas.add(`ui.realmlight.${L.id}.bright`, mk(true)) };
   });
+  const glow = renderer.atlas.add('ui.death.glow', paintHeartGlow(26));
 
-  // the soul's reflection: the hero's silhouette in deep soul-cyan (a separate bake; tinting a
-  // coloured sprite would leave the palette)
+  // the soul and its reflection (the same silhouette upside down in deep soul-cyan and ink: a
+  // separate bake, because tinting a coloured sprite would leave the palette)
+  const soulBuf = paintSoul(0, 'back');
+  const soul = renderer.atlas.add('ui.death.soul', soulBuf);
   const reflection = (() => {
-    const src = bakeArt('placeholder.player', {}, 1), b = new PixelBuf(src.w, src.h, MAT.UI);
-    for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) if (src.covered(x, src.h - 1 - y)) b.set(x, y, ((x + y) & 1) ? rampAt('hero.soul_cyan', 0) : rampAt('hero.hero_ink', 1), MAT.UI, 0, 0, 0, 0);
+    const src = soulBuf, b = new PixelBuf(src.w, src.h, MAT.UI);
+    for (let y = 0; y < src.h; y++) for (let x = 0; x < src.w; x++) if (src.covered(x, src.h - 1 - y) && (y & 1) === 0) b.set(x, y, ((x + (y >> 1)) & 1) ? rampAt('hero.soul_cyan', 0) : rampAt('hero.hero_ink', 2), MAT.UI, 0, 0, 0, 0);
     return renderer.atlas.add('ui.death.reflection', b);
   })();
 
-  let t = 0, info = { killer: 'the dark', realm: 'hub', day: 1, room: '' }, from = /** @type {any} */ (null), line = '', killerIdx = 2;
+  let t = 0, reborn = false, info = { killer: 'the dark', realm: 'hub', day: 1, room: '' }, from = /** @type {any} */ (null), line = '', killerIdx = 2;
 
   const scene = {
     name: 'death',
     /** @param {Record<string, any>} [opts] */
     enter(opts = {}) {
-      t = 0;
+      t = 0; reborn = false;
       info = { killer: opts.killer ?? 'the dark', realm: opts.realm ?? 'hub', day: Number(opts.day ?? 1), room: opts.room ?? '' };
       from = opts.from ? sh.manager.get(opts.from) : null;
       line = killerLine(info.killer);
@@ -80,7 +86,8 @@ export function createDeathScene(sh) {
       t++;
       if (t === DEATH_A) sh.audio.sfx('bell');
       if (t === DEATH_A + DEATH_B) sh.audio.sfx('rebirth');
-      if (t === DEATH_A + DEATH_B + DEATH_C) sh.manager.go('hub', { rebirth: true, spawn: 'shore', via: 'death' });
+      // the flow table decides where rebirth leads (the hub); retried each tick until the transition starts
+      if (t >= DEATH_A + DEATH_B + DEATH_C && !reborn && !sh.manager.busy()) reborn = sh.onReborn() !== false;
     },
     frozen() {},
     /** @param {number} alpha */
@@ -104,7 +111,7 @@ export function createDeathScene(sh) {
           let r = 92;
           const isK = i === killerIdx;
           if (isK) r = 92 - Math.min(40, tb * 0.3);
-          const x = Math.round(320 + Math.cos(a) * r * 1.6) - 9, y = Math.round(176 + Math.sin(a) * r * 0.8) - 9;
+          const x = Math.round(320 + Math.cos(a) * r * 1.6) - LR, y = Math.round(172 + Math.sin(a) * r * 0.8) - LR;
           const pulse = isK && ((tb >> 3) % 3) !== 0;
           renderer.hud.sprite(pulse ? discs[i].bright : discs[i].dull, x, y, false, 0xffffff);
         }
@@ -112,21 +119,29 @@ export function createDeathScene(sh) {
         return;
       }
       const tc = tb - DEATH_B;
-      // black water: a surface line and ripples; the soul climbs out of its reflection
-      const surf = 210;
-      for (let i = 0; i < 5; i++) ui.dither(0, surf + i * 4, 640, 4, 3 + i);
-      renderer.hud.rect(0, surf, 640, 1, U.cyan0);
-      const k = Math.min(1, tc / (DEATH_C - 10));
-      const py = Math.round(surf + 34 - 64 * k);
-      const reg = sh.playerRegion;
-      renderer.hud.sprite(reg, 320 - (reg.w >> 1), py - reg.h, false, 0xffffff);
-      // its reflection, upside down below the surface, closing in as the soul climbs out
-      if (k < 1) renderer.hud.sprite(reflection, 320 - (reflection.w >> 1), surf + 1 + (surf - py), false, 0xffffff);
-      for (let r = 0; r < 3; r++) {
-        const w = ((tc * 2 + r * 18) % 60) + 8;
-        renderer.hud.rect(320 - w, surf + 2 + r * 2, w * 2, 1, r === 0 ? U.cyan1 : U.cyan0);
+      // black water (the Shore's pool): the soul rises through it and climbs out of its own reflection
+      const surf = 214;
+      renderer.hud.rect(0, surf, 640, 360 - surf, U.ink1);
+      for (let i = 0; i < 26; i++) {                                           // slow ripple rows, wider toward us
+        const y = surf + 4 + i * 6 - ((tc >> 3) % 6), w = 60 + ((i * 97) % 180), x = ((i * 211 + (tc >> 2) * (i & 1 ? 1 : -1)) % 760) - 60;
+        if (y > surf + 1) renderer.hud.rect(x, y, w, 1, i % 3 ? U.ink2 : U.ink3);
       }
-      ui.dither(0, surf + 1, 640, 150, 8);
+      renderer.hud.rect(0, surf, 640, 1, U.ink3);
+      const k = Math.min(1, tc / (DEATH_C - 10));
+      const py = Math.round(surf + 40 - 54 * k);                               // feet: from under the surface to standing on it
+      // the heart-light comes up first; its glow lies on the water too
+      renderer.hud.sprite(glow, 320 - 26, py - 20 - 26, false, 0xffffff);
+      renderer.hud.rect(320 - 30 - Math.round(k * 20), surf, 60 + Math.round(k * 40), 1, U.cyan1);
+      for (let r = 0; r < 3; r++) {
+        const w = ((tc * 2 + r * 18) % 64) + 10;
+        renderer.hud.rect(320 - w, surf + 3 + r * 3, w * 2, 1, r === 0 ? U.cyan1 : U.cyan0);
+      }
+      // its reflection, upside down below the surface, closing in as the soul climbs out
+      renderer.hud.sprite(reflection, 320 - SOUL_ANCHOR.x, surf + 2 + Math.max(0, surf - py), false, 0xffffff);
+      renderer.hud.sprite(soul, 320 - SOUL_ANCHOR.x, py - SOUL_ANCHOR.y, false, 0xffffff);
+      // what is still under the surface is water-dark
+      if (py > surf) { renderer.hud.rect(320 - 24, surf + 1, 48, py - surf, U.ink1); ui.dither(320 - 24, surf + 1, 48, py - surf, 0); }
+      if (tc > 24) ui.print('The Shore of Waking.', 320, 300, 'body', U.dim, -1, -1, 1, -1, 'stone');
     },
     info: () => ({ realm: info.realm, room: info.room || null, death: { phase: t < DEATH_A ? 'taken' : t < DEATH_A + DEATH_B ? 'lights' : 'rising', t, killer: info.killer, line } }),
   };

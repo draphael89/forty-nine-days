@@ -1,7 +1,8 @@
 // Player tuning: every number in docs/design/DESIGN_LOCK.json player.tuning, in camelCase.
 // The JSON wins on numbers (D7). tools/checks/phys.mjs walks the JSON and fails if any number,
 // boolean or array there is missing from TUNING_SOURCE or differs from TUNING.
-// DOM-free. Owner: PHYS.
+// DOM-free. Owner: PHYS (R3), COMBAT (R4: the `combat` block at the end; weapon frame data lives in
+// src/game/combat/weapons.js and is checked against the JSON by tools/checks/combat.mjs).
 //
 // Units: px, px/s, px/s^2, ticks (f = 60 Hz frames). Values marked DERIVED in the JSON are
 // results of the others; the phys check re-derives them from a 60 Hz simulation of the controller.
@@ -51,6 +52,30 @@ export const TUNING = Object.freeze({
   /** a landing after falling at least this far (px, from the highest point of the airtime) is heavy
    *  (land_heavy clip); 6 tiles, the same height as plunge.bonus_if_fall_over_tiles */
   landHeavyFall: 96,
+
+  // ---- COMBAT (R4). Player-wide combat rules. Numbers that DESIGN_LOCK gives only as text, or not
+  // at all, are collected here so nobody mistakes them for locked numbers. No playtest verdict yet.
+  combat: Object.freeze({
+    /** DESIGN_LOCK player.tuning.cancels (text): "dash cancels any recovery frame and startup frames 1-2" */
+    dashCancelStartupF: 2,
+    /** DESIGN_LOCK cancels (text): "jump cancels recovery on non-finisher hits". The text gives no
+     *  frame; the R4 brief says "late recovery". COMBAT choice: the jump cancel opens once this
+     *  fraction of the recovery has played (hit 1: recovery f6 of 10, hit 2: f7 of 12). */
+    jumpCancelFrom: 0.5,
+    /** forward step on the first active frame of combo hits 1 / 2 / 3, px (COMBAT choice; the
+     *  impulse is sqrt(2 * groundDecel * px), so ground friction stops it after about that far) */
+    lungePx: Object.freeze([4, 4, 8]),
+    /** DESIGN_LOCK player.tuning.anti_stunlock (text): "3 hits within 60 f force an eject plus i-frames".
+     *  ejectMult scales the hurt knockback of the ejecting hit (COMBAT choice). */
+    antiStunlock: Object.freeze({ hits: 3, withinF: 60, ejectMult: 1.6 }),
+    /** DESIGN_LOCK weapons.ferry_pole.special (text): "vault 5 tiles up and forward" = 80 px each.
+     *  startupF/activeF: DESIGN_LOCK player.animations weapon_special frames [6, 8] (COMBAT choice: plant on f6). */
+    vault: Object.freeze({ heightPx: 80, forwardPx: 80, startupF: 6, activeF: 3 }),
+    /** DESIGN_LOCK player.animations death ticks [4,4,6,6,8,8,10,12,30]: kneel 20 f, then the dissolve */
+    deathKneelF: 20, deathF: 88,
+    /** hurtbox inside the 12 x 28 body (DESIGN_LOCK player.hurtbox_px 8 x 24): offset x, y */
+    hurtbox: Object.freeze([2, 3, 8, 24]),
+  }),
 });
 
 /**

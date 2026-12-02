@@ -1,0 +1,324 @@
+{
+ "id": "hero.skill_cast",
+ "rig": "hero.v2",
+ "loop": false,
+ "poses": {
+  "skill_cast_0": {
+   "root": [
+    -0.5,
+    -14
+   ],
+   "rot": {
+    "spine": -2,
+    "shoulder_n": 84.18,
+    "elbow_n": -97.85,
+    "shoulder_f": -47.88,
+    "elbow_f": -49.64,
+    "hip_n": -34.37,
+    "knee_n": 50.56,
+    "ankle_n": -16.19,
+    "hip_f": -19.1,
+    "knee_f": 51.88,
+    "ankle_f": -32.78,
+    "weapon": -170.33
+   },
+   "tr": {
+    "pole": [
+     -2.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5,
+    "pole_shaft": 4.6,
+    "pole_ferrule": 4.7,
+    "arm_n_up": 4.8,
+    "arm_n_lo": 4.9
+   },
+   "emis": {
+    "cast_glow": 0.3
+   },
+   "show": [
+    "cast_glow"
+   ]
+  },
+  "skill_cast_1": {
+   "root": [
+    -0.5,
+    -14
+   ],
+   "rot": {
+    "spine": -4,
+    "shoulder_n": 85.23,
+    "elbow_n": -100.25,
+    "shoulder_f": -134.06,
+    "elbow_f": 69.79,
+    "hip_n": -34.37,
+    "knee_n": 50.56,
+    "ankle_n": -16.19,
+    "hip_f": -19.1,
+    "knee_f": 51.88,
+    "ankle_f": -32.78,
+    "weapon": -166.99
+   },
+   "tr": {
+    "pole": [
+     -2.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5,
+    "pole_shaft": 4.6,
+    "pole_ferrule": 4.7,
+    "arm_n_up": 4.8,
+    "arm_n_lo": 4.9
+   },
+   "emis": {
+    "cast_glow": 0.6
+   },
+   "show": [
+    "cast_glow"
+   ]
+  },
+  "skill_cast_2": {
+   "root": [
+    -1,
+    -14
+   ],
+   "rot": {
+    "spine": -6,
+    "neck": 4,
+    "shoulder_n": 83.65,
+    "elbow_n": -106.49,
+    "shoulder_f": -128.37,
+    "elbow_f": 23.59,
+    "hip_n": -35.73,
+    "knee_n": 48.84,
+    "ankle_n": -13.11,
+    "hip_f": -21.83,
+    "knee_f": 52.8,
+    "ankle_f": -30.97,
+    "weapon": -157.16
+   },
+   "tr": {
+    "pole": [
+     -2.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5,
+    "pole_shaft": 4.6,
+    "pole_ferrule": 4.7,
+    "arm_n_up": 4.8,
+    "arm_n_lo": 4.9
+   },
+   "emis": {
+    "cast_glow": 1
+   },
+   "show": [
+    "cast_glow"
+   ]
+  },
+  "skill_cast_3": {
+   "root": [
+    0.5,
+    -14
+   ],
+   "rot": {
+    "spine": 6,
+    "neck": -4,
+    "shoulder_n": 78.5,
+    "elbow_n": -74.21,
+    "shoulder_f": -85.97,
+    "elbow_f": -27.61,
+    "hip_n": -30.97,
+    "knee_n": 52.8,
+    "ankle_n": -21.83,
+    "hip_f": -13.11,
+    "knee_f": 48.84,
+    "ankle_f": -35.73,
+    "weapon": 163.7
+   },
+   "tr": {
+    "pole": [
+     -2.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5,
+    "pole_shaft": 4.6,
+    "pole_ferrule": 4.7,
+    "arm_n_up": 4.8,
+    "arm_n_lo": 4.9
+   },
+   "emis": {
+    "cast_glow": 1
+   },
+   "show": [
+    "cast_glow"
+   ]
+  },
+  "skill_cast_4": {
+   "root": [
+    1,
+    -14
+   ],
+   "rot": {
+    "spine": 10,
+    "neck": -6,
+    "shoulder_n": 72.02,
+    "elbow_n": -57.84,
+    "shoulder_f": -84.82,
+    "elbow_f": -33.8,
+    "hip_n": -28.97,
+    "knee_n": 53.35,
+    "ankle_n": -24.38,
+    "hip_f": -9.84,
+    "knee_f": 46.67,
+    "ankle_f": -36.83,
+    "weapon": 149.82
+   },
+   "tr": {
+    "pole": [
+     -2.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5,
+    "pole_shaft": 4.6,
+    "pole_ferrule": 4.7,
+    "arm_n_up": 4.8,
+    "arm_n_lo": 4.9
+   },
+   "emis": {
+    "cast_glow": 0.8
+   },
+   "show": [
+    "cast_glow"
+   ]
+  },
+  "skill_cast_5": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 2,
+    "shoulder_n": 76.69,
+    "elbow_n": -80.5,
+    "shoulder_f": -17.12,
+    "elbow_f": -45.81,
+    "hip_n": -27.4,
+    "knee_n": 41.63,
+    "ankle_n": -14.23,
+    "hip_f": -11.29,
+    "knee_f": 40.07,
+    "ankle_f": -28.78,
+    "weapon": 175.8
+   },
+   "tr": {
+    "pole": [
+     -2.5,
+     0
+    ]
+   },
+   "z": {
+    "arm_f_up": 16.4,
+    "arm_f_lo": 16.5,
+    "pole_shaft": 4.6,
+    "pole_ferrule": 4.7,
+    "arm_n_up": 4.8,
+    "arm_n_lo": 4.9
+   },
+   "emis": {
+    "cast_glow": 0
+   },
+   "show": [
+    "cast_glow"
+   ]
+  }
+ },
+ "frames": [
+  {
+   "pose": "skill_cast_0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "skill_cast_1",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "skill_cast_2",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "skill_cast_3",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "skill_cast_4",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "skill_cast_5",
+   "ticks": 16,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 10,
+   "type": "spawn"
+  }
+ ],
+ "ik": {
+  "foot_n": [
+   [
+    0,
+    31
+   ]
+  ],
+  "foot_f": [
+   [
+    0,
+    31
+   ]
+  ],
+  "hand_n": [
+   [
+    0,
+    31
+   ]
+  ]
+ },
+ "source": {
+  "authored": "hand-keyed (targets + rig IK)",
+  "ref": "refs/motion/stills/costume-cast-0.png",
+  "critique": "refs/motion/skill_cast/CRITIQUE.md",
+  "fixes": [
+   "thrust arm straight at shoulder height",
+   "follow-through pushed further with the torso",
+   "no stance swap at the release",
+   "recovery key is the arm nearly down",
+   "the casting hand carries light (cast_glow part)",
+   "the pole is out of the casting hand"
+  ],
+  "speed": 0,
+  "vy": 0,
+  "cleaned": true
+ }
+}

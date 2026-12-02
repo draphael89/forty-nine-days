@@ -53,6 +53,8 @@ export const ICONS = Object.freeze({
   // ui pointers and ornaments
   pointer: 's.../ss../sSs./ss../s...',
   pointer_flame: '.o../oLo./oLLo/.Ro./.r..',
+  // the menu cursor: the hero's heart (S9b)
+  cursor_heart: '.SS.ss./SxSssss/SSssssC/.ssssC./..ssC../...s...',
   corner: 'QQQ/Qq./Q..',
   knot: '.Q./QTQ/.Q.',
   skull_free: '.eee./eEEEe/eikie/.EEE./.e.e.', // used for the death screen killer marker (bone mask)

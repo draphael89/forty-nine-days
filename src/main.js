@@ -4,6 +4,8 @@
 //   - PHYS's player controller (createPlayerController) drives the shell's play scenes
 //   - the room registry (src/game/rooms/index.js) replaces SHELL's ROOMS; the run set is validated
 //     with PHYS's validateWorld at boot (errors go to info().stubs and the console)
+//   - R4 slice: the hub is the real Ford of Lamps, the run set is realm I (Lantern Street, Ash Stair,
+//     Incense Garden); combat kit / enemies / combat FX / feel are wired in src/game/scenes/play.js
 //   - RENDER's context restore (onContextLost / onContextRestored) and the LUT worker prefetch
 //   - SHELL's saved Scale / Quality settings apply when the URL gives none
 
@@ -20,7 +22,7 @@ import { validateWorld } from './engine/world/validate.js';
 import { createPlayerController, resolveTuning } from './game/player/controller.js';
 import { createSettingsStore } from './game/settings.js';
 import { memoryStorage } from './game/save.js';
-import { ROOMS, RUN_SET } from './game/rooms/index.js';
+import { ROOMS, RUN_SET, TEST_SET } from './game/rooms/index.js';
 import { createGame } from './game/game.js';
 
 function bootError(e) {
@@ -87,8 +89,9 @@ async function boot() {
   renderer.prefetchPalette(paletteFor('preta'));
 
   // the run set must be a connected, reachable world (PHYS validateWorld); a broken room still boots
-  const parsed = Object.fromEntries(RUN_SET.map((id) => [id, parseRoom(ROOMS[id])]));
-  const world = validateWorld(parsed);
+  // R4: two closed sets, validated apart (the run's realm I loop; the harness test rooms)
+  const world = { errors: /** @type {string[]} */ ([]) };
+  for (const set of [RUN_SET, TEST_SET]) world.errors.push(...validateWorld(Object.fromEntries(set.map((id) => [id, parseRoom(ROOMS[id])]))).errors);
   if (world.errors.length) console.error(`room set invalid:\n  ${world.errors.join('\n  ')}`);
 
   const input = createInput();

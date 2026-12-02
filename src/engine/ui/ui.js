@@ -5,9 +5,12 @@
 // What it bakes once (atlas group 'static'):
 //   - font sheets: body + small as white masks (tinted per draw), display as pre-shaded carved
 //     glyphs in several styles (a back pass with outline + drop shadow, then the face);
-//   - combining-mark glyphs (ā ī ñ ḷ ...), icons (icons.js), heart-light orbs (one per radius),
-//     Bayer dither veils (4/16/64 px tiles, 15 levels) for palette-safe fades and dimming;
-//   - logos: any string in the display face, Scale3x-upscaled and bevel-shaded (title screen).
+//   - combining-mark glyphs (ā ī ñ ḷ ...), icons (icons.js), Bayer dither veils (4/16/64 px
+//     tiles, 15 levels) for palette-safe fades and dimming;
+//   - logos: any string in the display face, Scale3x-upscaled and bevel-shaded.
+// R4: the game's HUD (heart-light ring, pips, mask slots, counters, boon cards) moved to
+// src/game/hud (it is game content); the kit keeps text, panels, bars, menus, dialogue, veils.
+// Frames follow refs/locked/S9a: a 1 px rim with clipped corners around an ink panel.
 // Per frame it only pushes HUD instances. Text layouts are cached per (face, string), so
 // drawing the same strings every frame does not allocate.
 //
@@ -47,6 +50,11 @@ const DISPLAY_STYLES = Object.freeze({
   cyan: { ramp: 'hero.soul_cyan', steps: [1, 2, 3], outline: rampAt('ui.panel_ink', 0), drop: rampAt('ui.panel_ink', 0) },
   ember: { ramp: 'ui.light_fire_red', outline: rampAt('ui.panel_ink', 0), drop: rampAt('ui.panel_ink', 0) },
   wrath: { ramp: 'ui.wrath', steps: [1, 2, 3], outline: rampAt('ui.panel_ink', 0), drop: rampAt('ui.panel_ink', 0) },
+  pearl: { ramp: 'ui.pickup_pearl', steps: [0, 1, 1], outline: rampAt('ui.panel_ink', 0), drop: rampAt('ui.panel_ink', 0) },
+  sky: { ramp: 'ui.light_sky_blue', steps: [1, 2, 2], outline: rampAt('ui.panel_ink', 0), drop: rampAt('ui.panel_ink', 0) },
+  water: { ramp: 'ui.light_water_green', outline: rampAt('ui.panel_ink', 0), drop: rampAt('ui.panel_ink', 0) },
+  dim: { ramp: 'ui.panel_text', steps: [0, 0, 1], outline: rampAt('ui.panel_ink', 0), drop: rampAt('ui.panel_ink', 0) },
+  off: { ramp: 'ui.panel_ink', steps: [2, 3, 3], outline: rampAt('ui.panel_ink', 0), drop: rampAt('ui.panel_ink', 0) },
 });
 
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -157,55 +165,6 @@ export function createUI(renderer) {
       veils[si][L] = atlas.add(`ui.veil.${S}.${L}`, b, 'static');
     }
   });
-
-  // ---- heart-light orbs: one per radius, dithered soul-cyan discs (never scaled) --------------
-  const ORB_MAX = 16;
-  /** @type {Region[]} */
-  const orbs = [];
-  for (let r = 2; r <= ORB_MAX; r++) {
-    const S = r * 2 + 1, b = new PixelBuf(S, S, MAT.UI);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const dx = x - r, dy = y - r, t = Math.sqrt(dx * dx + dy * dy) / (r + 0.5);
-      if (t > 1) continue;
-      const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
-      let step = -1;
-      if (t <= 0.18) step = 4;
-      else if (t <= 0.42) step = 3;
-      else if (t <= 0.62) step = th < (0.62 - t) / 0.2 + 0.35 ? 3 : 2;
-      else if (t <= 0.8) step = 2 - (th < (t - 0.62) / 0.18 ? 1 : 0);
-      else step = th < (1 - t) / 0.2 ? 0 : -1;
-      if (step >= 0) b.set(x, y, rampAt('hero.soul_cyan', step), MAT.UI, 0, 0, 0, 0);
-    }
-    orbs[r] = atlas.add(`ui.orb.${r}`, b, 'static');
-  }
-  // glow discs in each Light's own ramp (boon cards), radius 13
-  /** @type {Record<string, Region>} */
-  const glows = {};
-  for (const [light, rn] of Object.entries(LIGHT_RAMPS)) {
-    const R = 13, S = R * 2 + 1, b = new PixelBuf(S, S, MAT.UI);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const dx = x - R, dy = y - R, t = Math.sqrt(dx * dx + dy * dy) / (R + 0.5);
-      if (t > 1) continue;
-      const th = (BAYER[(y & 3) * 4 + (x & 3)] + 0.5) / 16;
-      const step = t <= 0.35 ? 2 : t <= 0.6 ? (th < (0.6 - t) / 0.25 ? 2 : 1) : t <= 0.8 ? (th < (0.8 - t) / 0.2 ? 1 : 0) : (th < (1 - t) / 0.35 ? 0 : -1);
-      if (step >= 0) b.set(x, y, rampAt(rn, step), MAT.UI, 0, 0, 0, 0);
-    }
-    glows[light] = atlas.add(`ui.glow.${light}`, b, 'static');
-  }
-  // socket for the orb: a dark dithered disc
-  const SOCK = ORB_MAX + 3;
-  /** @type {Region} */ let socketReg;
-  {
-    const S = SOCK * 2 + 1, b = new PixelBuf(S, S, MAT.UI);
-    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
-      const dx = x - SOCK, dy = y - SOCK, d = Math.sqrt(dx * dx + dy * dy);
-      if (d > SOCK + 0.3) continue;
-      const th = BAYER[(y & 3) * 4 + (x & 3)];
-      const c = d > SOCK - 1.2 ? UIC.ink3 : d > SOCK - 2.2 ? UIC.ink0 : th < 10 ? UIC.ink0 : UIC.ink1;
-      b.set(x, y, c, MAT.UI, 0, 0, 0, 0);
-    }
-    socketReg = atlas.add('ui.orb.socket', b, 'static');
-  }
 
   // ---- layouts (cached) -------------------------------------------------------------------------
   // One Map per face (and per display style), keyed by the string itself, so a cache hit builds no
@@ -326,6 +285,17 @@ export function createUI(renderer) {
     }
   }
 
+  /**
+   * The kit's frame (S9a): a 1 px rim with clipped corners, a 1 px dark line inside it, a flat fill.
+   * @param {number} x @param {number} y @param {number} w @param {number} h @param {number} rim @param {number} fill
+   */
+  function frame(x, y, w, h, rim = UIC.ink3, fill = UIC.ink1) {
+    x = Math.round(x); y = Math.round(y);
+    hud.rect(x + 1, y, w - 2, h, rim); hud.rect(x, y + 1, w, h - 2, rim);
+    hud.rect(x + 1, y + 1, w - 2, h - 2, UIC.ink0);
+    if (w > 4 && h > 4) hud.rect(x + 2, y + 2, w - 4, h - 4, fill);
+  }
+
   const ui = {
     UIC, FONTS,
     print,
@@ -349,8 +319,9 @@ export function createUI(renderer) {
     veil(level) { dither(0, 0, 640, 360, level | 0); },
 
     /**
-     * Panel with a painted 1 px frame, an inner bevel and corner knots.
-     * @param {number} x @param {number} y @param {number} w @param {number} h @param {string} [style] 'ink' | 'plate' | 'light:<fire|...>'
+     * Panel. 'ink': the S9a frame (1 px rim, clipped corners, ink fill); 'bright': the same with a
+     * lighter rim (the focused panel); 'plate': a feathered dark band with gold rules (menus).
+     * @param {number} x @param {number} y @param {number} w @param {number} h @param {string} [style] 'ink' | 'bright' | 'plate'
      */
     panel(x, y, w, h, style = 'ink') {
       x = Math.round(x); y = Math.round(y);
@@ -363,17 +334,10 @@ export function createUI(renderer) {
         hud.rect(x + 8, y, w - 16, 1, UIC.gold); hud.rect(x + 8, y + h - 1, w - 16, 1, UIC.gold);
         return;
       }
-      hud.rect(x + 1, y + 1, w, h, UIC.ink0);              // drop shadow
-      hud.rect(x, y, w, h, UIC.ink3);                      // frame
-      hud.rect(x + 1, y + 1, w - 2, h - 2, UIC.ink0);      // inner dark line
-      hud.rect(x + 2, y + 2, w - 4, h - 4, UIC.ink1);      // fill
-      hud.rect(x + 2, y + 2, w - 4, 1, UIC.ink2);          // top bevel
-      const knot = iconRegions.get('knot');
-      if (knot && w >= 12 && h >= 12) {
-        hud.sprite(knot, x - 1, y - 1, false, WHITE); hud.sprite(knot, x + w - 2, y - 1, false, WHITE);
-        hud.sprite(knot, x - 1, y + h - 2, false, WHITE); hud.sprite(knot, x + w - 2, y + h - 2, false, WHITE);
-      }
+      frame(x, y, w, h, style === 'bright' ? UIC.dim : UIC.ink3, UIC.ink1);
     },
+    /** S9a frame: a 1 px rim with clipped corners, a dark inner line, a flat fill. */
+    frame,
     /** Thin rule with knot ends. */
     rule(x, y, w, color = UIC.ink3) { hud.rect(x, y, w, 1, color); hud.rect(x - 1, y - 1, 1, 3, color); hud.rect(x + w, y - 1, 1, 3, color); },
 
@@ -390,114 +354,62 @@ export function createUI(renderer) {
     iconRegion: (id) => iconRegions.get(id),
 
     /**
-     * The hero's heart-light (WORLD_BIBLE pillar 2: health is the radius of the heart-light).
-     * An orb whose radius follows HP in a dark socket, the heart-ember at its centre, a thin wick
-     * bar with the recently-lost segment in fading grey, and the numbers.
-     * @param {number} x left @param {number} y top @param {number} hp @param {number} maxHp @param {number} lagHp @param {number} tick
-     */
-    heartLight(x, y, hp, maxHp, lagHp, tick) {
-      const cx = x + SOCK, cy = y + SOCK;
-      hud.sprite(socketReg, x, y, false, WHITE);
-      const f = maxHp > 0 ? Math.max(0, Math.min(1, hp / maxHp)) : 0;
-      let r = hp <= 0 ? 0 : Math.max(2, Math.round(2 + (ORB_MAX - 2) * f));
-      if (hp > 0 && f < 0.3 && ((tick >> 3) & 1) === 1) r = Math.max(2, r - 1);   // low-light gutter
-      if (r >= 2) hud.sprite(orbs[r], cx - r, cy - r, false, WHITE);
-      const heart = iconRegions.get(hp > 0 ? 'heart' : 'heart_out');
-      if (heart) hud.sprite(heart, cx - (heart.w >> 1), cy - (heart.h >> 1), false, WHITE);
-      const bx = x + SOCK * 2 + 4, by = cy - 3, bw = 72;
-      barP(bx, by, bw, 4, hp, maxHp, 'hero.soul_cyan', lagHp);
-      print(numStr(Math.max(0, Math.ceil(hp))), bx, by + 7, 'small', f < 0.3 ? UIC.red2 : UIC.text, UIC.ink0, -1, 0, -1, 'stone');
-      const nw = layout(numStr(Math.max(0, Math.ceil(hp))), 'small').w;
-      print('/', bx + nw + 2, by + 7, 'small', UIC.dim, UIC.ink0, -1, 0, -1, 'stone');
-      print(numStr(maxHp), bx + nw + 6, by + 7, 'small', UIC.dim, UIC.ink0, -1, 0, -1, 'stone');
-    },
-
-    /**
-     * Vertical menu. items: strings; disabled: bitmask. The pointer is a small flame.
+     * Vertical menu. items: strings; disabled: bitmask. The cursor is the hero's heart (S9b),
+     * left of the selected item, beating once a second.
      * @param {string[]} items @param {number} x centre x (align 1) or left x @param {number} y @param {number} sel
-     * @param {number} [align] @param {number} [tick] @param {number} [disabled] @param {number} [lineH]
+     * @param {number} [align] @param {number} [tick] @param {number} [disabled] @param {number} [lineH] @param {string} [face]
      */
-    menu(items, x, y, sel, align = 1, tick = 0, disabled = 0, lineH = 14) {
-      const ptr = iconRegions.get('pointer_flame');
+    menu(items, x, y, sel, align = 1, tick = 0, disabled = 0, lineH = 14, face = 'body') {
+      const ptr = iconRegions.get('cursor_heart');
       for (let i = 0; i < items.length; i++) {
         const yy = y + i * lineH;
         const off = (disabled >> i) & 1;
-        const col = off ? UIC.grey : i === sel ? UIC.bright : UIC.dim;
-        print(items[i], x, yy, 'body', col, UIC.ink0, -1, align, -1, 'stone');
+        if (face === 'display') print(items[i], x, yy, 'display', 0, -1, -1, align, -1, off ? 'off' : i === sel ? 'stone' : 'dim');
+        else print(items[i], x, yy, 'body', off ? UIC.grey : i === sel ? UIC.bright : UIC.dim, UIC.ink0, -1, align, -1, 'stone');
         if (i === sel && ptr) {
-          const w = layout(items[i], 'body').w;
+          const w = layout(items[i], face, face === 'display' ? 'stone' : 'stone').w;
           const lx = align === 1 ? x - (w >> 1) : align === 2 ? x - w : x;
-          const bob = (tick >> 4) & 1;
-          hud.sprite(ptr, lx - 10 - bob, yy, false, WHITE);
-          hud.sprite(ptr, lx + w + 5 + bob, yy, true, WHITE);
+          const beat = (tick % 60) < 8 ? 1 : 0;
+          hud.sprite(ptr, lx - 13 - beat, yy + (face === 'display' ? 2 : 0), false, WHITE);
         }
       }
     },
 
     /**
-     * Choice card (boon pick). card = makeCard(...) (pre-wrapped at set time).
-     * @param {number} x @param {number} y @param {number} w @param {number} h @param {Card} card @param {boolean} selected @param {number} tick
-     */
-    card(x, y, w, h, card, selected, tick) {
-      const rampName = LIGHT_RAMPS[card.light] ?? 'ui.light_wind_white';
-      const c0 = rampAt(rampName, 0), c1 = rampAt(rampName, 1), c2 = rampAt(rampName, 2);
-      if (selected) y -= 3;
-      hud.rect(x + 2, y + 3, w, h, UIC.ink0);                                   // shadow
-      hud.rect(x, y, w, h, selected ? c2 : c0);                                 // frame
-      hud.rect(x + 1, y + 1, w - 2, h - 2, UIC.ink0);
-      hud.rect(x + 2, y + 2, w - 4, h - 4, UIC.ink1);
-      // header: the Light's glow behind its icon (dithered, never a figure)
-      dither(x + 4, y + 4, w - 8, 36, 10);
-      hud.rect(x + 4, y + 39, w - 8, 1, c0);
-      const glow = glows[card.light] ?? glows.wind;
-      const bob = selected && ((tick >> 4) & 1) ? 1 : 0;
-      hud.sprite(glow, x + (w >> 1) - 13, y + 22 - 13 - bob, false, WHITE);
-      const ic = iconRegions.get(card.light);
-      if (ic) hud.sprite(ic, x + (w >> 1) - (ic.w >> 1), y + 22 - (ic.h >> 1) - bob, false, WHITE);
-      print(card.title, x + (w >> 1), y + 46, 'body', c2, UIC.ink0, -1, 1, -1, 'stone');
-      print(card.rarity, x + (w >> 1), y + 59, 'small', c1, UIC.ink0, -1, 1, -1, 'stone');
-      hud.rect(x + 12, y + 68, w - 24, 1, UIC.ink3);
-      print(card.body, x + 8, y + 74, 'body', UIC.text, UIC.ink0, -1, 0, -1, 'stone');
-      if (selected) {
-        const k = iconRegions.get('corner');
-        if (k) { hud.sprite(k, x - 3, y - 3, false, WHITE); hud.sprite(k, x + w, y - 3, true, WHITE); }
-      }
-    },
-    /** Pre-wrap a card's text (set time). @returns {Card} */
-    makeCard(title, body, light, rarity, w = 120) { return { title, body: wrapCached(body, 'body', w - 16), light, rarity }; },
-
-    /**
-     * Dialogue box with a name plate, a portrait slot and typewriter text.
+     * Dialogue box (S9a #33): a framed portrait square, a gold name plate on the top edge,
+     * typewriter text, a blinking arrow when the line is done.
      * @param {number} x @param {number} y @param {number} w @param {number} h
      * @param {string} speaker @param {string} text pre-wrapped (ui.wrap) @param {number} shown typewriter count (-1 all)
-     * @param {string|Region|null} portrait icon id, a 1x actor region (shown at its own size), or null
+     * @param {string|Region|null} portrait icon id, a region (shown at its own size), or null
      * @param {boolean} done @param {number} tick
      */
     dialogue(x, y, w, h, speaker, text, shown, portrait, done, tick) {
-      ui.panel(x, y, w, h, 'ink');
-      let tx = x + 10;
+      frame(x, y, w, h, UIC.ink3, UIC.ink1);
+      let tx = x + 12;
       if (portrait) {
         const ic = typeof portrait === 'string' ? iconRegions.get(portrait) : portrait;
-        const ps = Math.min(h - 12, Math.max(24, (ic ? Math.max(ic.w, ic.h) : 16) + 12));
+        const ps = Math.min(h - 12, Math.max(24, (ic ? Math.max(ic.w, ic.h) : 16) + 6));
         const py = y + ((h - ps) >> 1);
-        hud.rect(x + 6, py, ps, ps, UIC.ink3); hud.rect(x + 7, py + 1, ps - 2, ps - 2, UIC.ink0);
-        dither(x + 8, py + 2, ps - 4, ps - 4, 6);
-        if (ic) hud.sprite(ic, x + 6 + (ps >> 1) - (ic.w >> 1), py + (ps >> 1) - (ic.h >> 1), false, WHITE);
-        tx = x + ps + 14;
+        frame(x + 8, py, ps, ps, UIC.ink3, UIC.ink0);
+        dither(x + 12, py + 4, ps - 8, ps - 8, 0);
+        hud.rect(x + 10, py + 2, ps - 4, ps - 4, UIC.ink2);
+        hud.rect(x + 11, py + 3, ps - 6, ps - 6, UIC.ink1);
+        if (ic) hud.sprite(ic, x + 8 + ((ps - ic.w) >> 1), py + ((ps - ic.h) >> 1), false, WHITE);
+        tx = x + ps + 18;
       }
       if (speaker) {
         const sw = layout(speaker, 'body').w;
-        ui.panel(tx - 4, y - 9, sw + 12, 15, 'ink');
-        print(speaker, tx + 2, y - 5, 'body', UIC.gold2, UIC.ink0, -1, 0, -1, 'stone');
+        frame(tx - 6, y - 8, sw + 13, 15, UIC.ink3, UIC.ink0);
+        print(speaker, tx, y - 4, 'body', UIC.gold2, UIC.ink0, -1, 0, -1, 'stone');
       }
-      print(text, tx, y + 10, 'body', UIC.text, UIC.ink0, -1, 0, shown, 'stone');
-      if (done && ((tick >> 4) & 1) === 0) { const a = iconRegions.get('arrow_down'); if (a) hud.sprite(a, x + w - 12, y + h - 9, false, WHITE); }
+      print(text, tx, y + 13, 'body', UIC.text, UIC.ink0, -1, 0, shown, 'stone');
+      if (done && ((tick >> 4) & 1) === 0) { const a = iconRegions.get('arrow_down'); if (a) hud.sprite(a, x + w - 14, y + h - 10, false, WHITE); }
     },
 
     /** A small toast centred at the top of the screen. */
     toast(str, y = 40) {
       const w = layout(str, 'body').w;
-      ui.panel(320 - (w >> 1) - 8, y - 5, w + 16, 17, 'ink');
+      frame(320 - (w >> 1) - 8, y - 5, w + 16, 17, UIC.ink3, UIC.ink1);
       print(str, 320, y, 'body', UIC.pearl, UIC.ink0, -1, 1, -1, 'stone');
     },
 
@@ -522,8 +434,6 @@ export function createUI(renderer) {
       if (have) return have;
       return atlas.add(key, paintLogo(text, o.scale ?? 3), 'static');
     },
-    /** Socket + orb radius for a given hp fraction (exposed for checks/info). */
-    orbRadius: (f) => (f <= 0 ? 0 : Math.max(2, Math.round(2 + (ORB_MAX - 2) * Math.min(1, f)))),
     stats: () => ({ layouts: Object.values(layoutCache).reduce((a, m) => a + m.size, 0), wrapped: wrappedN, icons: iconRegions.size }),
   };
 

@@ -41,18 +41,17 @@ Dead Cells, Dunjungle and Astral Ascent. Quality bar: the Emberwick demo (`../in
 - [~] P3 References: key art locked (D8, main-ref/LOCK.md); 38 sheets locked (refs/locked/INDEX.md, D10); motion videos + pose curves running (W2c)
   - [x] Key art blind-locked (R2) and reference sheets S1-S9 locked (R2b): 38 sheets in `refs/locked/` (INDEX.md, README.md, _contact.png)
   - [ ] Motion videos → extracted keyframes
-- [ ] P4 Engine foundation (contracts, loop, RNG, input, debug handle, renderer skeleton, capture tool)
-- [ ] P5 Vertical slice: one Bardo room + one underworld room, full moveset, one enemy, real lighting — gated by fresh-observer and blind A/B vs Emberwick
+- [x] P4 Engine foundation (contracts, loop, RNG, input, debug handle, renderer skeleton, capture tool) — R3
+- [~] P5 Vertical slice: built and integrated in R4 (hub + three realm I rooms, Ferry Pole kit, three enemies); the fresh-observer and blind A/B gates have NOT run yet
 - [ ] P6 Content fan-out: biomes, enemies, bosses, hub NPCs, boons, metaprogression, audio, UI
 - [ ] P7+ Build → critic → fix rounds until the critics stop finding major issues
 - [ ] P8 Ship: final verification, deliverable copy in `~/Outbox`
 
 ## Current round
 
-Round 3 — engine foundation (W3: spine done, 4 module builders → integrator → verifiers → fixer) and motion references (W2c) running in parallel. Next: vertical slice (W4).
-- R3 INTEGRATOR: title → hub → test room → door → test2 → door back runs with every module live (PHYS controller, ART painters + placeholder rig with a state→clip machine, shadowed torches, moon/sun shafts, 3 fogged far layers, bloom glyph, verlet banner + chain lamp, particles, SFX, context restore).
-- Gates green: check.mjs 7/7, determinism (also across the door), 17-shot two-room course in final/albedo/normal/light/shadow looked at, metal perf 60 fps with 0.28 ms GPU-synced tick+frame (med).
-- Open: hero is a dark PLACEHOLDER (idle/run only), hub masonry ≈ back wall in tone, HP resets per room, no look verdicts.
+Round 4 — vertical slice (W4: eight builders -> slice integrator -> critics / fresh players next). The loop title -> Ford of Lamps (NPCs, lamps, mirror water) -> Descent Gate -> dive -> Lantern Street (three waves: needle-necks, lantern moths, bone brokers) -> Ash Stair -> Incense Garden -> death -> rebirth (deaths + 1) plays end to end on the real hero rig, combat kit (hitstop, shake, FX), enemy telegraphs, HUD and audio cues.
+- Gates green: check.mjs 14/14 (new slice.mjs with failing controls), determinism (test room, hub, Lantern Street), 2405-tick scripted playthrough byte-identical across two runs (out/r4-int/play), Metal perf in combat 60 fps with 0.16 ms sim + 0.40 ms render.
+- Open: no critic / fresh-player / blind verdict yet on any R4 art, feel number or look value; doors do not lock on live enemies; Let Go, masks, boons, shop, Bardo Breath are not built; contract requests marked NEEDS LEAD / DEFERRED in docs/contract-requests.md.
 
 ## Blockers / open questions
 

@@ -26,7 +26,9 @@
 /** Teams (bit flags). */
 export const TEAM = Object.freeze({ PLAYER: 1, ENEMY: 2, NEUTRAL: 4, HAZARD: 8, ALL: 15 });
 /** Hit flags (the 'hit' event's flags: bit0 crit, bit1 finisher, bit2 heavy; bit3 forces knock direction). */
-export const HITF = Object.freeze({ CRIT: 1, FINISHER: 2, HEAVY: 4, FORCE_DIR: 8 });
+// INTEGRATOR R4 (contract request ENEMY -> PHYS): PLUNGE is an engine flag now (bit 16: the value COMBAT's HITX.PLUNGE
+// and the enemies' HITF_PLUNGE already used). Bits 32 and up stay the game's (src/game/combat/weapons.js HITX).
+export const HITF = Object.freeze({ CRIT: 1, FINISHER: 2, HEAVY: 4, FORCE_DIR: 8, PLUNGE: 16 });
 
 /**
  * @typedef {Object} Hit  (one reused object; copy what you keep)

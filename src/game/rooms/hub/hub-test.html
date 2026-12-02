@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ford of Lamps fixture</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070c; color: #efeaf5; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// HUB fixture (owner: HUB, R4). Boots the renderer and runs the hub through the SAME sequence the
+// play scene uses (parseRoom -> bakeRoom -> hooks.bake -> setPalette/setEnv/setSun/setRoom ->
+// hooks.runtime update/draw), with a free camera instead of a player, and installs a HARNESS-
+// compatible window.__game:
+//   node tools/capture.mjs --entry src/game/rooms/hub/hub-test.html --query "paused=1&shot=court" --views final,albedo,light
+// URL flags: paused view seed, shot=shore|court (the two mood framings), camx camy (override),
+// pan (px per tick), hero=x (draws a 12x28 stand-in with the heart light at that world x on the
+// walkway), nohooks=1 (the unwired fallback), sun=1 (recipe key instead of env.sun), plus every look key.
+import { createRenderer } from '../../../engine/render/renderer.js';
+import { LAYER } from '../../../engine/render/layers.js';
+import { PixelBuf } from '../../../engine/art/pixelbuf.js';
+import { MAT } from '../../../engine/art/materials.js';
+import { RAMPS, paletteFor } from '../../../engine/art/palette.js';
+import { installTilePainters } from '../../../engine/art/painters/index.js';
+import '../../../engine/art/painters/masonry.js';
+import '../../../engine/art/painters/wood.js';
+import { parseRoom } from '../../../engine/world/room.js';
+import { bakeRoom, registerTilePainter } from '../../../engine/world/bake.js';
+import { createStreams } from '../../../engine/core/rng.js';
+import { createLoop } from '../../../engine/core/loop.js';
+import { createInput } from '../../../engine/core/input.js';
+import { createDebugHandle, parseFlags } from '../../../engine/core/debug.js';
+import hub from './hub_room.js';
+import { G } from '../../art/hub/kit.js';
+
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'hub-test failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+try {
+  const flags = parseFlags(location.search), q = new URLSearchParams(location.search);
+  const num = (k, d) => (q.get(k) === null || q.get(k) === '' ? d : Number(q.get(k)));
+  const canvas = document.getElementById('game');
+  let restoreErr = null;
+  const renderer = createRenderer(canvas, { quality: flags.q, scale: num('scale', undefined), onContextLost: (e) => { restoreErr = e ?? null; } });
+  installTilePainters(registerTilePainter);
+  const room = parseRoom(hub);
+  if (room.errors.length) throw new Error(room.errors.join('\n'));
+  const seed = createStreams(flags.seed).seedFor('room:' + room.id, 0);
+  const baked = bakeRoom(room, seed);
+  const hooks = q.get('nohooks') ? null : hub.hooks;
+  if (hooks?.bake) hooks.bake(room, baked, seed);
+  renderer.setPalette(paletteFor(room.env.palette));
+  renderer.setEnv(room.env);
+  renderer.setSun(q.get('sun') ? undefined : room.env.sun);
+  renderer.setRoom(baked.layers);
+  const rt = hooks?.runtime ? hooks.runtime({ renderer, events: null, room, baked, seed }) : null;
+
+  // stand-in hero (ink cloak, bone mask, cyan slit) so the heart-light and the dual-value rule can be judged
+  const hb = new PixelBuf(12, 28, MAT.ACTOR_CLOTH), ink = RAMPS['hero.hero_ink'], bone = RAMPS['hero.hero_bone'], cy = RAMPS['hero.soul_cyan'];
+  for (let y = 0; y < 28; y++) for (let x = 0; x < 12; x++) { const hw = y < 9 ? 3.5 : 2.5 + (y - 9) * 0.19; if (Math.abs(x - 5.5) <= hw) hb.set(x, y, y < 3 ? ink[1] : ink[y > 20 ? 0 : 1], MAT.ACTOR_CLOTH, 5, 0); }
+  for (let y = 4; y < 9; y++) for (let x = 5; x < 10; x++) hb.set(x, y, bone[2], MAT.ACTOR_SKIN, 6, 0);
+  hb.set(8, 6, cy[3], MAT.ACTOR_EMISSIVE, 6, 255); hb.set(6, 6, cy[3], MAT.ACTOR_EMISSIVE, 6, 255); hb.set(6, 14, cy[2], MAT.ACTOR_EMISSIVE, 6, 220);
+  hb.deriveNormals({ strength: 0.8 });
+  const heroReg = renderer.atlas.add('hubtest.hero', hb, 'static');
+  const shot = q.get('shot'), base = shot === 'shore' ? G.CAM_SHORE : G.CAM_COURT;
+  const heroX = q.get('hero') === null ? (shot === 'shore' ? 330 : shot === 'court' ? 1060 : -1) : num('hero', -1);
+  const camBase = { x: num('camx', base.x), y: num('camy', base.y) }, pan = num('pan', 0);
+  const cam = { x: camBase.x, y: camBase.y };
+  const player = { x: heroX, y: G.FLOOR - 28, w: 12, h: 28, facing: 1, state: 'idle' };
+  let simTick = 0;
+
+  function draw() {
+    renderer.beginFrame(cam, simTick);
+    renderer.drawChunks();
+    for (const l of baked.lights) renderer.addLight(l);
+    if (heroX >= 0) { renderer.sprite(heroReg, player.x, player.y, LAYER.ACTORS, 128); renderer.light(player.x + 6, player.y + 12, 18, 72, 0x2fd3e0, 0.6, 0, false); }
+    if (rt) rt.draw(renderer, simTick, cam, heroX >= 0 ? player : null);
+    renderer.endFrame();
+  }
+
+  const input = createInput({ target: null });
+  const loop = createLoop({
+    update(dt, tick) { input.update(); simTick = tick; cam.x = Math.max(0, Math.min(room.pxW - 640, camBase.x + pan * tick)); if (rt) rt.update(dt, tick, heroX >= 0 ? player : null); },
+    frozen(dt, tick) { input.update(); simTick = tick; },
+    render() { draw(); },
+  });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({
+    scene: 'hub-test', realm: 'hub', room: room.id, cam: { x: cam.x, y: cam.y }, seed,
+    hub: rt ? rt.info() : null,
+    render: { ...renderer.stats, view: renderer.view, palette: renderer.paletteInfo(), restoreErr: restoreErr ? String(restoreErr) : null },
+  }));
+  handle.provide.perf(() => ({ chunks: renderer.stats.chunks, instances: renderer.stats.instances, scale: renderer.stats.scale }));
+  handle.provide.goto(async () => {});
+  Object.assign(handle, { setCam(x, y) { camBase.x = x; camBase.y = y; cam.x = x; cam.y = y; loop.render(); } });
+  window.__game = handle;
+  loop.pause(flags.paused);
+  loop.render();
+  handle.ready = true;
+  loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

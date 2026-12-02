@@ -201,4 +201,93 @@ const diffCount = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (
   else pass('layers-visible', `lean at 140 px/s changes ${lean} px, landing squash ${land}, breath peak vs trough ${breath}; lean weight 0 changes nothing (control)`);
 }
 
+// ==== R4 (HERO ANIMATOR + RIGGER): the opt-in rig features the real hero is built on ===================
+import { poseFromJSON, poseToJSON, blendPose } from '../../src/engine/anim/index.js';
+import { stepChain, createChain, resetChain } from '../../src/engine/anim/index.js';
+const TINY = (over = {}) => ({
+  id: 'check.tiny', H: 16, buf: { w: 40, h: 40, ax: 20, ay: 30 }, outline: 0x0d0b14,
+  joints: [{ name: 'root', parent: null, off: [0, 0], rest: 0 }, { name: 'a', parent: 'root', off: [0, -4], rest: -30, steps: 32 }, { name: 'b', parent: 'a', off: [12, 0], rest: 0, ...(over.lag === false ? {} : { lag: [1, 1] }) },
+    { name: 'c', parent: 'root', off: [0, 0], rest: 90, steps: 32 }, { name: 'd', parent: 'c', off: [6, 0], rest: 0, steps: 32 }, { name: 'e', parent: 'd', off: [6, 0], rest: -90 }],
+  parts: [{ name: 'stick', kind: 'line', a: 'a', b: 'b', ramp: 'hero.ferry_wood', base: 2, unshaded: true, thin: over.thin ?? true, noOutline: over.noOutline ?? true },
+    { name: 'leg', kind: 'capsule', even: true, a: 'c', b: 'd', r0: 1, r1: 1, ramp: 'hero.hero_ink', base: 2 }, { name: 'shin', kind: 'capsule', even: true, a: 'd', b: 'e', r0: 1, r1: 1, ramp: 'hero.hero_ink', base: 2 },
+    { name: 'badge', kind: 'ellipse', frame: 'root', c: [0, -8], rx: 2, ry: 2, ramp: 'hero.hero_bone', base: 2, hidden: true }],
+  rest: { root: [0, -13], rot: {} }, lag: { kx: 0.03, maxX: 4, ky: 0.01, maxUp: 3, maxDown: 1 },
+});
+const countPart = (rig, b, name) => { let n = 0; const id = rig.partIndex[name] + 1; for (let i = 0; i < b.w * b.h; i++) if (rig.partId[i] === id) n++; return n; };
+const countOutline = (rig, b) => { let n = 0; for (let i = 0; i < b.w * b.h; i++) if (rig.partId[i] === 255) n++; return n; };
+
+// ---- 9. pose channels: tr, hide / show, z and emis survive JSON; blends interpolate tr; R3 clips are untouched ----
+{
+  const rig = createRig(TINY()), b = rigBuffer(rig);
+  const j = { root: [0, -13], rot: { a: 10 }, tr: { b: [3, 0] }, show: ['badge'], z: { stick: 9 }, emis: { leg: 0.5 } };
+  const p = poseFromJSON(rig, j), back = poseToJSON(rig, p);
+  rasterize(rig, p, b, {}); const shown = countPart(rig, b, 'badge');
+  const q = poseFromJSON(rig, { root: [0, -13] }); rasterize(rig, q, b, {}); const hiddenPx = countPart(rig, b, 'badge');
+  rig.fk(q, 1); const bx0 = rig.jx[rig.jointIndex.b]; rig.fk(p, 1); const moved = Math.hypot(rig.jx[rig.jointIndex.b] - bx0, 0);
+  const mid = createPose(rig); blendPose(q, p, 0.5, mid);
+  const r3 = JSON.stringify(heroClipJSON('run').poses.r0), r3Keys = Object.keys(heroClipJSON('run').poses.r0).sort().join(',');
+  let threw = false; try { poseFromJSON(rig, { tr: { nope: [1, 0] } }); } catch { threw = true; }
+  const errs = [];
+  if (JSON.stringify(back.tr) !== '{"b":[3,0]}' || JSON.stringify(back.show) !== '["badge"]' || back.z?.stick !== 9 || back.emis?.leg !== 0.5) errs.push(`round trip lost channels: ${JSON.stringify(back)}`);
+  if (!shown || hiddenPx) errs.push(`hidden part: ${hiddenPx} px by default, ${shown} px when shown`);
+  if (moved < 1) errs.push('tr did not move the joint');
+  if (Math.abs(mid.tr[rig.jointIndex.b * 2] - 1.5) > 1e-9) errs.push('blendPose does not interpolate tr');
+  if (r3Keys !== 'root,rot') errs.push(`an R3 clip pose gained keys: ${r3Keys} ${r3.length}`);
+  if (!threw) errs.push('CONTROL PASSED: tr on an unknown joint did not throw');
+  if (errs.length) fail('pose-channels', errs.join('; '));
+  else pass('pose-channels', `tr / show / z / emis round-trip through pose JSON, a hidden part draws ${shown} px only when shown, tr moves its joint ${moved.toFixed(1)} px and blends linearly; the R3 run clip's poses still hold only root + rot; unknown joint throws`);
+}
+
+// ---- 10. IK at full weight is drawn exact; thin lines survive cleanup; noOutline; lag joints follow the anchor ----
+{
+  const reach = (exact) => {
+    const rig = createRig(TINY()), ji = rig.jointIndex; let worst = 0;
+    // the limb table needs the humanoid names: use the placeholder rig for the foot solve
+    const hr = createRig(HERO_RIG), hp = createPose(hr), hj = hr.jointIndex;
+    for (let k = 0; k < 24; k++) { const tx = -4 + k * 0.37, ty = -1.5 - (k % 5) * 0.7; hr.sample(HERO_CLIPS.idle, 0, hp); hr.solveIK(hp, { foot_n: [tx, ty, 1, 0, exact ? 1 : 0] }); hr.fk(hp, 1); worst = Math.max(worst, Math.hypot(hr.jx[hj.ankle_n] - tx, hr.jy[hj.ankle_n] - ty)); }
+    void rig; void ji;
+    return worst;
+  };
+  const ex = reach(true), q = reach(false);
+  const lineOf = (over) => { const rig = createRig(TINY(over)), b = rigBuffer(rig), p = poseFromJSON(rig, { root: [0, -13] }); rasterize(rig, p, b, {}); return { stick: countPart(rig, b, 'stick'), outline: countOutline(rig, b), rig, b }; };
+  const thin = lineOf({}), thick = lineOf({ thin: false }), outlined = lineOf({ noOutline: false });
+  // even capsule: a vertical 2 px limb
+  let w2 = true; { const { rig, b } = thin; const id = rig.partIndex.leg + 1; for (let y = 0; y < b.h; y++) { let n = 0; for (let x = 0; x < b.w; x++) if (rig.partId[y * b.w + x] === id) n++; if (n && n !== 2) w2 = false; } }
+  const lagOf = (over, turn) => {
+    const rig = createRig(TINY(over)), p = poseFromJSON(rig, { root: [0, -13] }), ji = rig.jointIndex; let x = 0;
+    rig.fk(p, 1); const rest = rig.jx[ji.b];
+    for (let t = 0; t < 40; t++) { x += 140 / 60; rig.fk(p, 1); rig.stepSecondary(1 / 60, x, 0); }
+    rig.fk(p, 1); const run = rig.jx[ji.b] - rest;
+    rig.fk(p, turn ? -1 : 1); const after = rig.jx[ji.b] - rest;
+    return { run, after };
+  };
+  const lag = lagOf({}, true), noLag = lagOf({ lag: false }, false);
+  const errs = [];
+  if (ex > 0.01) errs.push(`exact IK misses its target by ${ex.toFixed(3)} px`);
+  if (q <= 0.3) errs.push(`CONTROL PASSED: quantised IK (exact off) missed by only ${q.toFixed(2)} px`);
+  if (thin.stick < 10) errs.push(`thin line drew ${thin.stick} px`);
+  if (thick.stick >= thin.stick) errs.push(`CONTROL PASSED: without 'thin' the diagonal line kept ${thick.stick}/${thin.stick} px`);
+  if (outlined.outline <= thin.outline) errs.push(`CONTROL PASSED: noOutline made no difference (${thin.outline} vs ${outlined.outline} outline px)`);
+  if (!w2) errs.push('an even capsule of radius 1 is not 2 px wide');
+  if (!(lag.run < -2)) errs.push(`lag joint moved ${lag.run.toFixed(2)} px at 140 px/s (expected to trail by > 2)`);
+  if (!(lag.after > 2)) errs.push(`after a turn the cloth should still be on its old WORLD side (rig-space ${lag.after.toFixed(2)})`);
+  if (noLag.run !== 0) errs.push('CONTROL PASSED: a joint without lag moved');
+  if (errs.length) fail('rig-r4-features', errs.join('; '));
+  else pass('rig-r4-features', `full-weight IK lands within ${ex.toFixed(3)} px (quantised control misses by ${q.toFixed(2)} px); a thin diagonal line keeps ${thin.stick} px (control without 'thin': ${thick.stick}); noOutline: ${thin.outline} vs ${outlined.outline} outline px; even capsule = 2 px; a lag joint trails ${(-lag.run).toFixed(1)} px at 140 px/s and swings to +${lag.after.toFixed(1)} on a turn (no-lag control 0)`);
+}
+
+// ---- 11. chain: floor, drift and wave are deterministic and bounded ---------------------------------------------
+{
+  const run = (o) => { const c = createChain({ n: 8, seg: 3, gravity: 260, damping: 0.9, wind: 0, ...o }); resetChain(c, 0, 0, -1, 0.5); if (o.drift) c.driftX = o.drift; if (o.floor !== undefined) c.floorY = o.floor; let maxY = -1e9, h = 0; for (let t = 0; t < 200; t++) { stepChain(c, 1 / 60, 0, 0, t); for (let i = 0; i < c.n; i++) maxY = Math.max(maxY, c.y[i]); } for (let i = 0; i < c.n; i++) h = (h * 31 + Math.round(c.x[i] * 100) + Math.round(c.y[i] * 100) * 7) | 0; let len = 0; for (let i = 1; i < c.n; i++) len = Math.max(len, Math.abs(Math.hypot(c.x[i] - c.x[i - 1], c.y[i] - c.y[i - 1]) - c.seg)); return { maxY, h, endX: c.x[c.n - 1], len }; };
+  const base = run({}), floor = run({ floor: 6 }), drift = run({ drift: -200 }), wave = run({ wave: 1500, wavePeriod: 48, waveLen: 3.2 }), wave2 = run({ wave: 1500, wavePeriod: 48, waveLen: 3.2 });
+  const errs = [];
+  if (floor.maxY > 6 + 1e-9) errs.push(`chain went ${floor.maxY.toFixed(2)} below a floor at 6`);
+  if (base.maxY <= 6) errs.push('CONTROL PASSED: the free chain never passed y 6 either');
+  if (!(drift.endX < base.endX - 3)) errs.push(`drift moved the tail to ${drift.endX.toFixed(1)} (free ${base.endX.toFixed(1)})`);
+  if (wave.h !== wave2.h || wave.h === base.h) errs.push('wave not deterministic, or it changed nothing');
+  if (wave.len > 1.5) errs.push(`wave stretches a segment by ${wave.len.toFixed(2)} px`);
+  if (errs.length) fail('chain-r4', errs.join('; '));
+  else pass('chain-r4', `floor holds every node at or above y 6 (free chain reaches ${base.maxY.toFixed(1)}: control); drift carries the tail ${(base.endX - drift.endX).toFixed(1)} px sideways; the travelling wave is deterministic and keeps segments within ${wave.len.toFixed(2)} px of their length`);
+}
+
 process.exit(failed ? 1 : 0);

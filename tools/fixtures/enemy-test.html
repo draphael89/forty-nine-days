@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Enemy test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070c; color: #efeaf5; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// ENEMY fixture (owner: ENEMY builder, R4). Boots the real renderer, core's loop / input / debug
+// handle and ONLY the enemy modules (no game scene), and installs a HARNESS-compatible
+// window.__game, so `node tools/capture.mjs --entry tools/fixtures/enemy-test.html` works.
+//
+//   ?mode=strips&enemy=needle_neck|lantern_moth|bone_broker[&elite=1][&split=1]
+//        the enemy's idle / wind-up / attack / hurt / death strips at 1x on five ledges, lit and
+//        palette-snapped by the real pipeline (capture with --scale 4 for the 4x read; the S6 crop
+//        comparison is tools/side-by-side.mjs on the PNGs `tools/checks/enemies.mjs --sheets` writes).
+//        Wind-up and attack frames alternate the bright and dim half of the wrath pulse.
+//   ?mode=all            idle, wind-up and attack of all three, plus coins, paper and a Joss mote
+//   ?mode=live&spawn=needle_neck,lantern_moth,bone_broker[&elite=1][&px=320][&joss=0][&seed=7]
+//        the enemy system running against a dummy player on a floor, with a lantern. Inputs:
+//        left / right move the dummy; attack hits the nearest enemy in reach (hold down: a plunge);
+//        jump drops 12 Joss (Let Go); special kills everything; dash teleports the dummy 150 px away.
+// Other flags: paused view q amb=r,g,b (ambient) and the renderer's look keys.
+import { createRenderer } from '../../src/engine/render/renderer.js';
+import { LAYER, DEFAULT_PARALLAX } from '../../src/engine/render/layers.js';
+import { PixelBuf } from '../../src/engine/art/pixelbuf.js';
+import { MAT } from '../../src/engine/art/materials.js';
+import { PALETTE_SETS, LIGHT_RECIPES, FOG_RECIPES, paletteFor, hex } from '../../src/engine/art/palette.js';
+import { createLoop } from '../../src/engine/core/loop.js';
+import { createInput } from '../../src/engine/core/input.js';
+import { createEvents } from '../../src/engine/core/events.js';
+import { createDebugHandle, parseFlags } from '../../src/engine/core/debug.js';
+import { Tilemap, TK } from '../../src/engine/phys/tilemap.js';
+import { createEnemySystem, getFrameSet, frameVariant, PROPS, HITF_PLUNGE, ENEMY_TYPES } from '../../src/game/enemies/index.js';
+
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'enemy-test failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+const P = PALETTE_SETS.preta, H = PALETTE_SETS.hero;
+const W = 640, HH = 360, SEED = 7;
+
+try {
+  const flags = parseFlags(location.search);
+  const q = new URLSearchParams(location.search);
+  const mode = q.get('mode') ?? 'strips', which = q.get('enemy') ?? 'needle_neck';
+  const elite = q.get('elite') === '1', split = q.get('split') === '1';
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
+  const renderer = createRenderer(canvas, { quality: flags.q });
+  if (renderer.views().includes(flags.view)) renderer.setView(flags.view);
+  renderer.setHud(true);
+  const pal = paletteFor('preta');
+  if (renderer.prefetchPalette) { renderer.prefetchPalette(pal); await renderer.whenLutsReady(); }
+  renderer.setPalette(pal);
+  const fog = FOG_RECIPES.preta;
+  const amb = q.get('amb') ? q.get('amb').split(',').map(Number) : (mode === 'live' ? [0.5, 0.52, 0.5] : [0.8, 0.8, 0.78]);
+  renderer.setEnv({ palette: 'preta', ambient: amb, voidColor: P.soot[0], fogColor: hex(fog.color), fgColor: P.soot[0], fogAmt: [fog.far, fog.back, fog.mid, 0.1, 0, 0, 0, 0.7], parallax: DEFAULT_PARALLAX.map((p) => [...p]), key: null });
+
+  // ---- a plain room painted here (calm value masses on one ramp; the fixture judges enemies, not masonry)
+  const ledges = mode === 'live' ? [320] : mode === 'all' ? [100, 200, 320] : [62, 124, 186, 248, 320];
+  const back = new PixelBuf(W, HH, MAT.BACKWALL), play = new PixelBuf(W, HH, MAT.STONE);
+  for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) back.set(x, y, P.soot[1], MAT.BACKWALL, 0, 0);
+  for (const ly of ledges) {
+    const th = ly === 320 ? HH - ly : 5;
+    for (let y = ly; y < ly + th; y++) for (let x = 0; x < W; x++) play.set(x, y, y === ly ? P.soot[4] : P.soot[2], MAT.STONE, y === ly ? 5 : 3, 0);
+  }
+  renderer.setRoom([{ layer: LAYER.BACK, buf: back, x: 0, y: 0 }, { layer: LAYER.PLAY, buf: play, x: 0, y: 0 }]);
+
+  // ---- specimens (strips / all) -------------------------------------------------------------
+  /** @type {{ region: any, x: number, y: number, flip: boolean }[]} */
+  const specimens = [];
+  const labels = [];
+  let uploadN = 0;
+  const place = (buf, ax, ay, pivX, pivY) => specimens.push({ region: renderer.atlas.add('spec|' + (uploadN++), buf, 'static'), x: Math.round(pivX - ax), y: Math.round(pivY - ay), flip: false });
+  function strip(type, key, floorY, x0, maxW) {
+    const set = getFrameSet(split && type === 'bone_broker' ? 'bone_broker#split' : type), art = set.art, [clip, idx] = art.strips[key];
+    let l = 0, r = 0;
+    for (const fi of idx) { const f = set.clips[clip].frames[fi]; l = Math.max(l, f.cr.ax + 3); r = Math.max(r, f.cr.w - f.cr.ax + 3); }
+    const flyer = type === 'lantern_moth';
+    idx.forEach((fi, c) => {
+      const f = set.clips[clip].frames[fi];
+      let k = f.rim ? (c % 2 ? 'rimB' : 'rimA') : 'plain';
+      if (elite) k = k === 'plain' ? 'elite' : 'elite' + k[0].toUpperCase() + k.slice(1);
+      const x = x0 + c * (l + r) + l;
+      if (x + r <= x0 + maxW) place(frameVariant(set, f, k), f.cr.ax, f.cr.ay, x, flyer ? floorY - 22 : floorY);
+    });
+    return x0 + idx.length * (l + r);
+  }
+  if (mode === 'strips') {
+    ['idle', 'windup', 'attack', 'hurt', 'death'].forEach((k, r) => { strip(which, k, ledges[r], 12, W - 24); labels.push({ y: ledges[r] - 50, k }); });
+    // the dissolve of the last death frame, on the floor at the right
+    const set = getFrameSet(which), dc = set.clips.death, last = dc.frames[dc.frames.length - 1];
+    let x = 360;
+    for (const d of [1, 3, 5, 6]) { place(frameVariant(set, last, (elite ? 'eliteDis' : 'dis') + d), last.cr.ax, last.cr.ay, x + last.cr.ax, which === 'lantern_moth' ? 298 : 320); x += last.cr.w + 8; }
+  } else if (mode === 'all') {
+    ENEMY_TYPES.forEach((t, r) => { let x = 12; for (const k of ['idle', 'windup', 'attack']) x = strip(t, k, ledges[r], x, W - x - 8) + 10; });
+    let x = 420; for (const n of ['coin0a', 'coin1a', 'coin2b', 'paper0a', 'paper1b', 'paper2a', 'joss']) { place(PROPS[n].buf, PROPS[n].ax, PROPS[n].ay, x, 190); x += 14; }
+  }
+
+  // ---- live arena ------------------------------------------------------------------------------
+  const events = createEvents();
+  const counts = { telegraph: 0, hit: 0, kill: 0, hurt: 0, coin: 0 };
+  events.on('telegraph', () => counts.telegraph++); events.on('hit', () => counts.hit++); events.on('kill', () => counts.kill++);
+  events.on('player:hurt', () => counts.hurt++); events.on('projectile:spawn', () => counts.coin++);
+  events.on('sfx', () => {}); events.on('hitstop', () => {}); events.on('pickup', () => {});
+  const map = new Tilemap(40, 23);
+  for (let x = 0; x < 40; x++) for (let y = 20; y < 23; y++) map.set(x, y, TK.SOLID, 1);
+  const sys = createEnemySystem({ events, seed: flags.seed ?? SEED });
+  const player = { id: 1, x: Number(q.get('px') ?? 320), y: 320 - 28, w: 12, h: 28, vx: 0, vy: 0, hp: 100, maxHp: 100, joss: Number(q.get('joss') ?? 0), iframes: 0, state: 'idle', facing: 1 };
+  const LAMPS = [{ x: 150, y: 250, radius: 150 }, { x: 500, y: 236, radius: 150 }];
+  const lights = LAMPS;
+  if (mode === 'live') {
+    sys.reset(map, { seed: flags.seed ?? SEED, tick: 0 });
+    const list = (q.get('spawn') ?? 'needle_neck,lantern_moth,bone_broker').split(',').filter(Boolean);
+    list.forEach((t, i) => sys.spawn(t, 110 + i * (420 / Math.max(1, list.length - 1 || 1)), t === 'lantern_moth' ? 230 : 320, { elite }));
+    sys.prewarm(renderer);
+  }
+  let simTick = 0;
+  const input = createInput({ target: window });
+  function simulate(tick) {
+    simTick = tick;
+    if (mode !== 'live') return;
+    if (player.iframes > 0) player.iframes--;
+    const ax = input.axisX();
+    if (ax) { player.x = Math.max(8, Math.min(W - 20, player.x + ax * 140 / 60)); player.facing = ax; }
+    player.vx = ax * 140; player.state = input.down('down') ? 'plunge' : 'idle';
+    if (input.pressed('attack')) {
+      let best = null, bd = 44;
+      for (const e of sys.enemies) { const d = Math.hypot(e.cx - (player.x + 6), e.cy - (player.y + 14)); if (!e.dying && d < bd) { bd = d; best = e; } }
+      if (best) { const hit = { attackId: 1, attackerId: 1, targetId: best.id, target: best, damage: 20, flags: input.down('down') ? HITF_PLUNGE : 0, knockX: 0, knockY: 0, hitstop: 3, x: (best.cx + player.x + 6) / 2, y: best.cy }; best.onHit(hit); counts.hit++; }
+    }
+    if (input.pressed('jump')) sys.joss.drop(player.x + 6 + player.facing * 14, player.y + 10, 12);
+    if (input.pressed('special')) sys.killAll();
+    if (input.pressed('dash')) player.x = Math.max(8, Math.min(W - 20, player.x + (player.x < 320 ? 150 : -150)));
+    sys.update(1 / 60, tick, { map, player, lights });
+  }
+  const cam = { x: 0, y: 0 };
+  function draw(alpha = 1) {
+    renderer.beginFrame(cam, simTick);
+    renderer.drawChunks();
+    for (const s of specimens) renderer.sprite(s.region, s.x, s.y, LAYER.ACTORS, 128, s.flip);
+    if (mode === 'live') {
+      // a paper lantern (painted emitter + its light), the dummy player and its heart light
+      for (const LAMP of LAMPS) {
+        renderer.rect(LAMP.x - 3, LAMP.y - 5, 7, 9, LAYER.PLAY, 60, P.lantern_vermilion[3], MAT.LAMP, 0.5, 4);
+        renderer.rect(LAMP.x - 2, LAMP.y - 3, 5, 5, LAYER.PLAY, 61, P.lantern_vermilion[4], MAT.LAMP, 0.5, 5);
+        renderer.rect(LAMP.x, 0, 1, LAMP.y - 5, LAYER.PLAY, 59, P.soot[0], MAT.ROPE, 0, 2);
+        renderer.light(LAMP.x, LAMP.y, 18, LAMP.radius, P.lantern_vermilion[3], 1.4, 0.12, false);
+      }
+      const blink = player.iframes > 0 && ((player.iframes >> 2) & 1) === 1;
+      if (!blink) {
+        renderer.rect(Math.round(player.x), Math.round(player.y), 12, 28, LAYER.ACTORS, 120, H.hero_ink[2], MAT.ACTOR_CLOTH, 0, 5);
+        renderer.rect(Math.round(player.x) + (player.facing > 0 ? 7 : 2), Math.round(player.y) + 5, 3, 2, LAYER.ACTORS, 121, H.soul_cyan[4], MAT.ACTOR_EMISSIVE, 0.5, 6);
+      }
+      renderer.light(player.x + 6, player.y + 12, 14, 32 + 40 * (player.hp / player.maxHp), H.soul_cyan[2], 0.6, 0, false);
+      sys.lights(renderer);
+      sys.draw(renderer, alpha);
+      renderer.hud.rect(8, 8, 102, 6, 0x0b0a12); renderer.hud.rect(9, 9, Math.max(0, player.hp), 4, 0xa8323a);
+    } else {
+      renderer.light(140, 30, 40, 420, P.lantern_vermilion[4], 0.5, 0, false);          // warm from the left
+      renderer.light(520, 30, 40, 420, P.incense_smoke[4], 0.45, 0, false);             // cool from the right
+    }
+    renderer.endFrame();
+  }
+  const loop = createLoop({ update(dt, tick) { input.update(); simulate(tick); }, frozen(dt, tick) { input.update(); simTick = tick; }, render(a) { draw(a); } });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({ scene: 'enemy-test', mode, enemy: which, seed: flags.seed ?? SEED, specimens: specimens.length,
+    player: { x: Math.round(player.x), y: player.y, hp: player.hp, joss: player.joss, iframes: player.iframes },
+    enemies: mode === 'live' ? sys.info() : [], counts: { ...counts }, director: mode === 'live' ? { melee: sys.director.held.melee, ranged: sys.director.held.ranged, peak: { ...sys.director.peak } } : null,
+    projectiles: sys.projectiles.count, joss: sys.joss.items.length, digest: mode === 'live' ? sys.digest() : '' }));
+  window.__game = handle;
+  loop.pause(flags.paused);
+  loop.render();
+  handle.ready = true;
+  loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>
