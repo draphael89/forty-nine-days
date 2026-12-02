@@ -590,7 +590,7 @@ let comboRun = null;
     for (let k = 0; k < 40; k++) {
       w.loop.step(1);
       if (hitTick < 0) { const h = w.ev.find((e) => e.type === 'hit'); if (h) hitTick = h.tick; }
-      if (hitTick >= 0) { const v = camera.view(1); seen.push({ frozen: w.frozen.includes(w.loop.tick - 1), dx: v.x - base.x, dy: v.y - base.y }); }
+      if (hitTick >= 0) { const v = camera.view(1); seen.push({ frozen: w.frozen.includes(w.loop.tick - 1), dx: v.x - base.x, dy: v.y - base.y, kick: camera.kickX }); }
     }
     return { w, seen, hitTick, kicks: w.ev.filter((e) => e.type === 'kick') };
   };
@@ -602,7 +602,8 @@ let comboRun = null;
   const distinct = new Set(stop.map((f) => `${f.dx},${f.dy}`)).size;
   if (distinct < 3) problems.push(`view offset over the ${stop.length} frozen ticks took ${distinct} value(s): ${stop.map((f) => `${f.dx},${f.dy}`).join(' ')} (want it to move: shake re-rolls and the kick decays)`);
   if (!(a.seen[0].dx >= 2)) problems.push(`impact frame offset x ${a.seen[0].dx}, want the push along the blow (>= 2 px)`);
-  if (!(Math.abs(stop[stop.length - 1].dx) < Math.abs(a.seen[0].dx))) problems.push('the kick did not decay during the stop');
+  // R5: read the camera's own kick (the view offset also carries the shake, which at shake_trauma.finisher 0.6 can out-roll the decayed kick on the last frozen tick)
+  if (!(Math.abs(stop[stop.length - 1].kick) < Math.abs(a.seen[0].kick) * 0.5)) problems.push(`the kick did not decay during the stop (${a.seen[0].kick} -> ${stop[stop.length - 1].kick})`);
   // light hit: 2 px, no shake; a hit to the LEFT pushes left
   {
     const camera = cam(), w = world({ camera, dummy: { x: 200 - 40 } });

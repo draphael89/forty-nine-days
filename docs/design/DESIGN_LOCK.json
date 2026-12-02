@@ -110,7 +110,9 @@
         "dusk_rose": ["#2a1424", "#4e2440", "#7e3a5a", "#b45a78", "#e898a6"],
         "wilt_lilac": ["#241a36", "#3c2c58", "#5c4682", "#8468ac", "#b49ad4"],
         "decay_umber": ["#140e0a", "#241812", "#3a281c", "#54402c", "#6e5a40"],
-        "celestial_jade": ["#0e1e18", "#1a3428", "#2a5040", "#3e705a", "#5c9478"]
+        "celestial_jade": ["#0e1e18", "#1a3428", "#2a5040", "#3e705a", "#5c9478"],
+        "shade_lilac": ["#453a56", "#62557a", "#84769a", "#a89cba"],
+        "dusk_haze": ["#c4a8c0", "#dcbcc4", "#f0d2b4", "#fbe6a2"]
       },
       "light": {
         "ambient": { "color": "#3c2c58", "intensity": 0.18 },
@@ -230,9 +232,9 @@
       "swap_strike": { "damage": 25, "iframes_f": 12, "hitstop_f": 6 },
       "crit": { "base_chance": 0.05, "mult": 2.0 },
       "hitstop_f": { "light": 3, "finisher": 6, "heavy_or_plunge": 8, "crit_parry_elite_kill": 10, "player_hurt": 8, "boss_phase_break": 20 },
-      "shake_trauma": { "max_offset_px": 8, "decay_per_s": 1.6, "light": 0, "finisher": 0.5, "heavy": 0.65, "player_hurt": 0.7, "boss_slam": 0.9 },
+      "shake_trauma": { "max_offset_px": 8, "decay_per_s": 1.6, "light": 0, "finisher": 0.6, "heavy": 0.65, "player_hurt": 0.7, "boss_slam": 0.9 },
       "hit_flash": { "enemy_white_f": 2, "enemy_tint_fade_f": 6, "player_red_rim_f": 4 },
-      "combo_window": { "buffer_from": "first active frame", "allow_until_recovery_f": 12, "reset_idle_f": 20 },
+      "combo_window": { "buffer_from": "first active frame", "allow_until_recovery_f": 12, "reset_idle_f": 20, "chain_from_recovery_f": [4, 5], "chain_note": "when the buffered press exists and the hit dealt damage, hits 1 and 2 are cut short: the next hit starts on recovery f4 / f5 (R5, lead-approved; round-4 combat-feel F1). A whiff or a blocked hit plays the whole recovery; the last hit of a string never chains. Weapons with other string lengths carry their own chain frames in src/game/combat/weapons.js." },
       "cancels": "dash cancels any recovery frame and startup frames 1-2; jump cancels recovery on non-finisher hits; a dash keeps the combo index",
       "camera": { "lookahead_px": 48, "flip_after_px": 24, "lerp_x": 0.12, "deadzone_px": 16, "ground_offset_px": -40, "vertical_window_px": [-48, 64], "lerp_y": 0.08, "lerp_y_landing": 0.15, "look_hold_f": 30, "look_shift_px": 64, "boss_follow_px": 32, "zoom": "never" },
       "provenance": "movement and combat feel adapted from research/gameplay-feel.md section 8; body-relative numbers re-derived for 32 px"

@@ -898,3 +898,120 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   (2) `kit.heroBlink(player)`: hero cyan px per i-frame tick `52 51 21 20 37 43 20 20 ...` = 2 full, 2 dimmed (was 4 full, 4 absent).
   (3) the early return while `choosing`: 720 ticks under the cards beside a Needle-Neck, hp 100 -> 100 (control without cards 100 -> 30; out/review-r4/fix-combat/choice.mjs).
 - Still open from COMBAT: only the lead's two DESIGN_LOCK edits (entry "COMBAT fixer -> lead").
+
+## R5 · RUN DIRECTOR -> REALM builders (src/game/rooms/<realm>/index.js) · the template metadata the 49-day run reads
+- Files: src/game/rooms/preta/index.js, src/game/rooms/naraka/index.js, src/game/rooms/deva/index.js, src/game/rooms/wheel/index.js (yours; I only import them in rooms/index.js)
+- Need: each realm index exports its room defs and ONE metadata object. The director (src/game/run/templates.js) reads, in this order:
+  `RUN_META`, `META`, `<REALM>_META`; with none of them it derives the same thing from the defs (`def.realm`, `def.kind`, `def.half`, `def.run`).
+  ```js
+  export const NARAKA_ROOMS = Object.freeze({ foundry_floor: def, ... });       // id -> room def (format v1), any export ending in _ROOMS
+  export const RUN_META = Object.freeze({
+    realm: 'naraka',
+    templates: [                                // one per room the run may draw
+      { id: 'foundry_floor',                    // key in the *_ROOMS export
+        kind: 'combat',                         // combat | vertical | gauntlet | combat_puzzle | traversal | elite | treasure | shop | rest | offering
+                                                // | light_shrine | mask_hall | antechamber | transition | boss | final_boss   (default: def.kind)
+        half: 'hot',                            // naraka only: 'hot' | 'cold' | 'both' (default 'both')
+        weight: 1,                              // draw weight among its kind (default 1)
+        entry: 'west', exits: ['east'],         // door ids. Default: entry = the left-side door, exits = every other door that has `to`
+        mirror: false,                          // true ONLY if your hooks paint correctly when `def.mirrored === true` (the director then
+                                                // hands you a def with tiles / tile-space markers flipped and door sides swapped)
+        doorSpots: [[52, 18], [47, 18]],        // optional: FEET tiles where the one or two reward doors stand (40 px wide, 56 px tall,
+                                                // free-standing, drawn by the director). Default: the flat floor nearest the exit door
+        rewardSpot: [28, 18] },                 // optional: FEET tile where the room's reward light appears. Default: the room's middle floor
+    ],
+  });
+  ```
+  Day -> room: fixed days use the realm's first template of the anchor's kind (`light_shrine` realm day 2, `mask_hall` realm day 6,
+  `shop` boss day - 2, `antechamber` boss day - 1, `boss` on the boss day, naraka `transition` on day 24, wheel `final_boss` on day 49);
+  every other day is a seeded draw from the realm's fight kinds (never the same template two days running, hot / cold halves respected).
+  A realm with no template of a kind falls back: same realm's `rest` (for shop / shrine / mask hall / antechamber), then the preta rooms.
+  Triggers the director's play scene answers (all optional): `rest:censer` (rest heal, once per day), `shop` (opens the shop cards),
+  `shrine` (the free boon), `mask` (the second mask), `offering` (1 Incense). Without the trigger the reward light does the same job.
+  Enemy markers: as R4 (`{ type: 'enemy', enemy, x, y, wave }`). The director may drop markers on early days, re-roll a marker's type
+  inside your realm's roster (walker for walker, flyer for flyer) and add one wave in a Bright room; mark `fixed: true` to opt a marker out.
+- Why: so a realm plugs into the run by exporting data, and I never read your painters.
+- Answer:
+
+## R5 · RUN DIRECTOR -> SYSTEMS builder (boons, shop, masks, heal) · the calls the run makes
+- Files: yours (wherever the boon / shop / mask logic lives); mine is the adapter src/game/run/systems.js
+- Need: the director calls ONLY these, through `src/game/run/systems.js` (which ships a small built-in fallback so the run plays without you;
+  it reads boon names from a mirror of DESIGN_LOCK `boons`). Tell me your module path + names and I map them, or export this shape:
+  ```js
+  offerBoons(run, { light?, minRarity?, count = 3, rng }) -> { light, cards: [{ id, name, slot, rarity, text }] }   // one Light, 1 of 3
+  applyBoon(run, card, ctx)            // ctx = { player, kit, events }; run.boons gains { id, rarity, light, slot }
+  shopStock(run, { rng }) -> [{ id, kind: 'boon' | 'heal' | 'reroll', name, text, price, card? }]                    // DESIGN_LOCK prices
+  buy(run, item, ctx) -> boolean       // spends run.joss
+  heal(run, ctx, { hp?, pct? }) -> number   // returns HP given
+  offerMasks(run, { rng }) -> [{ id, name, text }];  applyMask(run, mask, ctx)
+  ```
+  The cards are shown with the HUD's `sh.choice.show({ light, cards })`; while they are open the room's sim does not step (play.js).
+  Run state is one plain object (`src/game/run/state.js` `newRunState`): `{ seed, day, option, realm, hp, maxHp, fading, embers, emberT, joss,
+  boons: [], masks: [id | null, id | null], activeMask, pull, merit, beads, incense, kills, cleared, rests, picks, path: [] }`: JSON-safe,
+  saved at every room entry and every reward.
+- Why: one seam for rewards, so the run, the save and the HUD agree on what the soul carries.
+- Answer:
+
+## R5 · SYSTEMS -> HERO ANIMATOR (src/game/player/hero/**, src/game/hero_view.js) · weapons 2 and 3, skills, swap: state names and hit timing
+- Files: yours. Mine, already written: src/game/combat/weapons.js (`SICKLE_MOONS`, `MILLSTONE`, `WEAPONS`, `defsOf`), the single source of timing.
+- Need: one clip per `state` below; the body's `state` carries the name, the tick source is `atkT - 1` (as atk1-3 today), windows come from the def
+  (`WEAPONS[id].combo[i].startup / active / recovery`, `.air`, `.special`; arcs in `.arc`, pole / blade angle = `arcAngle(def.arc, swing)`).
+  `body.weaponId` is `'ferry_pole' | 'sickle_moons' | 'millstone'` (default the pole) if the rig wants to swap the held implement.
+  | weapon | string states (startup / active / recovery, damage) | air | special |
+  |---|---|---|---|
+  | sickle_moons (reach 26) | `sk1 sk2 sk3 sk4` 3/2/6, 6 each; `sk5` 6/3/16, 10 (both blades cross, the finisher) | `sk_air` 3/3/6 | `crescent` 5/1/9: the throw pose; the two blades are FX (they fly 112 px and return), the hands are empty from active f1 until `body.throwLive` clears |
+  | millstone (reach 40) | `ml1` 12/5/22, 24 (over the shoulder and down); `ml2` 16/6/30, 36 (from the floor up and over) | `ml_air` 8/5/12 | `grind` 14/4/24: the stone is lifted and slammed on the floor on active f1 |
+  Other new states (tick source `stateTicks`): `skill_cast` (your clip exists: every mask skill's wind-up; `body.skillId` says which:
+  `gore` = an 18-tick shoulder charge, `stoop` = leap then dive-kick (`body.skillPhase` 1 leap, 2 dive, 3 land), `closed_lotus` = 120 ticks rooted,
+  `wayside_lamp`, `mimic`, `gaff` = 12-tick casts), `swap_strike` (17 ticks: DESIGN_LOCK swap_strike 2,2,3,3,4,6 minus the last hold; until the clip
+  exists hero_view shows idle for it, which is wrong but harmless), `let_go` (today mapped to stillness). A landed string chains early: sickle hits
+  from recovery f2, millstone hit 1 from recovery f10 (`weapon.chainFrom`), so recoveries are usually cut short on a hit.
+- Why: the brief makes weapons.js the single source of truth and asks us to coordinate through this file. If you already named clips differently,
+  say so here and I rename the `state` strings (one line each).
+- Answer:
+
+## R5 · AUDIO DIRECTOR -> EVERY builder that plays a sound (enemies, bosses, systems, weapons, run director, shell, rooms) · the sound ids
+- Files: mine: src/engine/audio/** (synth.js recipes, audio.js, tracks.js), assets/audio/**, tools/checks/audio.mjs. Yours: wherever you emit.
+- How to play: `events.emit('sfx', id, x, y)` (world px, optional: pan + distance) or `sh.audio.sfx(id)`. Never import the audio engine from the sim.
+  An id that is NOT in the list still sounds (a keyword fallback: `*_tell`, `*_hit`, `*_die`, `step_*`, `ui_*` ... else a short generic blip
+  pitched by the id's hash) and is listed in `__game.info().shell.audio.unknown`, and `node tools/checks/audio.mjs` FAILS on any literal
+  `emit('sfx', '<id>')` / `audio.sfx('<id>')` in src/game that does not resolve. So: use the ids below, or tell me the id you want here.
+- DO NOT add listeners for these in your code (audio.attach already plays them; a second listener doubles the sound): `player:jump`,
+  `player:double-jump`, `player:land`, `player:dash`, `player:step`, `player:hurt`, `player:die`, `player:heal`, `hit` (voice by HITF flags),
+  `kill` (the freed-soul resolve), `telegraph` (kind -> `<kind>` or the id below), `pickup` (kind -> `pickup_<kind>`), `door:open`, `boss:phase`.
+  play.js's existing bridges (`x:swing`, `x:vault`, `x:plunge`, `x:plunge-land`, `x:stagger`, `x:recover`, `projectile:spawn`, `room:clear`) stay yours.
+- SFX ids (every one renders non-silent and distinct in tools/checks/audio.mjs --browser):
+  - movement: `jump double_jump land dash wall_slide wall_jump mantle drop step_stone step_wood step_water step_ash step_ice step_gilt step_bone`
+  - weapons, `<w>` = `pole | sickle | millstone | kite` (the long ids `ferry_pole_* sickle_moons_* kite_line_*` are aliases):
+    `<w>_light  <w>_heavy  <w>_special` + `pole_vault pole_plunge sickle_throw sickle_return millstone_slam millstone_wave kite_lash`;
+    `slash_light slash_heavy` stay (the pole's)
+  - impacts: `hit_flesh hit_heavy hit_finisher hit_plunge hit_stone hit_block hit_crit hit_bone hit_metal hit_ice`
+  - player: `player_hurt death rebirth heal ember_spend ember_ready fading_warn`
+  - statuses, `<s>` = `burn | chill | resonance | mark | weight`: `<s>_apply  <s>_tick  <s>_end` + `freeze shatter chime mark_jump grounded`
+  - masks and skills: `mask_swap mask_pickup mask_<ox|lamp|monkey|hawk|lotus|fisher>`, `skill_<gore|wayside_lamp|mimic|stoop|closed_lotus|gaff>`,
+    `skill_ready skill_denied lotus_open`
+  - boons: `boon_offer boon_pick boon_reroll boon_union boon_<fire|water|wind|sky|earth>`
+  - doors / run: `door_open door_shut door_locked door_bright door_dull gate_descend wave_spawn room_clear day_turn rest_censer bell`
+  - pickups / shop: `pickup pickup_<joss|merit|beads|incense|keepsake|heal|ember|mask|boon> joss_steal joss_drop shop_buy shop_denied`
+  - enemies, `<e>` = `needle_neck lantern_moth bone_broker ox_skull_warden linewright lotus_penitent gilded_sentinel halo_singer garland_swarm`:
+    `<e>_tell  <e>_attack  <e>_hurt  <e>_die` + signatures `preta_bite moth_fold abacus_rattle coin_ricochet paper_burn ox_wall_stun line_snap
+    line_cut ice_bloom parry_clang song_ring petal_scatter`; generic `enemy_hurt enemy_die elite_spawn elite_die telegraph`
+  - bosses, `<b>` = `mother | coil | moha | knot` (long ids `mother_of_hunger divided_coil moha_sleeping_sovereign the_knot` are aliases):
+    `<b>_tell  <b>_attack  <b>_hurt  <b>_phase  <b>_die` + `mother_hand_slam mother_gulp mother_coin_rain mother_bell_drop mother_furnace_arc
+    mother_gorge mother_bites coil_breach coil_tail_sweep coil_grudge coil_ice_spit coil_shed moha_dreams moha_snore moha_orb moha_charge moha_hunt
+    knot_poisons knot_spoke_slam knot_pull knot_mirror knot_unknot`; generic `boss_intro boss_phase boss_die`
+  - afflictions: `false_joss mirage true_water greed ire_rise ire_threshold ire_revive frost_build frozen thaw drowsy asleep wake`
+  - hub / NPCs: `lamp_light lamp_relit link_cut vow_take forge_hammer boat_knock mirror_hum voice_<wen|kaal|tsel|bo|yid>` (one dialogue blip per speaker)
+  - ui: `ui_move ui_select ui_back ui_blip ui_open ui_close ui_tab ui_denied ui_card ui_toast ui_type`
+  - flow: `title_start dive_wind dive_land clear_light`
+- The `telegraph` event: `events.emit('telegraph', entityId, kind, ticks)`: `kind` may be ANY sfx id above (e.g. `'ox_skull_warden_tell'`,
+  `'mother_hand_slam'`); the R4 kinds `bite | fold | rattle` keep working. WORLD_BIBLE §11: every telegraph sounds on its first frame.
+- Music ids (`sh.audio.music(id)` or `events.emit('music', id)`; crossfaded, never hard-cut): `title hub preta naraka_hot naraka_cold deva boss
+  final` (+ aliases `wheel` -> final, `ending` -> title, `naraka` -> naraka_hot). `musicFor(room)` in src/engine/audio/tracks.js picks one from a
+  room def (`realm`, `half: 'cold'`, `kind: 'boss' | 'final_boss'`). Ambience ids: `hub preta naraka_hot naraka_cold deva wheel title boss dive silence`.
+- New engine calls (all safe when muted / locked): `audio.setHeart(hp01)` (the heartbeat layer: audible under 50 % HP, pitch drops as the
+  heart-light dims), `audio.setCombat(v01)` (music opens up in a fight; audio.attach already drives it from `telegraph` / `hit` / `room:clear`).
+- Need from PLAY SCENE owner (src/game/scenes/play.js): (1) `sh.audio.setHeart(player.hp / player.maxHp)` once per tick (or on change);
+  (2) `sh.audio.music(musicFor(room))` instead of `MUSIC_FOR[room.realm]` so boss rooms and the cold half get their own track.
+- Why: nine builders are adding events at once; a sound nobody can hear is only right if its id resolves and its render is checked.
+- Answer:
