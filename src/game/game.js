@@ -38,7 +38,7 @@ import { createSceneManager } from './scenes/manager.js';
 import { createPlayScene, placeholderController, ROOMS, TUNING } from './scenes/play.js';
 import { createTitleScene } from './scenes/title.js';
 import { createDeathScene } from './scenes/death.js';
-import { createSettingsPanel, createPauseMenu, keyCommand } from './scenes/menus.js';
+import { createSettingsPanel, createPauseMenu, keyCommand, mouseCommand } from './scenes/menus.js';
 import { createDiveScene } from './scenes/dive.js';
 import { createFlow, firstRoomId, newRun, realmOfDay, DAY_DIVE, DAY_FIRST_ROOM, DAY_LAST } from './scenes/flow.js';
 import { createHud } from './hud/hud.js';
@@ -310,6 +310,15 @@ export function createGame(deps) {
         const c = keyCommand(e.code);
         if (c) { e.preventDefault(); pause.command(c); loop.render(); }
       }
+    });
+    // R7 (lead): clicks drive the pause menu too (left = ok, right = back)
+    window.addEventListener('mousedown', (e) => {
+      if (!(pause.open && loop.paused)) return;
+      const c = mouseCommand(e.button);
+      if (!c) return;
+      e.preventDefault();
+      if (c === 'back' && pause.nested()) { pause.command('back'); loop.render(); return; }
+      pause.command(c); loop.render(); setTimeout(syncPause, 0);
     });
   }
   function syncPause() {
