@@ -1,0 +1,350 @@
+{
+  "query": "scene=room&day=2&option=0&seed=7&paused=1&save=0&mute=1",
+  "checkpoints": [
+    {
+      "label": "lethal",
+      "tick": 176,
+      "scene": "room",
+      "room": "lantern_street",
+      "x": 440,
+      "state": "dead",
+      "dialogue": null,
+      "save": {
+        "deaths": 1,
+        "runs": 0,
+        "clears": 0,
+        "merit": 0,
+        "beads": 0,
+        "incense": 0,
+        "lastKiller": "a Needle-Neck",
+        "echo": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "run": null,
+        "storage": "memory",
+        "lastLoad": "empty"
+      },
+      "zone": null,
+      "enemies": [
+        [
+          "needle_neck",
+          60
+        ],
+        [
+          "needle_neck",
+          60
+        ],
+        [
+          "lantern_moth",
+          20
+        ]
+      ]
+    },
+    {
+      "label": "lights",
+      "tick": 365,
+      "scene": "death",
+      "room": "lantern_street",
+      "death": {
+        "phase": "lights",
+        "t": 70,
+        "killer": "a Needle-Neck",
+        "line": "Taken by a Needle-Neck."
+      },
+      "save": {
+        "deaths": 1,
+        "runs": 0,
+        "clears": 0,
+        "merit": 0,
+        "beads": 0,
+        "incense": 0,
+        "lastKiller": "a Needle-Neck",
+        "echo": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "run": null,
+        "storage": "memory",
+        "lastLoad": "empty"
+      },
+      "enemies": []
+    },
+    {
+      "label": "bo",
+      "tick": 600,
+      "scene": "hub",
+      "room": "hub",
+      "x": 130,
+      "state": "idle",
+      "dialogue": {
+        "speaker": "Bo",
+        "line": "bo_death1",
+        "shown": 9,
+        "done": false
+      },
+      "save": {
+        "deaths": 1,
+        "runs": 0,
+        "clears": 0,
+        "merit": 0,
+        "beads": 0,
+        "incense": 0,
+        "lastKiller": "a Needle-Neck",
+        "echo": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "run": null,
+        "storage": "memory",
+        "lastLoad": "empty"
+      },
+      "zone": null,
+      "enemies": []
+    },
+    {
+      "label": "line",
+      "tick": 602,
+      "scene": "hub",
+      "room": "hub",
+      "x": 130,
+      "state": "idle",
+      "dialogue": {
+        "speaker": "Bo",
+        "line": "bo_death1",
+        "shown": 72,
+        "done": true
+      },
+      "save": {
+        "deaths": 1,
+        "runs": 0,
+        "clears": 0,
+        "merit": 0,
+        "beads": 0,
+        "incense": 0,
+        "lastKiller": "a Needle-Neck",
+        "echo": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "run": null,
+        "storage": "memory",
+        "lastLoad": "empty"
+      },
+      "zone": null,
+      "enemies": []
+    },
+    {
+      "label": "move",
+      "tick": 606,
+      "scene": "hub",
+      "room": "hub",
+      "x": 131,
+      "state": "run",
+      "dialogue": null,
+      "save": {
+        "deaths": 1,
+        "runs": 0,
+        "clears": 0,
+        "merit": 0,
+        "beads": 0,
+        "incense": 0,
+        "lastKiller": "a Needle-Neck",
+        "echo": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "run": null,
+        "storage": "memory",
+        "lastLoad": "empty"
+      },
+      "zone": null,
+      "enemies": []
+    },
+    {
+      "label": "gate",
+      "tick": 1130,
+      "scene": "hub",
+      "room": "hub",
+      "x": 1352,
+      "state": "run",
+      "dialogue": null,
+      "save": {
+        "deaths": 1,
+        "runs": 0,
+        "clears": 0,
+        "merit": 0,
+        "beads": 0,
+        "incense": 0,
+        "lastKiller": "a Needle-Neck",
+        "echo": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "run": null,
+        "storage": "memory",
+        "lastLoad": "empty"
+      },
+      "zone": "gate",
+      "enemies": []
+    },
+    {
+      "label": "room",
+      "tick": 1339,
+      "scene": "room",
+      "room": "lantern_street",
+      "x": 50,
+      "state": "idle",
+      "dialogue": null,
+      "save": {
+        "deaths": 1,
+        "runs": 1,
+        "clears": 0,
+        "merit": 0,
+        "beads": 0,
+        "incense": 0,
+        "lastKiller": "a Needle-Neck",
+        "echo": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "run": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "storage": "memory",
+        "lastLoad": "empty"
+      },
+      "zone": null,
+      "enemies": [
+        [
+          "needle_neck",
+          60
+        ],
+        [
+          "needle_neck",
+          60
+        ],
+        [
+          "lantern_moth",
+          20
+        ]
+      ]
+    },
+    {
+      "label": "contact",
+      "tick": 1510,
+      "scene": "room",
+      "room": "lantern_street",
+      "x": 437,
+      "state": "atk1",
+      "dialogue": null,
+      "save": {
+        "deaths": 1,
+        "runs": 1,
+        "clears": 0,
+        "merit": 0,
+        "beads": 0,
+        "incense": 0,
+        "lastKiller": "a Needle-Neck",
+        "echo": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "run": {
+          "day": 2,
+          "room": "lantern_street"
+        },
+        "storage": "memory",
+        "lastLoad": "empty"
+      },
+      "zone": null,
+      "enemies": [
+        [
+          "needle_neck",
+          50
+        ],
+        [
+          "needle_neck",
+          60
+        ],
+        [
+          "lantern_moth",
+          20
+        ]
+      ]
+    }
+  ],
+  "keys": [
+    [
+      0,
+      "ArrowRight",
+      true
+    ],
+    [
+      169,
+      "ArrowRight",
+      false
+    ],
+    [
+      600,
+      "KeyE",
+      true
+    ],
+    [
+      601,
+      "KeyE",
+      false
+    ],
+    [
+      602,
+      "KeyE",
+      true
+    ],
+    [
+      603,
+      "KeyE",
+      false
+    ],
+    [
+      604,
+      "ArrowRight",
+      true
+    ],
+    [
+      1130,
+      "ArrowRight",
+      false
+    ],
+    [
+      1130,
+      "KeyE",
+      true
+    ],
+    [
+      1131,
+      "KeyE",
+      false
+    ],
+    [
+      1339,
+      "ArrowRight",
+      true
+    ],
+    [
+      1504,
+      "KeyX",
+      true
+    ],
+    [
+      1510,
+      "KeyX",
+      false
+    ],
+    [
+      1510,
+      "ArrowRight",
+      false
+    ]
+  ]
+}

@@ -1,0 +1,152 @@
+{
+  "input": "cold-late.json. Native (268:378,200:287), 2x nearest-neighbor.",
+  "ticks": [
+    {
+      "t": 192,
+      "x": 367,
+      "y": 260,
+      "atk": "c1",
+      "phase": "recovery",
+      "h": 1,
+      "p": [
+        [
+          "gilded_sentinel",
+          412,
+          288,
+          180,
+          "approach"
+        ],
+        [
+          "halo_singer",
+          214,
+          186,
+          70,
+          "attack"
+        ],
+        [
+          "garland_swarm",
+          428,
+          245,
+          60,
+          "attack"
+        ]
+      ],
+      "cam": {
+        "x": 83.94,
+        "y": 8
+      }
+    },
+    {
+      "t": 202,
+      "x": 367,
+      "y": 260,
+      "atk": "c1",
+      "phase": "startup",
+      "h": 1,
+      "p": [
+        [
+          "gilded_sentinel",
+          412,
+          288,
+          180,
+          "approach"
+        ],
+        [
+          "halo_singer",
+          214,
+          186,
+          70,
+          "recover"
+        ],
+        [
+          "garland_swarm",
+          408,
+          255,
+          60,
+          "attack"
+        ]
+      ],
+      "cam": {
+        "x": 84.7,
+        "y": 8
+      }
+    },
+    {
+      "t": 203,
+      "x": 370,
+      "y": 260,
+      "atk": "c1",
+      "phase": "active",
+      "h": 2,
+      "p": [
+        [
+          "gilded_sentinel",
+          412,
+          288,
+          180,
+          "approach"
+        ],
+        [
+          "halo_singer",
+          214,
+          186,
+          70,
+          "recover"
+        ],
+        [
+          "garland_swarm",
+          406,
+          256,
+          50,
+          "hurt"
+        ]
+      ],
+      "cam": {
+        "x": 85.1,
+        "y": 8
+      }
+    },
+    {
+      "t": 207,
+      "x": 372,
+      "y": 260,
+      "atk": "c1",
+      "phase": "active",
+      "h": 2,
+      "p": [
+        [
+          "gilded_sentinel",
+          412,
+          288,
+          180,
+          "approach"
+        ],
+        [
+          "halo_singer",
+          214,
+          186,
+          70,
+          "recover"
+        ],
+        [
+          "garland_swarm",
+          410,
+          255,
+          50,
+          "hurt"
+        ]
+      ],
+      "cam": {
+        "x": 85.69,
+        "y": 8
+      }
+    }
+  ],
+  "enemyTuple": [
+    "type",
+    "world x",
+    "world y",
+    "HP",
+    "state"
+  ]
+}

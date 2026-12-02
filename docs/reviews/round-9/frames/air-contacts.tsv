@@ -1,0 +1,37 @@
+branch	tick	hero_x	hero_y	body_state	animation	animation_frame	attack	phase	phase_frame	contacts_so_far	needle_x	needle_y	needle_hp	needle_state	hitstop_left	audio_requests_added
+air	161	418	260	run	run	7			0	0	455	288	60	windup	0	
+air	162	420	260	atk2	atk2	0	launch	startup	1	0	455	288	60	windup	0	
+air	166	421	260	atk2	atk2	1	launch	startup	5	0	455	288	60	windup	0	
+air	167	421	260	atk2	atk2	1	launch	active	1	1	455	288	48	hurt	7	slash_light hit_heavy jump
+air	174	421	260	atk2	atk2	1	launch	active	1	1	455	288	48	hurt	0	
+air	175	421	255	atk2	atk2	5			0	1	456	284	48	hurt	0	
+air	176	421	251	air_attack	air_atk	0	air	startup	1	1	456	280	48	hurt	0	
+air	180	421	236	air_attack	air_atk	1	air	active	1	2	457	265	38	hurt	3	slash_light hit_flesh
+air	188	421	225	air_attack	air_atk	0	air2	startup	1	2	460	258	38	hurt	0	
+air	192	421	221	air_attack	air_atk	1	air2	active	1	3	460	256	18	hurt	10	slash_light hit_crit
+air	207	421	213	air_attack	air_atk	0	air3	startup	1	3	462	250	18	hurt	0	
+air	214	421	215	air_attack	air_atk	4	air3	active	1	3	462	249	18	hurt	0	slash_light
+air	215	421	217	air_attack	air_atk	5	air3	active	2	4	462	249	2	hurt	8	hit_finisher
+air	223	421	217	air_attack	air_atk	5	air3	active	2	4	462	249	2	hurt	0	
+air	224	421	215	air_attack	air_atk	5	air3	active	3	4	463	258	2	hurt	0	
+air	225	421	213	air_attack	air_atk	5	air3	active	4	4	463	267	2	hurt	0	
+air	226	421	211	air_attack	air_atk	5	air3	active	5	4	464	275	2	hurt	0	
+air	227	421	210	air_attack	air_atk	5	air3	recovery	1	4	464	284	2	hurt	0	
+air	228	421	209	air_attack	air_atk	5	air3	recovery	2	4	464	288	0	dead	5	hit_stone land enemy_die
+air	233	421	209	air_attack	air_atk	5	air3	recovery	2	4	464	288	0	dead	0	
+air	236	421	208	air_attack	air_atk	5	air3	recovery	5	4	469	288	0	dead	0	
+air	246	421	231	fall	fall	0			0	4	471	288	0	dead	0	
+air	251	421	260	land	land	0			0	4	471	288	0	dead	0	land
+plain	167	424	260	atk1	atk1	2	c1	active	1	1	455	288	50	hurt	3	slash_light hit_flesh
+plain	180	432	260	atk2	atk2	2	c2	active	1	2	465	288	40	hurt	3	slash_light hit_flesh
+plain	199	446	260	atk3	atk3	3	c3	active	3	3	475	288	4	hurt	10	hit_finisher
+plain	225	452	260	atk1	atk1	2	c1	active	1	4	490	288	0	dead	3	slash_light hit_flesh enemy_die
+release	167	421	260	atk2	atk2	1	launch	active	1	1	455	288	48	hurt	7	slash_light hit_heavy
+release	175	421	260	atk2	atk2	2	launch	active	2	1	456	284	48	hurt	0	
+release	206	429	260	atk2	atk2	0	c2	startup	1	1	457	220	48	hurt	0	
+dash	167	421	260	atk2	atk2	1	launch	active	1	1	455	288	48	hurt	7	slash_light hit_heavy jump
+dash	171	421	260	atk2	atk2	1	launch	active	1	1	455	288	48	hurt	3	
+dash	172	421	260	atk2	atk2	1	launch	active	1	1	455	288	48	hurt	2	
+dash	174	421	260	atk2	atk2	1	launch	active	1	1	455	288	48	hurt	0	
+dash	175	429	260	dash	dash	0			0	1	456	284	48	hurt	0	dash land
+dash	184	493	260	land	land	0			0	1	457	252	48	hurt	0	

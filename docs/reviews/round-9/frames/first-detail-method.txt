@@ -1,0 +1,27 @@
+First kill and false Joss — reproduction
+
+Use cold-first-replay.js with its exact URL, seed 7 and inputs. Continue without input after t286 to t349 for the corpse-removal observation. All indices are absolute 60 Hz simulation ticks. first-detail.png uses the final render at 640×360, screen crop x=228…377 and y=209…291, nearest-neighbor 2×. first-detail.tsv lists the first enemy (id 1024) and the held string's actions. Extra audio requests from ambience can vary with elapsed wall time.
+
+To reproduce the false-mote drawing flag, open DevTools Sources → src/game/combat/joss.js. On the r.rect line immediately after “const tell =”, use this conditional breakpoint before running the script (do not pause on hit). Then inspect window.oracleMotes. Repeated renders may record multiple rows for a tick.
+
+fake[i] && ((window.oracleMotes ??= []).push([window.__game.info().tick, tick, age[i], ph[i], tell, X, Y]), false)
+
+The checked mote had phase 7. The color selection predicate was true on ticks 233…238 and false on the other 26 drawn ticks. Only false motes trigger this breakpoint. Rendering that color and noticing it are separate questions.
+
+Actual sound capture
+
+Use ?scene=room&day=2&option=0&seed=7&paused=1&save=0, then unlock audio with a real, unmapped keyboard gesture. In the capture an F8 down/up arrived through CDP. Wait for __game.info().shell.audio to show “preta” in musicLoaded, state “running”, muted false, paused false. Standard volumes were 0.8 master, 0.7 music, 0.9 SFX, 0.8 UI and 0.7 ambience. Use the identical cold-first-replay.js actions, paced to one step every 1000/60 ms on a wall clock; continue through tick 330 and leave ~0.45s tail.
+
+The recording used Playwright's chrome-headless-shell 1254 with Metal. Before the unlock, a browser-only observer mirrored the node connecting to AudioContext.destination (the game's output limiter). An AudioWorklet on the duplicate output recorded each 128-sample stereo block with currentFrame, leaving the original output intact. Samples were aligned to AudioContext.currentTime at the simulation's start. Web Audio clock, not frame index divided by 60, locates event markers. Game code and mixer settings were untouched. The paired input and event timeline are reproducible; the exact phase of music/ambience and runtime scheduling can differ across recordings.
+
+audio-first-fight.mp3 is the 5.952 s listening copy of that 48 kHz, 2-channel PCM master. audio-first-waveform.png shows the max absolute value across both channels per column. RMS below is the square root of the mean of both channels' squared PCM samples over the first 100 ms after the event in that take. Values are dBFS. The clip-wide peak was −4.4 dBFS.
+
+Tick      Clock s    Mix RMS    Sample peak     SFX requests on this tick
+167       2.779       −21.5        −4.4          slash_light, hit_flesh
+180       2.997       −21.2        −5.3          slash_light, hit_flesh
+198       3.296       −17.0        −5.6          hit_finisher (slash_heavy at 197)
+225       3.744       −20.6        −6.0          slash_light, hit_flesh, enemy_die
+251       4.181       −23.1       −11.5          pickup_joss
+257       4.277       −21.7        −7.5          slash_heavy, false_joss, player_hurt
+
+The requests are the differences in __game.info().shell.audio.requests between consecutive ticks. They measure requests; the PCM is evidence of the mixed result. The weaker killing-light RMS in this excerpt does not identify the contribution of a particular sound layer. Listening and recognizability remain a human test.

@@ -1,0 +1,130 @@
+tick	hero_hp	needle_hp	needle_state	attack	landed_hits	kills	joss	motes_live	false_mote_rendered_red	false_world_x	false_world_y	requests_this_tick
+160	100	60	windup		0	0	0	0				
+161	100	60	windup		0	0	0	0				
+162	100	60	windup	c1	0	0	0	0				
+163	100	60	windup	c1	0	0	0	0				
+164	100	60	windup	c1	0	0	0	0				
+165	100	60	windup	c1	0	0	0	0				
+166	100	60	windup	c1	0	0	0	0				
+167	100	50	hurt	c1	1	0	0	0				slash_light hit_flesh
+168	100	50	hurt	c1	1	0	0	0				
+169	100	50	hurt	c1	1	0	0	0				
+170	100	50	hurt	c1	1	0	0	0				
+171	100	50	hurt	c1	1	0	0	0				
+172	100	50	hurt	c1	1	0	0	0				
+173	100	50	hurt	c1	1	0	0	0				
+174	100	50	hurt	c2	1	0	0	0				
+175	100	50	hurt	c2	1	0	0	0				
+176	100	50	hurt	c2	1	0	0	0				
+177	100	50	hurt	c2	1	0	0	0				
+178	100	50	hurt	c2	1	0	0	0				
+179	100	50	hurt	c2	1	0	0	0				
+180	100	40	hurt	c2	2	0	0	0				slash_light hit_flesh
+181	100	40	hurt	c2	2	0	0	0				
+182	100	40	hurt	c2	2	0	0	0				
+183	100	40	hurt	c2	2	0	0	0				
+184	100	40	hurt	c2	2	0	0	0				
+185	100	40	hurt	c2	2	0	0	0				
+186	100	40	hurt	c2	2	0	0	0				
+187	100	40	hurt	c2	2	0	0	0				
+188	100	40	hurt	c3	2	0	0	0				
+189	100	40	hurt	c3	2	0	0	0				
+190	100	40	hurt	c3	2	0	0	0				
+191	100	40	hurt	c3	2	0	0	0				
+192	100	40	hurt	c3	2	0	0	0				
+193	100	40	hurt	c3	2	0	0	0				
+194	100	40	hurt	c3	2	0	0	0				
+195	100	40	hurt	c3	2	0	0	0				
+196	100	40	hurt	c3	2	0	0	0				
+197	100	40	hurt	c3	2	0	0	0				slash_heavy
+198	100	4	hurt	c3	3	0	0	0				hit_finisher
+199	100	4	hurt	c3	3	0	0	0				
+200	100	4	hurt	c3	3	0	0	0				
+201	100	4	hurt	c3	3	0	0	0				
+202	100	4	hurt	c3	3	0	0	0				
+203	100	4	hurt	c3	3	0	0	0				
+204	100	4	hurt	c3	3	0	0	0				
+205	100	4	hurt	c3	3	0	0	0				
+206	100	4	hurt	c3	3	0	0	0				
+207	100	4	hurt	c3	3	0	0	0				
+208	100	4	hurt	c3	3	0	0	0				
+209	100	4	hurt	c3	3	0	0	0				
+210	100	4	hurt	c3	3	0	0	0				
+211	100	4	hurt	c3	3	0	0	0				
+212	100	4	hurt	c3	3	0	0	0				
+213	100	4	hurt	c3	3	0	0	0				
+214	100	4	hurt	c3	3	0	0	0				
+215	100	4	hurt	c3	3	0	0	0				
+216	100	4	hurt	c3	3	0	0	0				
+217	100	4	hurt	c3	3	0	0	0				
+218	100	4	hurt	c3	3	0	0	0				
+219	100	4	hurt	c3	3	0	0	0				
+220	100	4	hurt	c1	3	0	0	0				
+221	100	4	hurt	c1	3	0	0	0				
+222	100	4	hurt	c1	3	0	0	0				
+223	100	4	hurt	c1	3	0	0	0				
+224	100	4	hurt	c1	3	0	0	0				
+225	100	0	dead	c1	4	1	0	2	0	490	282	slash_light hit_flesh enemy_die
+226	100	0	dead	c1	4	1	0	2	0	490	282	
+227	100	0	dead	c1	4	1	0	2	0	490	282	
+228	100	0	dead	c1	4	1	0	2	0	490	282	
+229	100	0	dead	c1	4	1	0	2	0	490	279	
+230	100	0	dead	c1	4	1	0	2	0	490	276	
+231	100	0	dead	c1	4	1	0	2	0	490	274	
+232	100	0	dead	c2	4	1	0	2	0	490	271	
+233	100	0	dead	c2	4	1	0	2	1	490	269	
+234	100	0	dead	c2	4	1	0	2	1	490	267	
+235	100	0	dead	c2	4	1	0	2	1	489	265	
+236	100	0	dead	c2	4	1	0	2	1	489	264	
+237	100	0	dead	c2	4	1	0	2	1	489	262	
+238	100	0	dead	c2	4	1	0	2	1	489	261	slash_light
+239	100	0	dead	c2	4	1	0	2	0	489	260	
+240	100	0	dead	c2	4	1	0	2	0	489	259	
+241	100	0	dead	c2	4	1	0	2	0	489	259	
+242	100	0	dead	c2	4	1	0	2	0	489	258	
+243	100	0	dead	c2	4	1	0	2	0	489	258	
+244	100	0	dead	c2	4	1	0	2	0	489	258	moth_fold
+245	100	0	dead	c2	4	1	0	2	0	489	258	crackle
+246	100	0	dead	c2	4	1	0	2	0	489	259	
+247	100	0	dead	c2	4	1	0	2	0	489	259	
+248	100	0	dead	c3	4	1	0	2	0	489	260	
+249	100	0	dead	c3	4	1	0	2	0	488	261	
+250	100	0	dead	c3	4	1	0	2	0	488	262	
+251	100	0	dead	c3	4	1	1	1	0	488	263	pickup_joss
+252	100	0	dead	c3	4	1	1	1	0	488	264	
+253	100	0	dead	c3	4	1	1	1	0	488	265	
+254	100	0	dead	c3	4	1	1	1	0	487	267	
+255	100	0	dead	c3	4	1	1	1	0	487	268	
+256	100	0	dead	c3	4	1	1	1	0	487	269	
+257	94	0	dead		4	1	1	0				slash_heavy false_joss player_hurt
+258	94	0	dead		4	1	1	0				
+259	94	0	dead		4	1	1	0				
+260	94	0	dead		4	1	1	0				
+261	94	0	dead		4	1	1	0				
+262	94	0	dead		4	1	1	0				
+263	94	0	dead		4	1	1	0				
+264	94	0	dead		4	1	1	0				
+265	94	0	dead		4	1	1	0				
+266	94	0	dead		4	1	1	0				
+267	94	0	dead		4	1	1	0				
+268	94	0	dead		4	1	1	0				
+269	94	0	dead		4	1	1	0				
+270	94	0	dead		4	1	1	0				
+271	94	0	dead		4	1	1	0				
+272	94	0	dead		4	1	1	0				
+273	94	0	dead		4	1	1	0				
+274	94	0	dead		4	1	1	0				
+275	94	0	dead		4	1	1	0				
+276	94	0	dead		4	1	1	0				
+277	94	0	dead		4	1	1	0				land
+278	94	0	dead		4	1	1	0				
+279	94	0	dead		4	1	1	0				
+280	94	0	dead		4	1	1	0				paper_burn
+281	94	0	dead		4	1	1	0				
+282	94	0	dead		4	1	1	0				
+283	94	0	dead		4	1	1	0				
+284	94	0	dead		4	1	1	0				
+285	94	0	dead		4	1	1	0				paper_burn
+286	94	0	dead		4	1	1	0				
+348	94	0	dead		4	1	1	0				
+349	94		removed		4	1	1	0				
