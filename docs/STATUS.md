@@ -61,6 +61,12 @@ FIXES-*.md. Priorities by critic score: boss arenas 4.4 (Wheel arena 4.5, Coil 4
 (boons barely change play, Unions 1), fresh observer: Bone Broker on Lantern Street's high scaffold walls new players
 (stuck ~3200 ticks), hub/exit wayfinding 4; blind A/B vs Emberwick still 1 of 3.
 
+## Deployment
+
+Live: https://draphael89.github.io/forty-nine-days/ (repo draphael89/forty-nine-days, public, game files only:
+index.html, src/, assets/, from samsara commit c47bc31). To redeploy: copy those three paths over the deploy repo
+(~/ghq/github.com/draphael89/forty-nine-days) and push main; Pages rebuilds itself.
+
 ## Blockers / open questions
 
 - `PIXELGAME.jpg` was never supplied (D3); the blind-locked master is in main-ref/. If the user supplies the original, re-run P3 against it.
