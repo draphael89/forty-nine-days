@@ -1,0 +1,27 @@
+refs/locked/S6-deva.png: 2400x1792, background #cccccc, 18 item(s), 10146 shadow pixels ignored
+#1   x=332 y=20 w=279 h=621   refRect: [332, 20, 279, 621]
+#2   x=936 y=80 w=617 h=561   refRect: [936, 80, 617, 561]
+#3   x=1629 y=110 w=715 h=531   refRect: [1629, 110, 715, 531]
+#4   x=261 y=739 w=329 h=465   refRect: [261, 739, 329, 465]
+#5   x=1008 y=737 w=389 h=464   refRect: [1008, 737, 389, 464]
+#6   x=1668 y=732 w=64 h=367   refRect: [1668, 732, 64, 367]
+#7   x=1762 y=679 w=492 h=517   refRect: [1762, 679, 492, 517]
+#8   x=359 y=1235 w=167 h=27   refRect: [359, 1235, 167, 27]
+#9   x=1109 y=1234 w=167 h=28   refRect: [1109, 1234, 167, 28]
+#10  x=1835 y=1234 w=228 h=28   refRect: [1835, 1234, 228, 28]
+#11  x=157 y=1486 w=113 h=93   refRect: [157, 1486, 113, 93]
+#12  x=225 y=1332 w=389 h=381   refRect: [225, 1332, 389, 381]
+#13  x=263 y=1578 w=112 h=102   refRect: [263, 1578, 112, 102]
+#14  x=420 y=1369 w=89 h=78   refRect: [420, 1369, 89, 78]
+#15  x=593 y=1549 w=89 h=113   refRect: [593, 1549, 89, 113]
+#16  x=622 y=1421 w=105 h=129   refRect: [622, 1421, 105, 129]
+#17  x=915 y=1352 w=586 h=355   refRect: [915, 1352, 586, 355]
+#18  x=1651 y=1361 w=599 h=316   refRect: [1651, 1361, 599, 316]
+annotated: refs/locked/S6-deva.crops.png
+
+# crop-to-pose map (critic, R2b; find-crops --shadows all --min 400). Source = critic regen S6-deva-r1 (seed 606)
+# scale anchor: gilded sentinel idle body (~570 src px incl. crest) = 56 px -> ~10.2 src px per game px; S6-deva_game.png 236x176
+# #1 gilded sentinel idle (glaive upright) | #2 gilded sentinel wind-up (guard, crest-ring glint, blade rimmed) | #3 gilded sentinel attack (sweeping counter slash)
+# #4 halo singer idle (ring held low) | #5 halo singer wind-up (ring lifted, magenta outline) | #7 halo singer attack (sound rings); #6 = left arc of the same sound ring
+# #12 garland swarm idle (core; #11 #13-#16 are loose flowers of the same swarm, take the union x=157..727 y=1322..1713) | #17 garland swarm wind-up (flowers face right, rimmed) | #18 garland swarm attack (lunge)
+# #8-#10 contact shadows (ignore)

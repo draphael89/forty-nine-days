@@ -73,3 +73,24 @@ binding STYLE RULES. Rules beat the image where they disagree. The user can stil
   `research/emberwick-digest-content.md`.
 - **PIXELGAME.jpg provenance:** Emberwick's own props cite `main-ref/PIXELGAME.jpg` with crop rects in
   640×360 space, so the brief's file was Emberwick's private reference, never shipped. D3 stands.
+
+## D10 · Lead rulings on the reference-library conflicts (2026-12-01, R2b)
+- **Hero scale:** every mood shot draws the hero at 41–58 px; the game hero is 32 px (D7). Painters and
+  critics ignore the hero's size in mood shots and judge composition, light and environment only.
+- **The Wheel has 6 spokes** (one per realm of the Bhavacakra) and a rim of 12 segments (the nidanas).
+  The 8 spokes in ALT_1 / S1-ford-wheelcourt / S9b are not copied: an 8-spoked wheel is the
+  dharmachakra, a sacred symbol, and the respect rules forbid breaking it. The Knot's "Spoke Slam" uses 6.
+- **Cyan ramp:** the scarf is painted on the soul-cyan ramp with `#2fd3e0` as its base and `#7ff6ff` as
+  its highlight; eye slits are `#7ff6ff`; the heart light is `#2fd3e0` with a `#7ff6ff` core.
+- **Enemy sizes:** DESIGN_LOCK.json `size_px` wins (JSON wins on numbers, D7). LOCK rule 6.2's 1.5–2.5× is
+  a key-art note; elites and bosses carry the extra scale.
+- **No outlines on environment art** (LOCK 2.2) even though the generated sheets draw one; edges come from
+  light and relief. Actors keep the 1 px outline one step darker than their darkest fill.
+- **No pure black in game.** The darkest value is step 0 of a ramp; framing silhouettes use the realm's
+  darkest ink, never `#000000`.
+- **Colour source of truth:** every hex comes from DESIGN_LOCK ramps; sheets give value, shape and placement.
+- **Ferry pole** is iron-shod with a pointed ferrule (S4d #7), not a grey cap.
+- **De-westernise deva art:** no gothic throne, Western crown or ermine (S7-moha, S6-deva sentinel); use
+  the WORLD_BIBLE's deva vocabulary (lotus, pavilion roofs, garlands, gilt, parasols).
+- **Floors are edge-on** (LOCK 5.1): a flat top line with at most a 1–2 px lip, even where a sheet draws a
+  top face.

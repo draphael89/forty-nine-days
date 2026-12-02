@@ -1,0 +1,323 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Phys Test Course</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #c { display: block; width: 100vw; height: 100vh; object-fit: contain; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// PHYS fixture (owner: PHYS). Boots only the physics + world modules and the real player
+// controller, drawn with flat debug colours into a 2D canvas (it does NOT import the renderer,
+// which RENDER is rewriting). Installs a window.__game handle (core/debug.js createDebugHandle),
+// so tools/capture.mjs drives it:
+//   node tools/capture.mjs --entry tools/fixtures/phys-test.html --script "right:20,shot:run,..." --views final,debug
+// Views: final (the course), debug (+ collision boxes, wall sensors, camera dead zone and anchor).
+// Colours are flat debug colours keyed by meaning, not art.
+import { createLoop } from '../../src/engine/core/loop.js';
+import { createInput } from '../../src/engine/core/input.js';
+import { createEvents } from '../../src/engine/core/events.js';
+import { createDebugHandle, parseFlags, DEV_SEED } from '../../src/engine/core/debug.js';
+import { createStreams, hash2 } from '../../src/engine/core/rng.js';
+import { fnv1aHex } from '../../src/engine/core/math.js';
+import { TK } from '../../src/engine/phys/tilemap.js';
+import { Solid } from '../../src/engine/phys/solids.js';
+import { createVerlet, makeRope, makeChain, makeBanner } from '../../src/engine/phys/verlet.js';
+import { createParticles, PRESETS } from '../../src/engine/phys/particles.js';
+import { parseRoom } from '../../src/engine/world/room.js';
+import { validateWorld } from '../../src/engine/world/validate.js';
+import { createCamera } from '../../src/engine/world/camera.js';
+import { createTransition, findExit, doorEntry } from '../../src/engine/world/transition.js';
+import { createPlayerController, createPlayerBody } from '../../src/game/player/controller.js';
+import { TUNING } from '../../src/game/player/tuning.js';
+
+const W = 640, H = 360;
+const LEGEND = { '#': { kind: 'solid', mat: 'stone' }, '=': { kind: 'oneway', mat: 'wood' }, '^': { kind: 'hazard', mat: 'spikes' } };
+// The course: 80 x 23 tiles. Stations: spawn (4), one-way ledge (8-13), mantle block (17-18), wall-jump
+// shaft (23-27 between walls 22 and 28), spikes (33-36), pit with a moving platform (38-43; the validator rejected a 10-tile pit,
+// since moving solids are not in its tile model), one-way
+// stack (54-59), banners, a hanging bridge, and the east door to the second room.
+const COURSE = {
+  format: 1, id: 'course', realm: 'hub', kind: 'traversal', legend: LEGEND,
+  tiles: [
+    '################################################################################',
+    '################################################################################',
+    '##............................................................................##',
+    '##............................................................................##',
+    '##............................................................................##',
+    '##....................####....................................................##',
+    '##..........................#.................................................##',
+    '##..........................#.................................................##',
+    '##....................#.....#.................................................##',
+    '##....................#.....#.................................................##',
+    '##....................#.....#.........................======..................##',
+    '##....................#.....#.................................................##',
+    '##....................#.....#.................................................##',
+    '##....................#.....#.........................======..................##',
+    '##....................#.....#.................................................##',
+    '##....................#.....#.................................................##',
+    '##....................#.....#.........................======..................##',
+    '##......======........#.....#.................................................##',
+    '##....................#.....#.................................................##',
+    '##...............##.........#.................................................  ',
+    '##...............##.........#....^^^^.........................................  ',
+    '######################################......####################################',
+    '######################################......####################################',
+  ],
+  markers: [
+    { type: 'spawn', id: 'start', x: 4.5, y: 21 },
+    { type: 'door', id: 'east', x: 79, y: 21, h: 3, side: 'right', to: { room: 'course2', door: 'west' } },
+  ],
+  env: { ambient: [0.4, 0.4, 0.5] },
+};
+const COURSE2 = {
+  format: 1, id: 'course2', realm: 'hub', kind: 'rest', legend: LEGEND,
+  tiles: [
+    '########################################',
+    '########################################',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '##.....................======.........##',
+    '##....................................##',
+    '##....................................##',
+    '##....................................##',
+    '......................................##',
+    '......................................##',
+    '......................................##',
+    '########################################',
+    '########################################',
+  ],
+  markers: [
+    { type: 'spawn', id: 'start', x: 8.5, y: 21 },
+    { type: 'door', id: 'west', x: 0, y: 21, h: 3, side: 'left', to: { room: 'course', door: 'east' } },
+  ],
+  env: { ambient: [0.4, 0.4, 0.5] },
+};
+const DEFS = { course: COURSE, course2: COURSE2 };
+
+const flags = parseFlags(location.search);
+if (flags.seed === null) flags.seed = DEV_SEED;
+const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('c'));
+const g = canvas.getContext('2d', { willReadFrequently: true });
+const input = createInput();
+const events = createEvents();
+let loop;
+const ctl = createPlayerController(TUNING);
+
+// ---- world state ---------------------------------------------------------------------------------
+let streams = createStreams(flags.seed);
+const parsed = {}; for (const k in DEFS) parsed[k] = parseRoom(DEFS[k]);
+const worldCheck = validateWorld(parsed);
+if (worldCheck.errors.length) throw new Error('course rooms invalid:\n' + worldCheck.errors.join('\n'));
+let room = null, player = null, solids = [], platform = null, verlet = null, parts = null, platT = 0;
+const camera = createCamera({ seed: 11 });
+const tr = createTransition();
+let view = 'final', god = false, landings = 0, hurts = 0;
+const T = { dust: 0, step: 0, ember: 0, spark: 0, mote: 0 };
+
+function buildRoom(id, viaDoor = false) {
+  room = parsed[id];
+  solids = [];
+  platform = null;
+  if (id === 'course') { platform = new Solid({ x: 38 * 16, y: 21 * 16, w: 48, h: 8 }); solids.push(platform); }
+  verlet = createVerlet({ capacity: 400, sticks: 900, seed: streams.seedFor('verlet:' + id, 0), iterations: 6 });
+  verlet.wind.base = 10; verlet.wind.gust = 30;
+  if (id === 'course') {
+    makeRope(verlet, 15 * 16, 32, 15 * 16, 32 + 150, 14, 1.02);
+    makeChain(verlet, 31 * 16, 32, 31 * 16, 32 + 110, 9);
+    makeBanner(verlet, 52 * 16, 34, 5, 16, 3);
+    makeBanner(verlet, 64 * 16, 34, 5, 16, 3);
+    makeRope(verlet, 66 * 16, 190, 76 * 16, 190, 16, 1.12, { pinEnd: true });
+  } else {
+    makeBanner(verlet, 18 * 16, 34, 6, 18, 3);
+    makeRope(verlet, 30 * 16, 32, 30 * 16, 160, 12, 1.0);
+  }
+  parts = createParticles({ seed: streams.seedFor('particles:' + id, 0), capacity: 2048 });
+  for (const [n, d] of Object.entries(PRESETS)) T[n] = parts.define(n, d);
+  camera.setBounds(0, 0, room.pxW, room.pxH);
+  if (!viaDoor) tr.reset();
+}
+function placePlayer(x, y, facing = 1) {
+  player = player ?? createPlayerBody(x + 6, y + 28);
+  player.x = player.prevX = Math.round(x); player.y = player.prevY = Math.round(y);
+  player.rx = player.ry = 0; player.vx = player.vy = 0; player.facing = facing;
+  player.solids = solids; player.depenetrate(room.map, 32); player.contacts(room.map);
+  camera.snapTo(player.x + 6, player.y + 28 - 40);
+}
+function reset(id = 'course', seed) {
+  if (seed !== undefined && seed !== null && seed !== '') streams = createStreams(Number(seed) >>> 0);
+  player = null; platT = 0; landings = 0; hurts = 0;
+  buildRoom(id);
+  const s = room.spawns.start;
+  placePlayer(s.x - 6, s.y - 28);
+}
+
+// ---- events -> fx ------------------------------------------------------------------------------------
+events.on('player:land', (x, y, vy) => { landings++; parts.emit(T.landDust, x + 6, y + 27, vy > 300 ? 10 : 5); if (vy > 300) camera.kick(0, 3); });
+events.on('player:dash', (x, y, dir) => { parts.emit(T.dashEmber, x + 6, y + 14, 8, dir); verlet.puff(x + 6, y + 14, 120, 300, 24); });
+events.on('player:wall-jump', (x, y, dir) => parts.emit(T.stepDust, x + (dir > 0 ? 0 : 12), y + 20, 5, dir));
+events.on('player:double-jump', (x, y) => parts.emit(T.dashEmber, x + 6, y + 26, 10, 1));
+events.on('x:plunge-land', (x, y) => { parts.emit(T.landDust, x + 6, y + 27, 14); camera.shake(0.5); });
+
+// ---- simulation tick -------------------------------------------------------------------------------------
+const walkThrough = { dir: 0, axisX() { return this.dir; }, axisY: () => 0, down: () => false, pressed: () => false, released: () => false, buffered: () => false, consume() {} };
+function update(dt, tick) {
+  input.update();
+  player.prevX = player.x; player.prevY = player.y;
+  if (platform) { platT++; const px = 38 * 16 + (1 - Math.cos(platT * 0.02)) * 0.5 * (44 * 16 - 48 - 38 * 16); platform.moveTo(px, 21 * 16, [player], room.map, dt); }
+  // through a door the body keeps walking the way it left (no player input until the fade-in is half done)
+  if (tr.inputLocked) { walkThrough.dir = tr.door ? (tr.door.side === 'left' ? -1 : tr.door.side === 'right' ? 1 : 0) : walkThrough.dir; ctl.update(player, walkThrough, room.map, dt, events); }
+  else ctl.update(player, input, room.map, dt, events);
+  if (player.iframes > 0) player.iframes--;
+  if (!god && player.onHazard && ctl.hurt(player, player.x + 6 + player.facing * 8)) {
+    hurts++; player.hp = Math.max(0, player.hp - 10); parts.emit(T.hitSpark, player.x + 6, player.y + 24, 10); camera.shake(0.7);
+  }
+  if (player.y > room.pxH + 64) { const s = room.spawns.start; placePlayer(s.x - 6, s.y - 28); }
+  if (!tr.active) { const d = findExit(room, player); if (d) tr.begin(d); }
+  if (tr.update() === 'load') {
+    const to = tr.door.to; const keepVx = player.vx;
+    buildRoom(to.room, true);
+    const e = doorEntry(room, to.door, player.w, player.h);
+    placePlayer(e.x, e.y, e.facing); player.vx = keepVx;
+    tr.loaded();
+  }
+  verlet.step(dt, room.map, tick);
+  if (tick % 20 === 0) parts.emit(T.mote, room.pxW / 2 + ((hash2(tick, 3) % 600) - 300), 120, 1);
+  parts.update(dt, room.map, tick);
+  camera.follow({ cx: player.x + 6, feetY: player.y + 28, vx: player.vx, vy: player.vy, facing: player.facing, grounded: player.grounded,
+    landed: player.landed, lookY: input.axisY(), idle: player.state === 'idle' || player.state === 'stillness' });
+}
+
+// ---- drawing (debug colours) ------------------------------------------------------------------------------
+const STATE_COL = { idle: '#e9e0c9', run: '#7ff6ff', skid: '#ffe08a', rise: '#2fd3e0', apex: '#c4cad8', fall: '#7a94e6', land: '#f0a93a', land_heavy: '#f07020',
+  wallslide: '#2e8a50', walljump: '#7ad08e', doublejump: '#ff2bd6', dash: '#e6ffff', plunge: '#c8401c', plunge_land: '#f2864a', hurt: '#e06a6a', stillness: '#d8d4c8', let_go: '#c09a28' };
+let ox = 0, oy = 0; // integer camera
+const rect = (x, y, w, h, c) => { g.fillStyle = c; g.fillRect(x - ox, y - oy, w, h); };
+function line(x0, y0, x1, y1, c) {
+  x0 = Math.round(x0) - ox; y0 = Math.round(y0) - oy; x1 = Math.round(x1) - ox; y1 = Math.round(y1) - oy;
+  g.fillStyle = c;
+  const dx = Math.abs(x1 - x0), dy = -Math.abs(y1 - y0), sx = x0 < x1 ? 1 : -1, sy = y0 < y1 ? 1 : -1; let e = dx + dy;
+  for (let i = 0; i < 400; i++) { g.fillRect(x0, y0, 1, 1); if (x0 === x1 && y0 === y1) break; const e2 = 2 * e; if (e2 >= dy) { e += dy; x0 += sx; } if (e2 <= dx) { e += dx; y0 += sy; } }
+}
+const pr = { particle(x, y, layer, color) { g.fillStyle = '#' + (color >>> 0).toString(16).padStart(6, '0'); g.fillRect(x - ox, y - oy, 1, 1); } };
+
+function draw(alpha) {
+  const v = camera.view(alpha);
+  ox = Math.floor(v.x); oy = Math.floor(v.y);
+  g.fillStyle = '#0b0a12'; g.fillRect(0, 0, W, H);
+  // back wall checker (shows scrolling)
+  for (let ty = Math.max(0, oy >> 4); ty <= Math.min(room.h - 1, (oy + H) >> 4); ty++) for (let tx = Math.max(0, ox >> 4); tx <= Math.min(room.w - 1, (ox + W) >> 4); tx++) {
+    const k = room.map.kinds[ty * room.w + tx];
+    if (k === TK.EMPTY) { if ((tx + ty) & 1) rect(tx * 16, ty * 16, 16, 16, '#141320'); continue; }
+    if (k === TK.SOLID) { rect(tx * 16, ty * 16, 16, 16, '#302e36'); if (room.map.kindAt(tx, ty - 1) !== TK.SOLID) rect(tx * 16, ty * 16, 16, 2, '#645e68'); }
+    else if (k === TK.ONEWAY) { rect(tx * 16, ty * 16, 16, 4, '#946a42'); rect(tx * 16, ty * 16, 16, 1, '#c49a62'); }
+    else if (k === TK.HAZARD) for (let s = 0; s < 4; s++) for (let yy = 0; yy < 8; yy++) { const half = (yy + 1) >> 2; rect(tx * 16 + s * 4 + 2 - half, ty * 16 + 8 + yy, half * 2 + 1, 1, yy < 2 ? '#c4cad8' : '#66708a'); }
+  }
+  // verlet
+  for (let s = 0; s < verlet.sticks; s++) {
+    const c = verlet.stickLen(s) === 3 || Math.abs(verlet.stickLen(s) - 3 * Math.SQRT2) < 1e-6 ? '#85414a' : '#939cb2';
+    if (Math.abs(verlet.stickLen(s) - 3 * Math.SQRT2) < 1e-6) continue; // shear sticks are not drawn
+    line(verlet.ax(s), verlet.ay(s), verlet.bx(s), verlet.by(s), c);
+  }
+  // moving solids
+  for (const s of solids) { rect(s.x, s.y, s.w, s.h, '#6a4528'); rect(s.x, s.y, s.w, 1, '#946a42'); }
+  // player
+  const p = player;
+  const px = Math.round(p.prevX + (p.x - p.prevX) * alpha), py = Math.round(p.prevY + (p.y - p.prevY) * alpha);
+  const blink = p.iframes > 0 && ((p.iframes >> 2) & 1) === 1;
+  if (!blink) {
+    rect(px - 1, py - 1, 14, 30, p.invuln ? '#7ff6ff' : '#0d0b14');
+    rect(px, py, 12, 28, STATE_COL[p.state] ?? '#ffffff');
+    rect(px + (p.facing > 0 ? 8 : 2), py + 6, 2, 2, '#0d0b14');
+  }
+  parts.draw(pr);
+  if (view === 'debug') {
+    g.strokeStyle = '#ff2bd6'; g.strokeRect(p.x - ox + 0.5, p.y - oy + 0.5, p.w - 1, p.h - 1);
+    if (p.wallAt(room.map, -1, 3)) rect(p.x - 3, p.y, 3, p.h - 4, '#2e8a50');
+    if (p.wallAt(room.map, 1, 3)) rect(p.x + p.w, p.y, 3, p.h - 4, '#2e8a50');
+    const cx = Math.round(camera.x + W / 2 + camera.look);
+    rect(cx - camera.T.deadzone, oy + 2, 1, H - 4, '#f0d070'); rect(cx + camera.T.deadzone, oy + 2, 1, H - 4, '#f0d070');
+    rect(ox + 2, Math.round(camera.anchorY), W - 4, 1, '#7a94e6');
+    rect(ox + 2, Math.round(camera.anchorY + camera.T.vWindow[0]), W - 4, 1, '#3a52b0'); rect(ox + 2, Math.round(camera.anchorY + camera.T.vWindow[1]), W - 4, 1, '#3a52b0');
+  }
+  // HUD
+  g.fillStyle = '#0b0a12'; g.fillRect(4, 4, 300, 13);
+  g.fillStyle = '#efeaf5'; g.font = '10px monospace'; g.textBaseline = 'top';
+  g.fillText(`${room.id} t${loop.tick} ${p.state} vx${Math.round(p.vx)} vy${Math.round(p.vy)} hp${p.hp} ad${p.airDashes} dj${p.doubleJumps}`, 6, 6);
+  if (tr.fade > 0) { g.fillStyle = `rgba(0,0,0,${tr.fade})`; g.fillRect(0, 0, W, H); }
+}
+
+const renderer = {
+  views: () => ['final', 'debug'],
+  setView(v) { if (v !== 'final' && v !== 'debug') throw new Error(`unknown view '${v}'`); view = v; },
+  get view() { return view; },
+  capture(v = 'final') { const keep = view; view = v; draw(1); const url = canvas.toDataURL('image/png'); view = keep; draw(1); return url; },
+  hash(v = 'final') { const keep = view; view = v; draw(1); const d = g.getImageData(0, 0, W, H).data; view = keep; draw(1); return fnv1aHex(d); },
+  stats: { drawCalls: 0, lights: 0 },
+};
+
+loop = createLoop({ update, frozen() { input.update(); }, render: (a) => draw(a) });
+events.on('hitstop', (n) => loop.hitstop(n));
+const handle = createDebugHandle({ loop, input, renderer, flags });
+window.__game = handle;
+handle.provide.info(() => ({
+  scene: 'phys-test', realm: room.realm, room: room.id, seed: streams.root,
+  cam: { x: Math.round(camera.x * 100) / 100, y: Math.round(camera.y * 100) / 100, lookDir: camera.lookDir, anchorY: camera.anchorY },
+  player: { x: player.x, y: player.y, vx: Math.round(player.vx * 100) / 100, vy: Math.round(player.vy * 100) / 100, state: player.state, hp: player.hp, maxHp: player.maxHp,
+    facing: player.facing, grounded: player.grounded, anim: player.state, frame: player.stateTicks, onOneWay: player.onOneWay, wallSliding: player.wallSliding,
+    airDashes: player.airDashes, doubleJumps: player.doubleJumps, dashCooldown: player.dashCooldown, invuln: player.invuln, riding: !!player.riding },
+  enemies: [], transition: tr.phase, fade: tr.fade, landings, hurts,
+  verlet: { points: verlet.points, sticks: verlet.sticks, maxStretch: Math.round(verlet.maxStretch() * 1000) / 1000 },
+  particles: parts.count, platform: platform && { x: platform.x, y: platform.y },
+}));
+handle.provide.goto(async (scene, opts) => reset(opts.room ?? 'course', opts.seed));
+handle.provide.cheat('teleport', (x, y) => { placePlayer(Number(x), Number(y), player.facing); return { x: player.x, y: player.y }; });
+handle.provide.cheat('god', (on = true) => { god = !!on; return { god }; });
+handle.provide.cheat('heal', () => { player.hp = player.maxHp; return { hp: player.hp }; });
+handle.provide.cheat('hp', (n) => { player.hp = Number(n); return { hp: player.hp }; });
+
+// capture scripts cannot put commas in eval: tp('x y') teleports (feet-free top-left px)
+window.tp = (s) => { const [x, y] = String(s).trim().split(/\s+/).map(Number); return handle.cheat('teleport', x, y); };
+// bot('climb 160'): wall-jump up a shaft for n ticks through the same scripted input a player uses
+// (hold toward a wall; on a wall release jump for a tick, then press it and turn), then release all.
+window.bot = (spec) => {
+  const [kind, n] = String(spec).trim().split(/\s+/);
+  if (kind !== 'climb') throw new Error(`bot: unknown '${kind}'`);
+  let dir = player.facing, jumpDown = false;
+  for (let t = 0; t < Number(n); t++) {
+    handle.input.releaseAll();
+    const onWall = !player.grounded && (player.wallL || player.wallR);
+    if (onWall || player.grounded) {
+      if (jumpDown) jumpDown = false;
+      else { handle.input.hold('jump'); jumpDown = true; if (onWall) dir = player.wallR ? -1 : 1; }
+    } else { handle.input.hold('jump'); jumpDown = true; }
+    handle.input.hold(dir > 0 ? 'right' : 'left');
+    handle.step(1);
+  }
+  handle.input.releaseAll();
+  return player.state;
+};
+reset(flags.room ?? 'course', flags.seed);
+if (flags.x !== null && flags.y !== null) placePlayer(flags.x, flags.y);
+loop.pause(flags.paused);
+loop.render();
+handle.ready = true;
+loop.start();
+</script>
+</body>
+</html>

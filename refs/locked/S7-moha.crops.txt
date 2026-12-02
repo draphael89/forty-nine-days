@@ -1,0 +1,12 @@
+refs/locked/S7-moha.png: 2752x1536, background #c4c4c4, 5 item(s), 1154 shadow pixels ignored
+#1   x=79 y=367 w=610 h=809   refRect: [79, 367, 610, 809]
+#2   x=728 y=367 w=541 h=803   refRect: [728, 367, 541, 803]
+#3   x=1319 y=636 w=591 h=522   refRect: [1319, 636, 591, 522]
+#4   x=1937 y=615 w=490 h=538   refRect: [1937, 615, 490, 538]
+#5   x=2465 y=1003 w=222 h=154   refRect: [2465, 1003, 222, 154]
+annotated: refs/locked/S7-moha.crops.png
+
+# crop-to-panel map (critic, R2b)
+# scale anchor: seated king + throne (#1, 809 src px tall) = 160 px -> ~5.06 src px per game px; S7-moha_game.png 544x304 (boar ~117x103 vs spec 120x96)
+# #1 phase 1: sleeping king on the throne, golden mask | #2 phase-2 change: half risen, mask cracking to the boar snout (gold flakes) | #3 boar wind-up (tusks + hoof rimmed magenta)
+# #4 phase 3: near-black boar silhouette with fading gold ring | #5 defeat: sleeping pearl piglet

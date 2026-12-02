@@ -1,0 +1,322 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Render test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070c; color: #efeaf5; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// RENDER fixture (owner: RENDER, R3). Boots ONLY the renderer plus core's loop/input/debug handle,
+// paints a self-contained lit test scene in code (no image files), and installs a HARNESS-
+// compatible window.__game, so `node tools/capture.mjs --entry tools/fixtures/render-test.html`
+// can capture every view. Scene: two painted columns and an arch, a flickering torch (polar
+// shadows), a hooded spot lamp over a ledge (spot cone + shadow), a ceiling with gaps under the
+// realm's sun (sky map + shafts + dust), a broken back wall opening onto three fogged parallax
+// layers, an emissive rune, a lit actor, front grass and foreground silhouettes, a HUD bar.
+// URL flags: paused view q nolights nohud camx camy pan (px per tick) amb=r,g,b scale, plus every
+// look key from src/engine/render/look.js (lower-case) and deadzone / ditherdist for the LUT.
+// Extra handle members (for tools/checks/render.mjs --browser): loseContext(), polarParity(),
+// bench(n), setCam(x, y), setQuality(q), shadowSlots().
+import { createRenderer } from '../../src/engine/render/renderer.js';
+import { LAYER, layerExtent, DEFAULT_PARALLAX } from '../../src/engine/render/layers.js';
+import { polarRow, POLAR_NO_HIT } from '../../src/engine/render/shading.js';
+import { PixelBuf, bulge } from '../../src/engine/art/pixelbuf.js';
+import { MAT } from '../../src/engine/art/materials.js';
+import { PALETTE_SETS, LIGHT_RECIPES, FOG_RECIPES, paletteFor, hex } from '../../src/engine/art/palette.js';
+import { rand01, fbm, hash3 } from '../../src/engine/core/rng.js';
+import { createLoop } from '../../src/engine/core/loop.js';
+import { createInput } from '../../src/engine/core/input.js';
+import { createDebugHandle, parseFlags } from '../../src/engine/core/debug.js';
+
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'render-test failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+
+const P = PALETTE_SETS.preta, H = PALETTE_SETS.hero;
+const ROOM_W = 960, ROOM_H = 400, SEED = 7;
+const pick = (ramp, t) => ramp[Math.max(0, Math.min(ramp.length - 1, Math.round(t)))];
+
+// ---------------------------------------------------------------- painters (load time only)
+function paintPlay() {
+  const b = new PixelBuf(ROOM_W, ROOM_H, MAT.STONE);
+  const stone = (x0, y0, w, h, ramp, base, slabW, slabH, salt) => {
+    for (let y = y0; y < y0 + h; y++) for (let x = x0; x < x0 + w; x++) {
+      const row = Math.floor((y - y0) / slabH), off = (row & 1) * (slabW >> 1);
+      const jx = (x - x0 + off) % slabW === 0, jy = (y - y0) % slabH === 0;
+      const n = rand01(SEED + salt, x, y), slab = rand01(SEED + salt, Math.floor((x - x0 + off) / slabW), row);
+      if (jx || jy) b.set(x, y, ramp[Math.max(0, base - 1)], MAT.STONE, 0, 0);
+      else b.set(x, y, pick(ramp, base + (slab > 0.7 ? 1 : 0) - (n < 0.08 ? 1 : 0)), MAT.STONE, 3 + Math.round(slab * 2), 0);
+    }
+  };
+  // floor (wet grey-green stone) with a lighter lip, and the ceiling slab with two gaps
+  stone(0, 352, ROOM_W, 48, P.incense_smoke, 2, 32, 12, 1);
+  for (let x = 0; x < ROOM_W; x++) b.set(x, 352, P.incense_smoke[3], MAT.STONE, 4, 0);
+  stone(0, 0, ROOM_W, 48, P.incense_smoke, 1, 40, 12, 2);
+  for (const [gx, gw] of [[600, 48], [760, 12]]) for (let y = 0; y < 48; y++) for (let x = gx; x < gx + gw; x++) b.clear(x, y);
+  for (let x = 0; x < ROOM_W; x++) if (b.covered(x, 47) && rand01(SEED + 3, x, 0) < 0.3) b.set(x, 48, P.incense_smoke[0], MAT.STONE, 1, 0); // drips
+  // columns: round drums (explicit normals + bulge height), capital and base
+  for (const cx of [180, 420]) {
+    const w = 32;
+    for (let y = 60; y < 340; y++) for (let x = 0; x < w; x++) {
+      const u = (x + 0.5) / w, joint = (y - 60) % 28 === 0, n = rand01(SEED + 4, cx + x, y);
+      const c = joint ? P.bone_ochre[1] : pick(P.bone_ochre, 2 + (n < 0.06 ? -1 : 0));
+      b.set(cx + x, y, c, MAT.STONE, Math.round(bulge(u, 8)), 0, (2 * u - 1) * 0.85, joint ? -0.3 : 0);
+    }
+    for (const [y0, h] of [[48, 12], [340, 12]]) for (let y = y0; y < y0 + h; y++) for (let x = -5; x < w + 5; x++) {
+      const top = y === y0;
+      b.set(cx + x, y, top ? P.bone_ochre[3] : P.bone_ochre[2], MAT.STONE, 6, 0);
+    }
+  }
+  // arch between the columns: band minus an ellipse, voussoir joints radiating from its centre
+  const ax = 316, ay = 140, rx = 104, ry = 80;
+  for (let y = 48; y < 140; y++) for (let x = 212; x < 420; x++) {
+    const dx = (x + 0.5 - ax) / rx, dy = (y + 0.5 - ay) / ry;
+    if (dx * dx + dy * dy < 1) continue;
+    const ang = Math.atan2(y + 0.5 - ay, x + 0.5 - ax), joint = Math.abs(((ang / Math.PI) * 9 + 50) % 1 - 0.5) > 0.47;
+    const edge = dx * dx + dy * dy < 1.12;
+    b.set(x, y, joint ? P.bone_ochre[1] : edge ? P.bone_ochre[3] : P.bone_ochre[2], MAT.STONE, edge ? 2 : 4, 0);
+  }
+  // ledge under the hooded lamp
+  stone(680, 260, 120, 10, P.incense_smoke, 2, 24, 10, 5);
+  for (let x = 680; x < 800; x++) b.set(x, 260, P.incense_smoke[4], MAT.STONE, 4, 0);
+  b.deriveNormals({ strength: 0.5 });
+  // torch: iron sconce on the right column's face + flame (emitter pixels)
+  for (let y = 214; y < 219; y++) for (let x = 412; x < 420; x++) b.set(x, y, H.implement_iron[y === 214 ? 3 : 1], MAT.METAL, 2, 0, 0, y === 214 ? -0.7 : 0.3);
+  for (let y = 203; y < 214; y++) for (let x = 413; x < 419; x++) {
+    const t = (y - 203) / 11, w = Math.abs(x + 0.5 - 416) / (1 + 2.2 * t);
+    if (w > 1) continue;
+    b.set(x, y, w < 0.45 && t > 0.3 ? P.lantern_vermilion[4] : P.lantern_vermilion[3], MAT.FLAME, 1, 255);
+  }
+  // hooded lamp above the ledge (metal hood + glowing mouth)
+  for (let y = 60; y < 70; y++) for (let x = 732; x < 748; x++) if (Math.abs(x + 0.5 - 740) < 2 + (y - 60) * 0.6) b.set(x, y, H.implement_iron[2], MAT.METAL, 3, 0, (x + 0.5 - 740) / 9, -0.4);
+  for (let x = 735; x < 745; x++) b.set(x, 70, P.mirage_silver[4], MAT.LAMP, 1, 255);
+  for (let y = 48; y < 60; y++) b.set(740, y, H.implement_iron[1], MAT.METAL, 1, 0);
+  return b;
+}
+
+function paintBack() {
+  const b = new PixelBuf(ROOM_W, ROOM_H, MAT.BACKWALL);
+  for (let y = 40; y < 352; y++) for (let x = 0; x < ROOM_W; x++) {
+    // broken opening onto the far layers, with a ragged edge
+    const rag = fbm(SEED + 9, x, y, 10, 2) * 26;
+    if (x > 466 + rag && x < 660 - rag && y > 64 + rag && y < 330) continue;
+    const row = Math.floor(y / 8), off = (row & 1) * 8, mortar = y % 8 === 0 || (x + off) % 16 === 0;
+    const n = rand01(SEED + 10, Math.floor((x + off) / 16), row);
+    b.set(x, y, mortar ? P.soot[1] : pick(P.soot, 2 + (n > 0.75 ? 1 : 0)), MAT.BACKWALL, mortar ? 0 : 2, 0);
+  }
+  b.deriveNormals({ strength: 0.45 });
+  // rune: a cyan ring with a spoke cross, emissive (soul colour from the hero set)
+  const cx = 316, cy = 248, R = 15;
+  for (let y = cy - R - 1; y <= cy + R + 1; y++) for (let x = cx - R - 1; x <= cx + R + 1; x++) {
+    const d = Math.hypot(x + 0.5 - cx, y + 0.5 - cy), a = Math.atan2(y + 0.5 - cy, x + 0.5 - cx);
+    const ring = Math.abs(d - R) < 1.2, inner = Math.abs(d - R * 0.55) < 0.9, spoke = d < R && (Math.abs(Math.sin(a * 2)) < 0.09);
+    if (ring || inner || spoke) b.set(x, y, ring ? H.soul_cyan[3] : H.soul_cyan[2], MAT.GLYPH, 1, ring ? 255 : 200, 0, 0);
+  }
+  return b;
+}
+
+function paintFar(k, kind) {
+  const w = layerExtent(ROOM_W, 640, k), h = layerExtent(ROOM_H, 360, k);
+  const b = new PixelBuf(w, h, MAT.FAR);
+  if (kind === 0) {
+    for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+      const t = Math.min(1, y / 260), ridge = 230 + fbm(SEED + 20, x, 0, 60, 3) * 70;
+      if (y > ridge) b.set(x, y, P.incense_smoke[0], MAT.FAR, 0, 0);
+      else b.set(x, y, pick(P.mirage_silver, t * 2.4), MAT.FAR, 0, 0);
+    }
+    for (let i = 0; i < 40; i++) {               // far lanterns on the ridge (emissive dots)
+      const x = Math.floor(rand01(SEED + 21, i, 0) * w), y = 250 + Math.floor(rand01(SEED + 22, i, 0) * 80);
+      if (b.covered(x, y)) b.set(x, y, P.lantern_vermilion[3], MAT.FAR, 0, 220);
+    }
+  } else {
+    const n = kind === 1 ? 7 : 5, base = kind === 1 ? 300 : 330, col = kind === 1 ? P.mirage_silver[1] : P.incense_smoke[1];
+    for (let i = 0; i < n; i++) {
+      const tx = Math.floor((i + 0.25 + rand01(SEED + 30 + kind, i, 0) * 0.5) * (w / n)), tw = 22 + Math.floor(rand01(SEED + 32, i, kind) * 26), th = 120 + Math.floor(rand01(SEED + 33, i, kind) * 110);
+      for (let y = base - th; y < h; y++) for (let x = tx - (tw >> 1); x < tx + (tw >> 1); x++) {
+        const tier = Math.floor((y - (base - th)) / 26), wid = (tw >> 1) + tier * 2 - ((y - (base - th)) % 26 < 4 ? -4 : 0);
+        if (Math.abs(x - tx) <= wid) b.set(x, y, col, MAT.FAR, kind, 0);
+      }
+      if (kind === 2) b.set(tx, base - th + 14, P.lantern_vermilion[3], MAT.FAR, 1, 255);
+    }
+    for (let y = base; y < h; y++) for (let x = 0; x < w; x++) b.set(x, y, col, MAT.FAR, 0, 0);
+  }
+  return b;
+}
+
+function paintFront() {
+  const b = new PixelBuf(ROOM_W, ROOM_H, MAT.FOLIAGE);
+  for (let x = 0; x < ROOM_W; x++) {
+    if (rand01(SEED + 40, x, 0) < 0.55) continue;
+    const hgt = 1 + Math.floor(rand01(SEED + 41, x, 0) * 5);
+    for (let y = 352 - hgt; y < 352; y++) b.set(x, y, pick(P.grave_moss, 2 + (y === 352 - hgt ? 1 : 0)), MAT.FOLIAGE, 1, 0, 0, -0.5);
+  }
+  return b;
+}
+
+function paintFg() {
+  const k = DEFAULT_PARALLAX[LAYER.FG][0];
+  const w = Math.ceil((ROOM_W - 640) * k) + 900, h = 420;
+  const b = new PixelBuf(w, h, MAT.FG_SILHOUETTE);
+  for (let x = 150; x < 340; x++) {                 // fern clump bottom-left of the default view
+    const top = 335 - fbm(SEED + 50, x, 0, 9, 2) * 60 * Math.sin(((x - 150) / 190) * Math.PI);
+    for (let y = Math.floor(top); y < h; y++) b.set(x, y, P.soot[0], MAT.FG_SILHOUETTE, 0, 0);
+  }
+  for (let i = 0; i < 9; i++) {                     // hanging vines top-right
+    const vx = 830 + i * 11 + Math.floor(rand01(SEED + 51, i, 0) * 6), len = 30 + Math.floor(rand01(SEED + 52, i, 0) * 60);
+    for (let y = 0; y < len; y++) { const sx = vx + Math.round(Math.sin(y * 0.2 + i) * 1.5); b.set(sx, y, P.soot[0], MAT.FG_SILHOUETTE, 0, 0); b.set(sx + 1, y, P.soot[0], MAT.FG_SILHOUETTE, 0, 0); }
+  }
+  return b;
+}
+
+function paintActor() {
+  const b = new PixelBuf(14, 30, MAT.ACTOR);
+  b.capsule(7, 12, 7, 27, 4, 5, (x, y, u, v) => ({ c: H.hero_ink[2 + (v > 0.2 ? -1 : 0)], m: MAT.ACTOR_CLOTH, h: 3 + bulge((v + 1) / 2, 3) }));
+  b.ellipse(7, 7, 4, 4.5, (x, y, u, v) => ({ c: H.hero_bone[1 + (u < 0.35 ? 1 : 0)], m: MAT.ACTOR_SKIN, h: 4 + bulge(u, 2) }));
+  b.set(5, 17, H.soul_cyan[3], MAT.ACTOR_EMISSIVE, 4, 255);
+  b.deriveNormals({ strength: 0.6 });
+  b.outline(H.hero_ink[0], { m: MAT.ACTOR });
+  return b;
+}
+
+// ---------------------------------------------------------------- boot
+try {
+  const flags = parseFlags(location.search);
+  const num = (k, d) => (flags[k] !== undefined && flags[k] !== '' && Number.isFinite(Number(flags[k])) ? Number(flags[k]) : d);
+  const lut = {};
+  if (flags.deadzone !== undefined) lut.deadZone = num('deadzone');
+  if (flags.ditherdist !== undefined) lut.maxDist = num('ditherdist');
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
+  let restoreErr = null;
+  const renderer = createRenderer(canvas, { quality: flags.q, lut, scale: num('scale', 0) || undefined, onContextLost: (e) => { if (e) restoreErr = e; } });
+  if (renderer.views().includes(flags.view)) renderer.setView(flags.view);
+  renderer.setHud(!flags.nohud);
+  const nolights = flags.nolights === '1' || flags.nolights === 'true';
+  const stress = flags.stress === '1';
+
+  // palette + env (preta recipe; ambient raised so the test scene is legible — no verdict)
+  const pal = paletteFor('preta');
+  renderer.prefetchPalette(pal);
+  await renderer.whenLutsReady();               // exercise the worker path before the first frame
+  renderer.setPalette(pal);
+  const ambC = hex(LIGHT_RECIPES.preta.ambient.color), m = Math.max((ambC >> 16) & 255, (ambC >> 8) & 255, ambC & 255);
+  const ambDefault = [((ambC >> 16) & 255) / m * 0.3, ((ambC >> 8) & 255) / m * 0.3, (ambC & 255) / m * 0.3];
+  const amb = flags.amb ? String(flags.amb).split(',').map(Number) : ambDefault;
+  const fog = FOG_RECIPES.preta;
+  renderer.setEnv({
+    palette: 'preta', ambient: nolights ? [0.06, 0.07, 0.08] : amb, voidColor: P.soot[0], fogColor: hex(fog.color), fgColor: P.soot[0],
+    fogAmt: [fog.far, fog.back, fog.mid, 0.12, 0, 0, 0, 0.7], parallax: DEFAULT_PARALLAX.map((p) => [...p]),
+    key: nolights ? null : LIGHT_RECIPES.preta.key,
+  });
+  const layers = [
+    { layer: LAYER.FAR0, buf: paintFar(0.25, 0), x: 0, y: 0 },
+    { layer: LAYER.FAR1, buf: paintFar(0.5, 1), x: 0, y: 0 },
+    { layer: LAYER.FAR2, buf: paintFar(0.75, 2), x: 0, y: 0 },
+    { layer: LAYER.BACK, buf: paintBack(), x: 0, y: 0 },
+    { layer: LAYER.PLAY, buf: paintPlay(), x: 0, y: 0 },
+    { layer: LAYER.FRONT, buf: paintFront(), x: 0, y: 0 },
+    { layer: LAYER.FG, buf: paintFg(), x: 0, y: 0 },
+  ];
+  renderer.setRoom(layers);
+  const actor = renderer.atlas.add('test.actor', paintActor(), 'static');
+
+  const camBase = { x: num('camx', 150), y: num('camy', 20) }, pan = num('pan', 0);
+  const cam = { x: camBase.x, y: camBase.y };
+  let simTick = 0;
+
+  function draw() {
+    renderer.beginFrame(cam, simTick);
+    renderer.drawChunks();
+    renderer.sprite(actor, 362, 323, LAYER.ACTORS, 128);
+    // embers rising from the torch (deterministic from the tick; whole-pixel positions)
+    for (let i = 0; i < 6; i++) {
+      const life = 40, t = (simTick + i * 7) % life, seed = Math.floor((simTick + i * 7) / life) * 31 + i;
+      const ex = 416 + Math.round((rand01(SEED + 60, seed, 0) - 0.5) * 6 + Math.sin(t * 0.3 + i) * 2), ey = 203 - Math.round(t * 0.9);
+      renderer.particle(ex, ey, LAYER.ACTORS, t < 20 ? P.lantern_vermilion[4] : P.lantern_vermilion[3], 1 - t / life, MAT.FX_SPARK);
+    }
+    if (!nolights) {
+      renderer.light(409, 207, 18, 170, 0xf2662b, 1.7, 0.25, true);                   // torch (shadowed)
+      renderer.spotLight(740, 72, 26, 300, 0xa2acc8, 1.4, 90, 26, 8, 0, true);        // hooded lamp (cone, shadowed)
+      renderer.light(316, 248, 10, 64, 0x2fd3e0, 0.7, 0, false);                       // rune glow
+      renderer.light(-600, 200, 24, 120, 0xffb070, 1, 0, true);                         // off-view: must be culled
+      if (stress) for (let i = 0; i < 30; i++) {                                        // stress: 30 more, 14 shadowed, moving
+        const a = i * 2.4 + simTick * 0.02, x = 200 + ((i * 97) % 560) + Math.round(Math.cos(a) * 20), y = 90 + ((i * 53) % 240) + Math.round(Math.sin(a) * 12);
+        renderer.light(x, y, 20, 90 + (i % 4) * 30, i & 1 ? 0xf2662b : 0x9fb3ab, 0.8, 0.2, i % 2 === 0);
+      }
+    }
+    renderer.hud.rect(8, 8, 66, 7, 0x0b0a12);
+    renderer.hud.rect(9, 9, 64, 5, 0x4a1418);
+    renderer.hud.rect(9, 9, 44, 5, 0xa8323a);
+    renderer.endFrame();
+  }
+
+  const input = createInput({ target: null });
+  const loop = createLoop({
+    update(dt, tick) { input.update(); simTick = tick; cam.x = camBase.x + pan * tick; },
+    frozen(dt, tick) { input.update(); simTick = tick; },
+    render() { draw(); },
+  });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({
+    scene: 'render-test', realm: 'preta', room: 'fixture', cam: { x: cam.x, y: cam.y },
+    render: { ...renderer.stats, view: renderer.view, palette: renderer.paletteInfo(), shadowSlots: renderer.shadowSlots(), nolights, restoreErr: restoreErr ? String(restoreErr) : null },
+  }));
+  handle.provide.perf(() => ({ chunks: renderer.stats.chunks, instances: renderer.stats.instances, scale: renderer.stats.scale, polarRebuilds: renderer.stats.polarRebuilds }));
+  handle.provide.goto(async () => {});
+  Object.assign(handle, {
+    setCam(x, y) { camBase.x = x; camBase.y = y; cam.x = x; cam.y = y; loop.render(); },
+    setQuality(q) { renderer.setQuality(q); loop.render(); },
+    shadowSlots: () => renderer.shadowSlots(),
+    /** GPU polar rows vs the CPU reference (shading.js) for every claimed slot; dx moves the CPU light (control). */
+    polarParity(dx = 0) {
+      const occ = renderer.occluders(), out = [];
+      for (const s of renderer.shadowSlots()) {
+        const gpu = renderer.readPolarRow(s.slot), A = gpu.length, cpu = polarRow(occ, A, s.x + dx, s.y, s.radius);
+        let bad = 0, hits = 0, maxDiff = 0;
+        for (let i = 0; i < A; i++) {
+          if (cpu[i] !== POLAR_NO_HIT) hits++;
+          const nh = (gpu[i] === POLAR_NO_HIT) !== (cpu[i] === POLAR_NO_HIT);
+          const d = nh ? 1e9 : Math.abs(gpu[i] - cpu[i]);
+          if (!nh) maxDiff = Math.max(maxDiff, d);
+          if (d > 16) bad++;                        // more than 2 px apart, or hit vs no hit
+        }
+        out.push({ ...s, A, hits, bad, badPct: Math.round((bad / A) * 10000) / 100, maxDiffPx: maxDiff / 8 });
+      }
+      return out;
+    },
+    /** lose + restore the WebGL context, then render; resolves with the outcome. */
+    loseContext() {
+      const dc = renderer.debugContext();
+      if (!dc) return Promise.resolve({ ok: false, why: 'no WEBGL_lose_context' });
+      return new Promise((resolve) => {
+        canvas.addEventListener('webglcontextlost', () => setTimeout(() => dc.restore(), 50), { once: true });
+        canvas.addEventListener('webglcontextrestored', () => setTimeout(() => { loop.render(); resolve({ ok: !renderer.isLost(), restores: renderer.stats.restores, err: restoreErr ? String(restoreErr) : null }); }, 0), { once: true });
+        dc.lose();
+      });
+    },
+    /** GPU-synced frame time: n back-to-back frames (each steps 1 tick, so moving lights rebuild
+     *  their polar rows), then a 1 px readPixels; ms per frame (CPU submit + GPU). */
+    bench(n = 120) {
+      const gl = renderer.gl, px = new Uint8Array(4);
+      loop.step(1); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      const r0 = renderer.stats.polarRebuildsTotal, t0 = performance.now();
+      for (let i = 0; i < n; i++) loop.step(1);
+      gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, px);
+      return { msPerFrame: Math.round(((performance.now() - t0) / n) * 1000) / 1000, n, quality: renderer.quality, drawCalls: renderer.stats.drawCalls, lights: renderer.stats.lights, shadowLights: renderer.stats.shadowLights, polarRowsPerFrame: Math.round(((renderer.stats.polarRebuildsTotal - r0) / n) * 10) / 10, scale: renderer.stats.scale };
+    },
+  });
+  window.__game = handle;
+  loop.pause(flags.paused);
+  loop.render();
+  handle.ready = true;
+  loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

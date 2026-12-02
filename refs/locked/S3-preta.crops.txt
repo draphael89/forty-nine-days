@@ -1,0 +1,18 @@
+refs/locked/S3-preta.png: 2752x1536, background #c4c4c4, 10 item(s), 45 shadow pixels ignored
+kept 3 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [2191, 768, 4, 108] [1715, 1049, 51, 22] [1844, 1102, 86, 40]; if one is really a shadow, try --shadows all
+#1   x=82 y=843 w=154 h=320   refRect: [82, 843, 154, 320]
+#2   x=132 y=1220 w=52 h=19   refRect: [132, 1220, 52, 19]
+#3   x=321 y=843 w=115 h=292   refRect: [321, 843, 115, 292]
+#4   x=332 y=1220 w=75 h=19   refRect: [332, 1220, 75, 19]
+#5   x=527 y=470 w=768 h=769   refRect: [527, 470, 768, 769]
+#6   x=1278 y=1026 w=299 h=213   refRect: [1278, 1026, 299, 213]
+#7   x=1633 y=1049 w=362 h=190   refRect: [1633, 1049, 362, 190]
+#8   x=1754 y=493 w=150 h=446   refRect: [1754, 493, 150, 446]
+#9   x=2046 y=493 w=293 h=746   refRect: [2046, 493, 293, 746]
+#10  x=2385 y=1026 w=299 h=213   refRect: [2385, 1026, 299, 213]
+annotated: refs/locked/S3-preta.crops.png
+
+# critic map (from S3-preta-c1; game grid S3-preta_game.png 286x160 anchored on the stall = 80 game px).
+# 1 red paper lantern lit | 2 = lantern 1 contact shadow (ignore) | 3 same lantern torn, unlit | 4 = lantern 3 shadow (ignore) | 5 market stall, clean 2-3 step cloth | 6 offering table with rice + fruit | 7 same table collapsed, food turned to ash | 8 hanging censer, grey smoke | 9 abacus-bead lift | 10 three cracked clay jars
+# sizes in game px (prompt): lantern 16, stall 80, table 22, censer 16, lift 96, jars 22. Drawn: lantern ~33, censer ~46 (incl. chain), lift ~78: paint to prompt sizes
+# no cyan; smoke is grey (c2/c3 smoke was teal)

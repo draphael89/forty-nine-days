@@ -1,0 +1,29 @@
+refs/locked/S6-preta.png: 2400x1792, background #c4c4c4, 20 item(s), 4587 shadow pixels ignored
+#1   x=198 y=92 w=402 h=535   refRect: [198, 92, 402, 535]
+#2   x=846 y=74 w=540 h=553   refRect: [846, 74, 540, 553]
+#3   x=1507 y=116 w=785 h=511   refRect: [1507, 116, 785, 511]
+#4   x=210 y=752 w=353 h=288   refRect: [210, 752, 353, 288]
+#5   x=1037 y=721 w=229 h=337   refRect: [1037, 721, 229, 337]
+#6   x=1704 y=871 w=54 h=50   refRect: [1704, 871, 54, 50]
+#7   x=1736 y=812 w=40 h=42   refRect: [1736, 812, 40, 42]
+#8   x=1776 y=889 w=66 h=49   refRect: [1776, 889, 66, 49]
+#9   x=1812 y=955 w=78 h=61   refRect: [1812, 955, 78, 61]
+#10  x=1853 y=859 w=27 h=32   refRect: [1853, 859, 27, 32]
+#11  x=1866 y=757 w=270 h=337   refRect: [1866, 757, 270, 337]
+#12  x=372 y=1100 w=66 h=13   refRect: [372, 1100, 66, 13]
+#13  x=1128 y=1100 w=78 h=13   refRect: [1128, 1100, 78, 13]
+#14  x=143 y=1214 w=517 h=516   refRect: [143, 1214, 517, 516]
+#15  x=894 y=1213 w=529 h=517   refRect: [894, 1213, 529, 517]
+#16  x=1555 y=1213 w=611 h=517   refRect: [1555, 1213, 611, 517]
+#17  x=2184 y=1490 w=48 h=42   refRect: [2184, 1490, 48, 42]
+#18  x=2184 y=1712 w=60 h=18   refRect: [2184, 1712, 60, 18]
+#19  x=2196 y=1358 w=48 h=43   refRect: [2196, 1358, 48, 43]
+#20  x=2256 y=1430 w=48 h=42   refRect: [2256, 1430, 48, 42]
+annotated: refs/locked/S6-preta.crops.png
+
+# crop-to-pose map (critic, R2b; find-crops --shadows all --min 400)
+# scale anchor: needle-neck idle (#1, ~522 src px tall) = 38 px (DESIGN_LOCK size_px) -> ~13.7 src px per game px; S6-preta_game.png 175x131
+# #1 needle-neck idle | #2 needle-neck wind-up (neck S-coil, mouth rim magenta) | #3 needle-neck attack (lunge-bite, neck extended)
+# #4 lantern moth idle (hover) | #5 lantern moth wind-up (wings folded, rim) | #11 lantern moth attack (ignite dive); #6-#10 burning paper flecks of the dive
+# #14 bone broker idle (abacus shield) | #15 bone broker wind-up (abacus beads lit magenta) | #16 bone broker attack (coin toss); #17 #19 #20 thrown coins
+# #12 #13 #18 contact shadows (ignore)

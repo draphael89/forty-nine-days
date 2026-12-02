@@ -9,3 +9,8 @@ node_modules/
 # full-size generated candidates stay local (pixelized natives + sidecars are tracked)
 main-ref/candidates/*.png
 main-ref/candidates/native/*.x3.png
+# full-size locked sheets stay on disk; their pixelized _game versions, crops and index are tracked
+refs/locked/*.png
+!refs/locked/*_game.png
+!refs/locked/_contact.png
+!refs/locked/*.crops.png

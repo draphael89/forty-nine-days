@@ -22,6 +22,10 @@ Options:
                     colour clusters in the cell, which drops anti-aliased edge blends)
   --detect          print the source's apparent pixel-block size (edge autocorrelation) and exit
   --seed N          k-means seed (deterministic)
+  --pin HEX,HEX,..  colours that must survive the reduction (e.g. the reserved soul-cyan and Wrath
+                    magenta ramps): they are added to the palette as-is, and any cell within
+                    --pin-dist (OKLab, default 0.06) of a pinned colour snaps to it
+  --pin-reserved    shorthand: pin the reserved hero cyan and Wrath magenta ramps from DESIGN_LOCK
 
 Runtime code never loads these images; they are references for people and critics.
 """
@@ -129,6 +133,32 @@ def kmeans_palette(img, n, seed):
     return out, pal, counts, cent
 
 
+# reserved hero soul-cyan and Wrath magenta (DESIGN_LOCK reserved_hues / D10)
+RESERVED = ['#0a5a66', '#14a0b0', '#2fd3e0', '#7ff6ff', '#e6ffff',   # DESIGN_LOCK palettes.hero.soul_cyan
+            '#5c0a4e', '#a8128e', '#ff2bd6', '#ffa6f2']             # DESIGN_LOCK palettes.ui.wrath
+
+
+def hex_rgb(h):
+    h = h.lstrip('#')
+    return [int(h[i:i + 2], 16) for i in (0, 2, 4)]
+
+
+def apply_pins(cells, out, pal, pins, dist):
+    """Cells whose original colour is within dist (OKLab) of a pinned colour take that colour exactly."""
+    if not pins:
+        return out, pal
+    P = np.array([hex_rgb(h) for h in pins], dtype=np.float64)
+    Plab = rgb_to_oklab(P)
+    lab = rgb_to_oklab(cells.reshape(-1, 3).astype(np.float64))
+    d = ((lab[:, None, :] - Plab[None]) ** 2).sum(-1) ** 0.5
+    j = d.argmin(1)
+    hit = d[np.arange(len(j)), j] < dist
+    flat = out.reshape(-1, 3).copy()
+    flat[hit] = P[j[hit]].astype(np.uint8)
+    pal = np.concatenate([pal, P.astype(np.uint8)], 0)
+    return flat.reshape(out.shape), pal
+
+
 def isolated_pct(img):
     h, w = img.shape[:2]
     code = img[..., 0].astype(np.int64) << 16 | img[..., 1].astype(np.int64) << 8 | img[..., 2]
@@ -145,7 +175,13 @@ def main():
     ap.add_argument('--colors', type=int, default=48); ap.add_argument('--method', default='kcent')
     ap.add_argument('--preview', type=int, default=3); ap.add_argument('--detect', action='store_true')
     ap.add_argument('--seed', type=int, default=7)
+    ap.add_argument('--pin', default='')
+    ap.add_argument('--pin-dist', type=float, default=0.06)
+    ap.add_argument('--pin-reserved', action='store_true')
     a = ap.parse_args()
+    pins = [h.strip() for h in a.pin.split(',') if h.strip()]
+    if a.pin_reserved:
+        pins += RESERVED
     img = Image.open(a.src).convert('RGB')
     if a.crop:
         x, y, w, h = map(int, a.crop.split(','))
@@ -164,6 +200,10 @@ def main():
         out = cells
         flat = out.reshape(-1, 3)
         pal, counts = np.unique(flat, axis=0, return_counts=True)
+    if pins:
+        out, pal = apply_pins(cells, out, pal, pins, a.pin_dist)
+        counts = np.concatenate([counts, np.zeros(len(pins), dtype=counts.dtype)])
+        stats['pinned'] = pins
     stats['unique_colors'] = int(len(np.unique(out.reshape(-1, 3), axis=0)))
     stats['isolated_pixel_pct'] = isolated_pct(out)
     base = a.out[:-4] if a.out.lower().endswith('.png') else a.out

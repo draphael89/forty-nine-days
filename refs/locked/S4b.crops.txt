@@ -1,0 +1,17 @@
+refs/locked/S4b.png: 2752x1536, background #c4c4cc, 14 item(s), 63361 shadow pixels ignored
+#1   x=97 y=264 w=430 h=408   refRect: [97, 264, 430, 408]
+#2   x=482 y=264 w=400 h=408   refRect: [482, 264, 400, 408]
+#3   x=865 y=173 w=302 h=470   refRect: [865, 173, 302, 470]
+#4   x=1195 y=96 w=334 h=471   refRect: [1195, 96, 334, 471]
+#5   x=1576 y=179 w=297 h=458   refRect: [1576, 179, 297, 458]
+#6   x=1886 y=332 w=488 h=340   refRect: [1886, 332, 488, 340]
+#7   x=2288 y=235 w=424 h=437   refRect: [2288, 235, 424, 437]
+#8   x=106 y=842 w=575 h=409   refRect: [106, 842, 575, 409]
+#9   x=678 y=837 w=389 h=420   refRect: [678, 837, 389, 420]
+#10  x=1089 y=755 w=258 h=466   refRect: [1089, 755, 258, 466]
+#11  x=1393 y=762 w=338 h=471   refRect: [1393, 762, 338, 471]
+#12  x=1742 y=791 w=288 h=466   refRect: [1742, 791, 288, 466]
+#13  x=2081 y=791 w=234 h=466   refRect: [2081, 791, 234, 466]
+#14  x=2384 y=831 w=253 h=425   refRect: [2384, 831, 253, 425]
+annotated: refs/locked/S4b.crops.png
+crop map (run with --shadows all): 1 run contact, 2 run passing, 3 jump rise, 4 jump apex, 5 fall, 6 dash, 7 pole wind-up, 8 pole contact, 9 pole recovery, 10 plunge, 11 hurt, 12 idle, 13 stillness, 14 death kneel. Boxes 1/2 and 6/7 overlap by a few px (pole tip vs scarf); crop by mask, not rect

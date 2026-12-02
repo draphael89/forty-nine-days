@@ -1,0 +1,189 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>UI kit fixture</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<script type="module">
+// SHELL fixture (ARCHITECTURE §10): boots only the renderer + the UI kit + a muted audio engine
+// over the placeholder hub room and installs a __game-compatible handle, so
+//   node tools/capture.mjs --entry tools/fixtures/ui-test.html --script "shot:kit,goto:cards,shot:cards,..."
+// can look at every widget. Pages: kit (default), cards, dialogue, title, fades.
+// cheat('palette') counts 'final' pixels that are not on the runtime palette; cheat('palette', 'control')
+// first draws one off-palette rect, which must be caught (negative control).
+// cheat('audio') renders every SFX recipe and the hub ambience through the real engine graph on an
+// OfflineAudioContext (no gesture needed) and reports peak / RMS / NaN; 'audio-silent' renders
+// an engine that plays nothing (control: must come out silent).
+import { createRenderer } from '../../src/engine/render/renderer.js';
+import { createUI } from '../../src/engine/ui/ui.js';
+import { createTypewriter } from '../../src/engine/ui/typewriter.js';
+import { createAudio } from '../../src/engine/audio/audio.js';
+import { SFX_NAMES, sfxParams } from '../../src/engine/audio/synth.js';
+import { createRng } from '../../src/engine/core/rng.js';
+import { parseRoom } from '../../src/engine/world/room.js';
+import { bakeRoom } from '../../src/engine/world/bake.js';
+import { paletteFor } from '../../src/engine/art/palette.js';
+import { runtimePalette } from '../../src/engine/render/lut.js';
+import hubRoom from '../../src/game/scenes/hub_room.js';
+
+const canvas = document.getElementById('game');
+const renderer = createRenderer(canvas, {});
+const ui = createUI(renderer);
+const audio = createAudio({ mute: true });
+const room = parseRoom(hubRoom);
+const baked = bakeRoom(room, 11);
+renderer.setPalette(paletteFor('hub'));
+renderer.setEnv(room.env);
+renderer.setRoom(baked.layers);
+const PAL = new Set(runtimePalette(paletteFor('hub')).palette);
+
+let page = new URLSearchParams(location.search).get('page') ?? 'kit';
+let tick = 0, control = false;
+const U = ui.UIC;
+const DLG_TEXT = ui.wrap('Again. No, you don\'t remember. Sit; the lamp is still lit. Forty-nine days, Wen says — seven times seven — and the water remembers your face: ā ī ñ ḷ × § ° · →.', 'body', 600 - 56 - 20);
+const tw = createTypewriter(DLG_TEXT, { cps: 42 });
+const cards = [
+  ui.makeCard('Ember Step', 'Your dash leaves a trail of fire that burns for 2 s.', 'fire', 'COMMON'),
+  ui.makeCard('Still Water', 'Standing still for 1 s heals 2 HP per second.', 'water', 'RARE'),
+  ui.makeCard('Open Sky', 'Jumps reach 20% higher. The first air dash is free.', 'sky', 'EPIC'),
+];
+const logo = ui.bakeLogo('FORTY-NINE DAYS', { scale: 3 });
+const FONT_LINES = [
+  'ABCDEFGHIJKLMNOPQRSTUVWXYZ 0123456789',
+  'abcdefghijklmnopqrstuvwxyz .,:;!?\'"-+=/()[]{}<>*#%&_@$^|~',
+  '— – − × § ° · → ← … ‘ ’ “ ” ā ī ñ ḷ é ü ô ç',
+];
+
+function draw() {
+  renderer.beginFrame({ x: page === 'title' ? 300 : 120, y: 24 }, tick);
+  renderer.drawChunks();
+  for (const l of baked.lights) renderer.addLight(l);
+  if (page === 'kit') drawKit();
+  else if (page === 'cards') drawCards();
+  else if (page === 'dialogue') drawDialogue();
+  else if (page === 'title') drawTitle();
+  else if (page === 'fades') drawFades();
+  if (control) renderer.hud.rect(600, 340, 8, 8, 0x123456); // off-palette on purpose
+  renderer.endFrame();
+}
+
+function drawKit() {
+  ui.dither(0, 0, 640, 360, 10);
+  // heart-lights at four health levels
+  const hp = [100, 64, 22, 0];
+  hp.forEach((h, i) => ui.heartLight(6, 6 + i * 44, h, 100, Math.min(100, h + 18), tick));
+  // fonts
+  ui.print('DISPLAY 0123', 140, 8, 'display', 0, -1, -1, 0, -1, 'stone');
+  ui.print('GOLD', 290, 8, 'display', 0, -1, -1, 0, -1, 'gold');
+  ui.print('SOUL', 350, 8, 'display', 0, -1, -1, 0, -1, 'cyan');
+  ui.print('EMBER', 410, 8, 'display', 0, -1, -1, 0, -1, 'ember');
+  ui.print('WRATH', 490, 8, 'display', 0, -1, -1, 0, -1, 'wrath');
+  FONT_LINES.forEach((s, i) => ui.print(s, 140, 30 + i * 12, 'body', U.bright, U.ink0, -1, 0, -1, 'stone'));
+  ui.print('SMALL 3X5: THE QUICK BROWN FOX 0123456789 +-%/!?', 140, 68, 'small', U.text, U.ink0, -1, 0, -1, 'stone');
+  ui.print('outlined text', 140, 80, 'body', U.pearl, -1, U.ink0, 0, -1, 'stone');
+  ui.text('Wrapped text: the hero\'s health is the radius of its heart-light; every telegraph is an emissive flash.', 300, 80, { maxW: 200, color: U.text });
+  // panels and bars
+  ui.panel(140, 110, 150, 70, 'ink');
+  ui.print('Panel (ink)', 150, 118, 'body', U.gold2, U.ink0, -1, 0, -1, 'stone');
+  ui.bar(150, 138, 120, 6, 70, 100, { fill: 'ui.hp_red', fading: 85 });
+  ui.bar(150, 152, 120, 4, 40, 100, { fill: 'hero.soul_cyan' });
+  ui.bar(150, 164, 120, 4, 90, 100, { fill: 'ui.light_earth_yellow' });
+  ui.panel(320, 112, 140, 62, 'plate');
+  ui.menu(['Resume', 'Settings', 'Leave this day'], 390, 122, (tick >> 5) % 3, 1, tick, 0b100, 16);
+  // icons
+  const ids = ['heart', 'lamp', 'bead', 'joss', 'merit', 'incense', 'sky', 'wind', 'fire', 'water', 'earth', 'pointer', 'pointer_flame', 'knot', 'skull_free', 'arrow_up', 'arrow_down'];
+  ids.forEach((id, i) => ui.icon(id, 140 + i * 16, 196));
+  // keycaps + toast
+  let kx = 140;
+  for (const k of ['Z', 'X', 'Esc', 'Shift', 'E']) kx += ui.keycap(k, kx, 216) + 4;
+  ui.toast('A lamp is lit in the cloister.', 240);
+  // fade levels strip
+  renderer.hud.rect(136, 264, 17 * 24 + 4, 28, U.bone);
+  for (let L = 0; L <= 16; L++) { ui.dither(140 + L * 24, 268, 20, 20, L); }
+  ui.print('veil 0..16', 140, 292, 'small', U.dim, U.ink0, -1, 0, -1, 'stone');
+}
+function drawCards() {
+  ui.dither(0, 0, 640, 360, 8);
+  ui.print('CHOOSE A LIGHT', 320, 40, 'display', 0, -1, -1, 1, -1, 'stone');
+  const sel = 1;
+  cards.forEach((c, i) => ui.card(130 + i * 132, 80, 120, 180, c, i === sel, tick));
+}
+function drawDialogue() {
+  ui.heartLight(6, 6, 72, 100, 90, tick);
+  ui.dialogue(20, 270, 600, 64, 'Wen', DLG_TEXT, tw.done ? -1 : tw.shown, 'lamp', tw.done, tick);
+}
+function drawTitle() {
+  ui.dither(0, 0, 640, 44, 12); ui.dither(0, 300, 640, 60, 12);
+  renderer.hud.sprite(logo, 320 - (logo.w >> 1), 46, false, 0xffffff);
+  ui.print('Seven times seven days between death and birth.', 320, 102, 'body', U.text, U.ink0, -1, 1, -1, 'stone');
+  ui.panel(250, 222, 140, 54, 'plate');
+  ui.menu(['Wake', 'Settings', 'Forget everything'], 320, 230, 0, 1, tick, 0, 14);
+}
+function drawFades() {
+  renderer.hud.rect(0, 0, 640, 360, U.bone);
+  for (let L = 0; L <= 16; L++) ui.dither((L % 9) * 70 + 4, L < 9 ? 20 : 190, 64, 150, L);
+}
+
+async function renderOne(play, dur, seed = 3) {
+  const sr = 22050, off = new OfflineAudioContext(2, Math.ceil(sr * dur), sr);
+  const a = createAudio({ seed, context: () => off });
+  a.unlock();
+  play(a);
+  const buf = await off.startRendering();
+  let peak = 0, sum = 0, n = 0, nan = 0;
+  for (let c = 0; c < buf.numberOfChannels; c++) { const d = buf.getChannelData(c); for (let i = 0; i < d.length; i++) { const v = d[i]; if (!Number.isFinite(v)) { nan++; continue; } const av = Math.abs(v); if (av > peak) peak = av; sum += v * v; n++; } }
+  a.dispose();
+  return { peak: Math.round(peak * 1000) / 1000, rms: Math.round(Math.sqrt(sum / Math.max(1, n)) * 10000) / 10000, nan };
+}
+async function renderAudio(silent) {
+  if (silent) return { silent: await renderOne(() => {}, 0.5) };
+  const out = {};
+  for (const name of SFX_NAMES) out[name] = await renderOne((a) => a.sfx(name), Math.min(6.5, sfxParams(name, createRng(1)).dur + 0.2));
+  out['ambience:hub'] = await renderOne((a) => a.ambience('hub', { fade: 0.05 }), 1.5);
+  // the same sound twice with the same engine seed must render identically (seeded variation)
+  const h1 = await renderOne((a) => a.sfx('pickup'), 0.4, 9), h2 = await renderOne((a) => a.sfx('pickup'), 0.4, 9);
+  out.repeat = { same: JSON.stringify(h1) === JSON.stringify(h2) };
+  return out;
+}
+
+function paletteCheck() {
+  const f = renderer.readFrame('final');
+  let off = 0; const samples = [];
+  for (let i = 0; i < f.rgba.length; i += 4) {
+    const c = (f.rgba[i] << 16) | (f.rgba[i + 1] << 8) | f.rgba[i + 2];
+    if (!PAL.has(c)) { off++; if (samples.length < 5) samples.push(c.toString(16).padStart(6, '0')); }
+  }
+  return { off, samples, palette: PAL.size };
+}
+
+window.__game = {
+  ready: false,
+  pause() {}, paused: () => true,
+  step(n = 1) { for (let i = 0; i < n; i++) { tick++; tw.update(1); } draw(); },
+  render() { draw(); },
+  capture: (v = 'final') => { draw(); return renderer.capture(v); },
+  hash: (v = 'final') => { draw(); return renderer.hash(v); },
+  views: () => renderer.views(), setView(v) { renderer.setView(v); draw(); },
+  input: { hold() {}, release() {}, tap() {}, releaseAll() {} },
+  actions: () => [],
+  info: () => ({ scene: 'ui-test', page, tick, typewriter: { shown: tw.shown, done: tw.done, blips: tw.blips }, ui: ui.stats(), audio: audio.info() }),
+  async goto(p) { page = p; if (p === 'dialogue') tw.reset(DLG_TEXT); draw(); },
+  cheat(cmd, arg) {
+    if (cmd === 'palette') { control = arg === 'control'; draw(); const r = paletteCheck(); control = false; draw(); return r; }
+    if (cmd === 'audio' || cmd === 'audio-silent') return renderAudio(cmd === 'audio-silent');
+    return { error: `unknown cheat '${cmd}'` };
+  },
+  perf: () => ({ ...renderer.stats }),
+};
+draw();
+window.__game.ready = true;
+</script>
+</body>
+</html>

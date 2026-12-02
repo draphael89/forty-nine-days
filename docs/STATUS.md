@@ -39,6 +39,8 @@ Dead Cells, Dunjungle and Astral Ascent. Quality bar: the Emberwick demo (`../in
 - [x] P1 Research (gameplay feel, rendering, animation/motion, Emberwick digests, fal models) — docs/research/
 - [x] P2 Design: FORTY-NINE DAYS locked (D7, D9) — docs/design/WORLD_BIBLE.md, DESIGN_LOCK.json, KEYART_PROMPTS.md
 - [ ] P3 References: key-art candidates → blind lock of `main-ref/PIXELGAME.jpg` → category sheets → motion videos → extracted keyframes
+  - [x] Key art blind-locked (R2) and reference sheets S1-S9 locked (R2b): 38 sheets in `refs/locked/` (INDEX.md, README.md, _contact.png)
+  - [ ] Motion videos → extracted keyframes
 - [ ] P4 Engine foundation (contracts, loop, RNG, input, debug handle, renderer skeleton, capture tool)
 - [ ] P5 Vertical slice: one Bardo room + one underworld room, full moveset, one enemy, real lighting — gated by fresh-observer and blind A/B vs Emberwick
 - [ ] P6 Content fan-out: biomes, enemies, bosses, hub NPCs, boons, metaprogression, audio, UI
@@ -56,7 +58,7 @@ Round 2 — key art generation + blind lock (W2) running in parallel with the en
 ## FAL spend
 
 Ledger: `refs/fal-ledger.jsonl`. Hard cap: $75 (raise only with the user's word).
-Spent so far: $1.8466 of $75 ($73.1534 left; 22 jobs: smoke tests, 14 key-art candidates, video tests), per `node tools/fal.mjs spend` on 2026-12-01 R2. That command is authoritative.
+Spent so far: $17.5321 of $75 ($57.4679 left; 236 calls, 216 done, 20 failed: smoke tests, key art, video tests, R2b reference sheets S1-S9 with critic regens), per `node tools/fal.mjs spend` on 2026-12-01 R2b. That command is authoritative.
 
 ## Rounds log
 

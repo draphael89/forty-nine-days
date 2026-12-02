@@ -1,0 +1,13 @@
+refs/locked/S7-knot.png: 2752x1536, background #c4c4c4, 6 item(s), 17187 shadow pixels ignored
+#1   x=57 y=658 w=391 h=397   refRect: [57, 658, 391, 397]
+#2   x=515 y=653 w=374 h=397   refRect: [515, 653, 374, 397]
+#3   x=946 y=769 w=465 h=292   refRect: [946, 769, 465, 292]
+#4   x=1479 y=372 w=711 h=752   refRect: [1479, 372, 711, 752]
+#5   x=2250 y=957 w=146 h=134   refRect: [2250, 957, 146, 134]
+#6   x=2403 y=965 w=291 h=134   refRect: [2403, 965, 291, 134]
+annotated: refs/locked/S7-knot.crops.png
+
+# crop-to-panel map (critic, R2b)
+# scale anchor: ring-beast (#4, ~752 src px tall) = 160 px -> ~4.7 src px per game px; S7-knot_game.png 591x330 (the three P1 animals come out ~84 px, spec 56)
+# #1 rooster (P1) | #2 snake, split orange/indigo (P1) | #3 pig with wilted garland scraps (P1)
+# #4 P2 ring-beast wind-up (rooster bites snake, snake jaws open, pig grips the snake; rim magenta) | #5 defeat little rooster of light | #6 defeat little snake + little pig of light

@@ -1,0 +1,35 @@
+refs/locked/S8.png: 2048x2048, background #0b0a12, 25 item(s)
+#1   x=31 y=205 w=450 h=194   refRect: [31, 205, 450, 194]
+#2   x=543 y=92 w=451 h=368   refRect: [543, 92, 451, 368]
+#3   x=1055 y=122 w=451 h=338   refRect: [1055, 122, 451, 338]
+#4   x=1567 y=102 w=440 h=358   refRect: [1567, 102, 440, 358]
+#5   x=21 y=748 w=471 h=256   refRect: [21, 748, 471, 256]
+#6   x=543 y=758 w=133 h=215   refRect: [543, 758, 133, 215]
+#7   x=737 y=604 w=216 h=328   refRect: [737, 604, 216, 328]
+#8   x=1055 y=758 w=133 h=215   refRect: [1055, 758, 133, 215]
+#9   x=1106 y=614 w=92 h=93   refRect: [1106, 614, 92, 93]
+#10  x=1290 y=788 w=205 h=196   refRect: [1290, 788, 205, 196]
+#11  x=1341 y=614 w=103 h=93   refRect: [1341, 614, 103, 93]
+#12  x=1567 y=758 w=133 h=215   refRect: [1567, 758, 133, 215]
+#13  x=1792 y=563 w=205 h=420   refRect: [1792, 563, 205, 420]
+#14  x=31 y=1270 w=133 h=215   refRect: [31, 1270, 133, 215]
+#15  x=266 y=1146 w=134 h=257   refRect: [266, 1146, 134, 257]
+#16  x=543 y=1270 w=133 h=215   refRect: [543, 1270, 133, 215]
+#17  x=778 y=1095 w=113 h=379   refRect: [778, 1095, 113, 379]
+#18  x=1055 y=1044 w=461 h=452   refRect: [1055, 1044, 461, 452]
+#19  x=1567 y=1106 w=420 h=389   refRect: [1567, 1106, 420, 389]
+#20  x=31 y=1587 w=439 h=410   refRect: [31, 1587, 439, 410]
+#21  x=543 y=1782 w=133 h=215   refRect: [543, 1782, 133, 215]
+#22  x=798 y=1597 w=83 h=380   refRect: [798, 1597, 83, 380]
+#23  x=1055 y=1782 w=133 h=215   refRect: [1055, 1782, 133, 215]
+#24  x=1238 y=1566 w=206 h=309   refRect: [1238, 1566, 206, 309]
+#25  x=1566 y=1659 w=411 h=338   refRect: [1566, 1659, 411, 338]
+annotated: refs/locked/S8.crops.png
+
+# critic map (crop # -> effect). Crops 6, 8, 12, 14, 16, 21, 23 are the faint hero scale outlines (about 215 px tall = 32 game px): not art.
+# 1 dash afterimages | 2 double-jump ring (flatten to edge-on) | 3 hit sparks light (left) + heavy (right)
+# 4 Wrath rim pulse on an enemy | 5 Wrath floor line | 7 Burn marker over enemy head
+# 9 Chill marker | 10 Frozen (soul in ice) | 11 small lavender skull-mote: unassigned extra, ignore
+# 13 Resonance arcs (no bell) | 15 Mark diamond | 17 Weight chevrons | 18 Bright door glow | 19 Dull door
+# 20 heart-light full (disc) + low HP (small dark heart at right) | 22 freeing mote | 24 death dissolve into cyan motes | 25 clear-light flash
+# game scale: S8_game.png is 304x304 (hero outline = 32 px); multiply refRect by 304/2048 = 0.1484

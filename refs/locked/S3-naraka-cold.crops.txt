@@ -1,0 +1,15 @@
+refs/locked/S3-naraka-cold.png: 2752x1536, background #cccccc, 8 item(s), 24 shadow pixels ignored
+kept 1 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [285, 877, 63, 23]; if one is really a shadow, try --shadows all
+#1   x=52 y=584 w=350 h=346   refRect: [52, 584, 350, 346]
+#2   x=269 y=550 w=19 h=18   refRect: [269, 550, 19, 18]
+#3   x=453 y=751 w=356 h=179   refRect: [453, 751, 356, 179]
+#4   x=831 y=332 w=362 h=855   refRect: [831, 332, 362, 855]
+#5   x=1210 y=532 w=344 h=438   refRect: [1210, 532, 344, 438]
+#6   x=1599 y=533 w=345 h=517   refRect: [1599, 533, 345, 517]
+#7   x=2001 y=321 w=150 h=866   refRect: [2001, 321, 150, 866]
+#8   x=2201 y=722 w=500 h=162   refRect: [2201, 722, 500, 162]
+annotated: refs/locked/S3-naraka-cold.crops.png
+
+# critic map (from critic regen S3-naraka-cold-r1; game grid S3-naraka-cold_game.png 309x172 anchored on the frozen fall = 96 game px).
+# 1 brazier lit (wide iron bowl on stones) | 2 stray ember speck (ignore) | 3 same brazier out, frost-rimed (matches 1) | 4 frozen waterfall column | 5 icicles from rock overhang | 6 ice block, curled figure, coral cracks | 7 iron chain from ice-crusted ring | 8 hot spring edge-on: rock rims + flat warm-water band + steam (the regen fixed the top-down oval in c1-c3)
+# ice is violet-blue (0 cyan px)

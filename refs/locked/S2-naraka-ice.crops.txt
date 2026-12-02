@@ -1,0 +1,18 @@
+refs/locked/S2-naraka-ice.png: 2400x1792, background #c4c4c4, 9 item(s), 26083 shadow pixels ignored
+kept 1 grey region(s) as art (a pale item, not a shadow: alone, holding details or outlined): [1992, 416, 24, 12]; if one is really a shadow, try --shadows all
+#1   x=71 y=86 w=512 h=444   refRect: [71, 86, 512, 444]
+#2   x=678 y=152 w=474 h=282   refRect: [678, 152, 474, 282]
+#3   x=1248 y=164 w=504 h=258   refRect: [1248, 164, 504, 258]
+#4   x=1848 y=164 w=492 h=318   refRect: [1848, 164, 492, 318]
+#5   x=144 y=656 w=384 h=469   refRect: [144, 656, 384, 469]
+#6   x=720 y=656 w=384 h=469   refRect: [720, 656, 384, 469]
+#7   x=1260 y=830 w=486 h=138   refRect: [1260, 830, 486, 138]
+#8   x=1848 y=656 w=493 h=468   refRect: [1848, 656, 493, 468]
+#9   x=144 y=1250 w=384 h=492   refRect: [144, 1250, 384, 492]
+annotated: refs/locked/S2-naraka-ice.crops.png
+
+# critic map (from critic regen S2-naraka-ice-r2; game grid S2-naraka-ice_game.png 233x174, strip ~10.3 src px/game px).
+# 1 violet-blue lotus-ice floor, frost cap + icicles | 2 frost ledge: dark stone, lavender snow cap, icicles | 3 slick translucent ice, specular streak | 4 moon-steel rock floor, frost in cracks
+# 5 translucent ice wall face | 6 same wall with curled figure inside, coral cracks (figure is dim and small at 1x: keep the coral cracks as the read) | 7 one-way frost-capped rock ledge | 8 ice ceiling underside, icicles
+# 9 2x2 chain anchor: ring plate + 2 chains in an ice/stone block (plate drawn rusty brown: frost it)
+# no cyan (OKLab check: 0 px); don't copy 1 px dark edges (rule 2.2)
