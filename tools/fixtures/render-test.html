@@ -192,6 +192,8 @@ try {
   const lut = {};
   if (flags.deadzone !== undefined) lut.deadZone = num('deadzone');
   if (flags.ditherdist !== undefined) lut.maxDist = num('ditherdist');
+  if (flags.snaphue !== undefined) lut.hueK = num('snaphue');
+  if (flags.snaphuel !== undefined) lut.hueL = num('snaphuel');
   const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
   let restoreErr = null;
   const renderer = createRenderer(canvas, { quality: flags.q, lut, scale: num('scale', 0) || undefined, onContextLost: (e) => { if (e) restoreErr = e; } });

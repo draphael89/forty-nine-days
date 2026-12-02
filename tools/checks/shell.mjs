@@ -278,6 +278,16 @@ if (!process.argv.includes('--node')) {
       await page.eval('(__game.step(40), true)');
       i = await info(); steps.push(`wake:${i.scene}`);
       if (i.scene !== 'hub' || !i.player) problems.push(`after Wake: ${i.scene}`);
+      // the doors: hub -> Descent Gate -> day 1, then the test room's east door -> day 2 (walked, not goto)
+      await page.eval('(__game.cheat("teleport", 900, 300), __game.input.hold("right"), __game.step(60), __game.input.release("right"), __game.step(30), true)');
+      i = await info(); steps.push(`gate:${i.scene}/day${i.run?.day}`);
+      if (i.scene !== 'room' || i.run?.day !== 1) problems.push(`walking through the Descent Gate gave ${i.scene} day ${i.run?.day}`);
+      await page.eval('(__game.cheat("teleport", 1220, 300), __game.input.hold("right"), __game.step(60), __game.input.release("right"), __game.step(30), true)');
+      i = await info(); steps.push(`door:${i.scene}/day${i.run?.day}`);
+      if (i.scene !== 'room' || i.run?.day !== 2 || i.shell.save.runs !== 1) problems.push(`walking through the east door gave ${i.scene} day ${i.run?.day} runs ${i.shell.save.runs}`);
+      // control: walking LEFT from the same spot must not change the day
+      await page.eval('(__game.cheat("teleport", 1220, 300), __game.input.hold("left"), __game.step(40), __game.input.release("left"), __game.step(30), true)');
+      i = await info(); if (i.run?.day !== 2) problems.push(`CONTROL: walking away from the door changed the day to ${i.run?.day}`);
       await page.eval('__game.goto("room", { room: "test" })');
       await page.eval('(__game.cheat("hp", 0), __game.step(1), true)');
       i = await info(); if (i.shell.transition?.to !== 'death') problems.push(`hp 0 did not start the death transition (${JSON.stringify(i.shell.transition)})`);
@@ -296,7 +306,7 @@ if (!process.argv.includes('--node')) {
       await page.eval('(__game.step(40 + 180 - 60 + 30), true)');
       const offRising = await offPal();
       if (offLights || offRising) problems.push(`death frames off-palette: lights ${offLights}, rising ${offRising}`);
-      await page.eval('(__game.step(60 - 30 + 11), true)');
+      await page.eval('(__game.step(60 - 30 + 11 + 10), true)');
       i = await info(); steps.push(`reborn:${i.scene}`);
       if (i.scene !== 'hub' || i.shell.play?.dialogue?.speaker !== 'Bo' || i.shell.save.deaths !== 1) problems.push(`rebirth: ${i.scene} ${JSON.stringify(i.shell.play?.dialogue)} deaths ${i.shell.save.deaths}`);
       await page.eval('__game.cheat("menu", "pause")');
@@ -310,6 +320,85 @@ if (!process.argv.includes('--node')) {
       if (problems.length) fail('scene-flow', `${problems.join('; ')} [${steps.join(' ')}]`);
       else if (titleHash === lightsHash) fail('scene-flow', 'CONTROL PASSED: title and death frames hash the same');
       else pass('scene-flow', `${steps.join(' -> ')}; title/death frames differ; audio requests ${JSON.stringify(i.shell.audio.requests)}`);
+    });
+    // 10c. pause menu <-> loop (R3 FIXER): menu keys never replay as gameplay after an Esc resume; the
+    //      loop's pause flag is the one source of truth (harness resume closes the menu; P while the GL
+    //      context is lost opens nothing). Real CDP key events on a running loop.
+    await withBrowser({ gpu: 'swiftshader' }, async (page) => {
+      const { sleep } = await import('../cdp.mjs');
+      const KEYS = { Escape: ['Escape', 27], ArrowDown: ['ArrowDown', 40], Space: [' ', 32], KeyP: ['p', 80] };
+      const key = async (code) => {
+        const [k, vk] = KEYS[code];
+        await page.send('Input.dispatchKeyEvent', { type: 'keyDown', code, key: k, windowsVirtualKeyCode: vk });
+        await page.send('Input.dispatchKeyEvent', { type: 'keyUp', code, key: k, windowsVirtualKeyCode: vk });
+        await sleep(80);
+      };
+      await page.goto(`${server.url}index.html?scene=room&room=test&seed=7&mute=1&save=0`);
+      await page.waitFor('window.__game && window.__game.ready', 'the game to boot', 60000);
+      await page.waitFor('__game.info().tick >= 30', 'the loop to run 30 ticks', 30000);
+      // jump detector: lowest y over 1.2 s of real time after a key sequence
+      const jumpAfter = async (seq) => {
+        const y0 = (await page.eval('__game.info().player')).y;
+        await page.eval('window.__minY = 1e9; window.__iv = setInterval(() => { const p = __game.info().player; if (p) __minY = Math.min(__minY, p.y); }, 10); true');
+        for (const c of seq) await key(c);
+        // wait for 45 sim ticks (a full jump arc), not a fixed time: under load swiftshader runs few frames
+        const t0 = await page.eval('__game.info().tick');
+        await page.waitFor(`__game.info().tick >= ${t0} + 45`, '45 ticks after the keys', 30000).catch(() => null);
+        const minY = await page.eval('(clearInterval(__iv), __minY)');
+        return { y0, minY, jumped: minY < y0 - 8 };
+      };
+      const problems = [];
+      const menuSeq = await jumpAfter(['Escape', 'ArrowDown', 'Space', 'Escape', 'Escape']);
+      const st = await page.eval('({ paused: __game.paused(), menu: __game.info().shell.menu.pause })');
+      if (menuSeq.jumped) problems.push(`Esc, Down, Space (Settings), Esc, Esc resume made the hero jump (y ${menuSeq.y0} -> ${menuSeq.minY})`);
+      if (st.paused || st.menu) problems.push(`after the Esc resume: paused ${st.paused}, menu ${st.menu}`);
+      // key pause, then a harness resume: the menu must close with it
+      await key('KeyP');
+      const opened = await page.eval('__game.info().shell.menu.pause');
+      await page.eval('(__game.pause(false), true)');
+      await page.waitFor('!__game.info().shell.menu.pause', 'the menu to close after a harness resume', 5000).catch(() => null);
+      const afterHarness = await page.eval('({ paused: __game.paused(), menu: __game.info().shell.menu.pause })');
+      if (!opened) problems.push('P did not open the pause menu');
+      if (afterHarness.paused || afterHarness.menu) problems.push(`P then __game.pause(false): paused ${afterHarness.paused}, menu still ${afterHarness.menu}`);
+      // control: Space pressed in play (not in the menu) must jump, so the detector can see a jump
+      const ctl = await jumpAfter(['Space']);
+      // P while the context is lost opens no menu; after restore the loop runs with no menu
+      // (swiftshader rebuilds shaders for a few seconds after a restore: wait for ticks, not a fixed sleep)
+      await page.eval('(() => { window.__gl = document.getElementById("game").getContext("webgl2"); window.__lose = __gl.getExtension("WEBGL_lose_context"); __lose.loseContext(); return true; })()');
+      await page.waitFor('__game.info().render.lost === true', 'the context loss to land', 15000);
+      await key('KeyP');
+      const lostMenu = await page.eval('__game.info().shell.menu.pause');
+      // a frame read while lost must fail loudly, not return a black frame that hashes like any other lost frame
+      const lostHash = await page.eval('__game.hash()').then((h) => `returned ${h}`, (e) => (/context is lost/.test(String(e)) ? 'threw' : `threw ${e}`));
+      await page.eval('(__lose.restoreContext(), true)');
+      await page.waitFor('!__gl.isContextLost() && document.getElementById("ctx-lost").hidden', 'context restore', 15000);
+      const t0 = await page.eval('__game.info().tick');
+      await page.waitFor(`__game.info().tick > ${t0} + 20`, 'ticks after restore', 30000).catch(() => null);
+      const restored = await page.eval('({ paused: __game.paused(), menu: __game.info().shell.menu.pause })');
+      if (lostMenu) problems.push('P while the context was lost opened the pause menu');
+      if (lostHash !== 'threw') problems.push(`__game.hash() while the context was lost ${lostHash}`);
+      const restoredHash = await page.eval('__game.hash()').catch((e) => `threw ${e}`);
+      if (!/^[0-9a-f]{8}$/.test(String(restoredHash))) problems.push(`CONTROL: __game.hash() after restore gave ${restoredHash}`);
+      if (restored.paused || restored.menu) problems.push(`after restore: paused ${restored.paused}, menu ${restored.menu}`);
+      const errs = page.errors.slice();
+      if (errs.length) problems.push(`page errors: ${errs.slice(0, 3).join(' | ')}`);
+      if (problems.length) fail('pause-resume', problems.join('; '));
+      else if (!ctl.jumped) fail('pause-resume', `CONTROL PASSED: Space in play did not register as a jump (y ${ctl.y0} -> ${ctl.minY}), so the detector is blind`);
+      else pass('pause-resume', `menu keys (Down, Space, Esc) then Esc resume: no jump (y ${menuSeq.y0} min ${menuSeq.minY}); P then __game.pause(false) closes the menu; P while the context is lost opens none, hash() while lost throws (after restore it works), and the loop runs after restore; Space-in-play control jumped (y ${ctl.y0} -> ${ctl.minY})`);
+    });
+    // 10d. saved Quality applies when the URL names none (R3 FIXER: parseFlags' default 'med' used to win);
+    //      q= in the URL wins over it (control); save=0 ignores storage
+    await withBrowser({ gpu: 'swiftshader' }, async (page) => {
+      const boot = async (q) => { await page.goto(`${server.url}index.html?paused=1&scene=room&room=test&seed=7${q}`); await page.waitFor('window.__game && window.__game.ready', 'the game to boot', 60000); return page.eval('__game.perf().quality'); };
+      await boot('');
+      await page.eval('(async () => { const m = await import("./src/game/settings.js"); const st = m.createSettingsStore(); const s = st.load(); s.quality = "low"; return st.save(s); })()');
+      const saved = await boot(''), url = await boot('&q=high'), mem = await boot('&save=0');
+      const errs = page.errors.slice();
+      if (errs.length) fail('saved-quality', `page errors: ${errs.slice(0, 3).join(' | ')}`);
+      else if (saved !== 'low') fail('saved-quality', `saved 'low', reload without q -> renderer runs ${saved}`);
+      else if (url !== 'high') fail('saved-quality', `CONTROL: q=high in the URL gave ${url}`);
+      else if (mem !== 'med') fail('saved-quality', `save=0 still read the saved quality (${mem})`);
+      else pass('saved-quality', `saved 'low' + reload without q -> ${saved}; q=high in the URL -> ${url} (control); save=0 ignores storage -> ${mem}`);
     });
   } finally { await server.close(); }
 }

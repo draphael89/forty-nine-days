@@ -221,6 +221,55 @@ const fy = (p) => p.y + p.ry; // float top
   else pass('one-way', 'rose through and landed on top; stood 120 ticks without moving; down+jump dropped to the floor; solid-platform, no-platform and jump-without-down controls behaved differently');
 }
 
+// ---- 4b. One-way: rising feet that line up with a one-way top are NOT a landing (R3 fix) ---------------
+{
+  // a held jump from the floor under a one-way N rows up; the old contacts() (no vy test) is the control
+  const oldContacts = function (map) {
+    const solidBelow = this.collideAt(map, this.x, this.y + 1);
+    this.onOneWay = !solidBelow && this.oneWayUnder(map, this.x, this.y);
+    this.grounded = solidBelow || this.onOneWay;
+    this.wallL = this.collideAt(map, this.x - 1, this.y); this.wallR = this.collideAt(map, this.x + 1, this.y);
+    this.ceiling = this.collideAt(map, this.x, this.y - 1); this.riding = null;
+  };
+  const rise = (rowsUp, old) => {
+    const m = new Tilemap(40, 20);
+    for (let x = 0; x < 40; x++) m.set(x, 19, TK.SOLID, 1);
+    for (let x = 5; x < 15; x++) m.set(x, 19 - rowsUp, TK.ONEWAY, 4);
+    const r = rig(m, 160, 304);
+    if (old) r.p.contacts = oldContacts;
+    let risingGrounded = 0;
+    r.input.script.hold('jump');
+    r.run(60, () => { if (r.p.grounded && r.p.vy < 0) risingGrounded++; });
+    const lands = r.log.filter((e) => e[0] === 'player:land');
+    return { risingGrounded, lands: lands.length, landVy: lands.map((e) => e[3] | 0) };
+  };
+  const res = [3, 4, 5].map((n) => rise(n, false)), ctl = rise(4, true);
+  const bad = res.filter((x) => x.risingGrounded || x.lands !== 1);
+  if (bad.length) fail('one-way-rise', `grounded while rising or extra landings: ${JSON.stringify(res)}`);
+  else if (!(ctl.risingGrounded > 0 || ctl.lands > 1)) fail('one-way-rise', `CONTROL PASSED: the old contacts() (no vy test) gave no mid-rise landing (${JSON.stringify(ctl)})`);
+  else pass('one-way-rise', `held jump under one-ways 3/4/5 rows up: 0 grounded-while-rising ticks, exactly 1 land each; old-contacts control landed ${ctl.lands}x (vy ${ctl.landVy.join('/')}) with ${ctl.risingGrounded} grounded-while-rising ticks`);
+}
+
+// ---- 4c. Coyote: a ground jump on airborne tick T.coyote (6) works, tick 7 does not ----------------------
+{
+  // walk right off a ledge; airborne tick 1 = the first tick that STARTS with grounded false
+  const ledge = () => { const m = new Tilemap(40, 20); for (let x = 0; x < 12; x++) m.set(x, 10, TK.SOLID, 1); for (let x = 0; x < 40; x++) m.set(x, 19, TK.SOLID, 1); return m; };
+  const tryAt = (k) => {
+    const r = rig(ledge(), 150, 160);
+    r.input.script.hold('right');
+    let guard = 0;
+    while (r.p.grounded && guard++ < 300) r.tick();      // the leave tick ends with grounded false
+    for (let i = 1; i < k; i++) r.tick();                 // airborne ticks 1..k-1 without jump
+    r.input.script.tap('jump'); r.tick();                 // press on airborne tick k
+    return r.p.lastJump;
+  };
+  const got = [1, 2, 3, 4, 5, 6, 7, 8].map(tryAt);
+  const want = got.map((_, i) => (i + 1 <= TUNING.coyote ? 'ground' : 'double'));
+  if (got.join() !== want.join()) fail('coyote', `airborne ticks 1..8 gave ${got.join(' ')} (want ground on 1..${TUNING.coyote}, double after)`);
+  else if (tryAt(TUNING.coyote + 1) === 'ground') fail('coyote', 'CONTROL PASSED: tick 7 also ground-jumped');
+  else pass('coyote', `ground jump allowed on airborne ticks 1..${TUNING.coyote} (DESIGN_LOCK coyote_time ${JT.coyote_time.value} f), tick ${TUNING.coyote + 1} falls back to the double jump (control)`);
+}
+
 // ---- 5. Dash: distance, i-frames, cooldown, one air dash per airtime --------------------------------
 {
   const dashOnce = (T) => {
@@ -479,22 +528,27 @@ const fy = (p) => p.y + p.ry; // float top
     const P = createParticles({ seed, capacity: cap });
     const ids = Object.entries(PRESETS).map(([n, d]) => P.define(n, d));
     let maxCount = 0, inside = 0, drawn = 0;
-    const r = { particle() { drawn++; } };
+    // the renderer clamps emissive to 0..1 and stores a byte (renderer.js rect): mirror that here
+    const eBytes = new Set(), eCtl = new Set(); let eMin = Infinity, eMax = -Infinity;
+    const toByte = (e) => Math.round(Math.max(0, Math.min(1, e)) * 255);
+    const r = { particle(x, y, layer, color, e = 0) { drawn++; eMin = Math.min(eMin, e); eMax = Math.max(eMax, e); eBytes.add(toByte(e)); if (e > 0) eCtl.add(toByte(Math.round(e * 255) | 0)); } };
     for (let t = 0; t < 900; t++) {
       if (t % 9 === 0) for (const id of ids) P.emit(id, 200 + (t % 120), 280, 6, t % 2 ? 1 : -1);
       P.update(DT, map, t);
       maxCount = Math.max(maxCount, P.count);
       for (let i = 0; i < P.count; i++) if (map.solidAt(P.x[i], P.y[i])) inside++;
-      if (t === 899) P.draw(r);
+      if (t === 899) { drawn = 0; P.draw(r); } else if (t % 3 === 0) { const d0 = drawn; P.draw(r); drawn = d0; }
     }
-    return { d: P.digest(), maxCount, inside, drawn, count: P.count, dropped: P.dropped };
+    return { d: P.digest(), maxCount, inside, drawn, count: P.count, dropped: P.dropped, eMin, eMax, eDistinct: eBytes.size, eCtlDistinct: eCtl.size };
   };
   const a = run(5), b = run(5), c = run(6), small = run(5, 64);
   if (a.d !== b.d) fail('particles', 'seed 5 gave two different states');
   else if (a.d === c.d) fail('particles', 'CONTROL PASSED: seed 6 equals seed 5');
   else if (small.maxCount > 64 || !small.dropped) fail('particles', `capacity 64: max ${small.maxCount}, dropped ${small.dropped}`);
   else if (a.drawn !== a.count) fail('particles', `draw submitted ${a.drawn} of ${a.count}`);
-  else pass('particles', `6 presets, 900 ticks: deterministic (digest ${a.d.toString(16)}), seed-6 control differs, capacity respected (64-cap run dropped ${small.dropped}), draw submits every live particle; ${a.inside} particle-ticks inside solids (bounce/stick types may rest on a face)`);
+  else if (!(a.eMax <= 1 && a.eMin >= 0 && a.eDistinct > 10)) fail('particles', `emissive passed to renderer.particle is not a 0..1 fade: min ${a.eMin} max ${a.eMax}, ${a.eDistinct} distinct bytes after the renderer's clamp`);
+  else if (a.eCtlDistinct > 2) fail('particles', `CONTROL PASSED: the old byte units (e|0) clamped to 0..1 still gave ${a.eCtlDistinct} distinct bytes`);
+  else pass('particles', `6 presets, 900 ticks: deterministic (digest ${a.d.toString(16)}), seed-6 control differs, capacity respected (64-cap run dropped ${small.dropped}), draw submits every live particle with emissive in 0..1 (${a.eDistinct} distinct emissive bytes over lives; old byte-unit control ${a.eCtlDistinct}); ${a.inside} particle-ticks inside solids (bounce/stick types may rest on a face)`);
 }
 
 // ---- 12. Animator state names: a scripted course visits every state ---------------------------------------
@@ -533,7 +587,9 @@ const fy = (p) => p.y + p.ry; // float top
   const { parseRoom } = await import('../../src/engine/world/room.js');
   const testRoom = (await import('../../src/game/rooms/test/test_room.js')).default;
   const room = parseRoom(testRoom), s = room.spawns.start;
-  const run = (ctlFactory) => {
+  // exactly what scenes/play.js passes: its own partial placeholder TUNING and, while locked, NULL_INPUT
+  const { TUNING: PLAY_TUNING, NULL_INPUT } = await import('../../src/game/scenes/play.js');
+  const run = (ctlFactory, lockEvery = 0) => {
     const p = new Mover({ x: Math.round(s.x - 6), y: Math.round(s.y - 28), w: 12, h: 28 });
     Object.assign(p, { facing: 1, coyote: 0, jumping: false, landed: false, state: 'idle', hp: 100, maxHp: 100, iframes: 0, prevX: 0, prevY: 0 });
     p.depenetrate(room.map, 32); p.contacts(room.map);
@@ -544,22 +600,28 @@ const fy = (p) => p.y + p.ry; // float top
       if (rng.chance(0.08)) input.script.hold('jump', rng.int(1, 20));
       if (rng.chance(0.02)) input.script.tap('dash');
       input.update();
-      try { c.update(p, input, room.map, DT, bus); } catch { errs++; }
+      const inp = lockEvery && t % lockEvery < 20 ? NULL_INPUT : input;
+      try { c.update(p, inp, room.map, DT, bus); } catch { errs++; }
       if (p.iframes > 0) p.iframes--;
       if (p.embedded(room.map)) inside++;
       maxX = Math.max(maxX, p.x);
-      if (p.y > room.pxH + 64) { p.x = Math.round(s.x - 6); p.y = Math.round(s.y - 28); p.vx = p.vy = 0; }
+      if (p.y > room.pxH + 64 || p.x > room.pxW) { p.x = Math.round(s.x - 6); p.y = Math.round(s.y - 28); p.vx = p.vy = 0; p.rx = p.ry = 0; }
     }
     return { inside, maxX, errs, fields: p.ctl === true && typeof p.dashCooldown === 'number' };
   };
-  const r = run(() => createPlayerController());
+  const r = run(() => createPlayerController(PLAY_TUNING), 200);
   const ctl = run(() => ({ update(p) { p.x += 3; } })); // a 'controller' that ignores collision: must be caught inside the wall
-  if (r.errs) fail('controller-drop-in', `${r.errs} ticks threw`);
+  // control 2: play.js's TUNING really is partial (reading a nested key the controller needs throws), so the
+  // pass above exercised resolveTuning rather than a complete object
+  let unresolvedThrows = false;
+  try { const ctor = PLAY_TUNING.plunge.bounceOnHitPx; void ctor; } catch { unresolvedThrows = true; }
+  if (!unresolvedThrows) fail('controller-drop-in', 'CONTROL: play.js TUNING unexpectedly has plunge (the merge is untested)');
+  else if (r.errs) fail('controller-drop-in', `${r.errs} ticks threw`);
   else if (!r.fields) fail('controller-drop-in', 'controller fields were not initialised on a spine-shaped body');
   else if (r.inside) fail('controller-drop-in', `inside a solid on ${r.inside} ticks`);
   else if (r.maxX < 40 * 16) fail('controller-drop-in', `only reached x ${r.maxX} (the wall at column 34 needs jumps)`);
   else if (!ctl.inside) fail('controller-drop-in', 'CONTROL PASSED: a collision-blind controller was never inside a solid');
-  else pass('controller-drop-in', `3000 ticks in the R3 test room on a spine-shaped body: fields self-initialised, never inside a solid, got past the column-34 wall (max x ${r.maxX}); collision-blind control caught`);
+  else pass('controller-drop-in', `3000 ticks in the R3 test room with play.js's own partial TUNING (no plunge/dash/wall keys; resolveTuning fills them) and its NULL_INPUT while locked, on a spine-shaped body: fields self-initialised, never inside a solid, got past the column-34 wall (max x ${r.maxX} in a ${room.pxW} px room); collision-blind control caught; play.js TUNING confirmed partial`);
 }
 
 if (failed) { console.log(`phys: ${failed} check(s) failed`); process.exit(1); }

@@ -1,0 +1,104 @@
+{
+  "model": "blackforestlabs/flux-3-max/keyframes-to-video",
+  "kind": "video",
+  "request_id": "01a234d1-076a-7882-be4d-54debc5845a9",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure is small in the frame (about 45% of the frame height) and stays horizontally centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts; the camera never follows the figure up or down. Orthographic-looking flat framing. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur, no motion lines. Even neutral studio light.\nAction: the plain colour-coded mannequin (white head, grey torso, orange near arm, red near leg, light blue far arm, dark blue far leg, flat colours that never change) does a vertical jump straight up on the spot: it crouches, springs up with the body stretched and arms thrown up, tucks its knees at the top of the jump, falls with the arms raised and the legs reaching down, lands in a deep squash crouch, stands up, then does a second, quicker jump.\nThe keyframes are the standing, crouch, rising, top-of-jump tuck and falling poses of the jump; move smoothly between them with snappy, weighty timing: fast off the ground, a brief hang at the top, a fast fall.\nThe limbs keep their colours and lengths. Nothing else moves.\n",
+    "keyframes": [
+      {
+        "frame_index": 0,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c2/yJngUWNF3JYHHL9Mdr-D2_ref-1f4f0e967d97.png"
+      },
+      {
+        "frame_index": 10,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c2/muDNEbI69ZbByXQT4JFQg_ref-6974b557923b.png"
+      },
+      {
+        "frame_index": 20,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c3/-tpey4qVY9PxyJ4eHdp0n_ref-7f5274eacc01.png"
+      },
+      {
+        "frame_index": 32,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c3/smjhcRe9OMhrlrKXrVnSe_ref-fa0d36571a40.png"
+      },
+      {
+        "frame_index": 44,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c3/Lp8b2y0OaSFA7nNOQImn-_ref-5be44c3103f5.png"
+      },
+      {
+        "frame_index": 56,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c2/muDNEbI69ZbByXQT4JFQg_ref-6974b557923b.png"
+      },
+      {
+        "frame_index": 70,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c2/yJngUWNF3JYHHL9Mdr-D2_ref-1f4f0e967d97.png"
+      },
+      {
+        "frame_index": 82,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c2/muDNEbI69ZbByXQT4JFQg_ref-6974b557923b.png"
+      },
+      {
+        "frame_index": 92,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c3/-tpey4qVY9PxyJ4eHdp0n_ref-7f5274eacc01.png"
+      },
+      {
+        "frame_index": 104,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1c3/smjhcRe9OMhrlrKXrVnSe_ref-fa0d36571a40.png"
+      }
+    ],
+    "duration": 5,
+    "aspect_ratio": "16:9",
+    "resolution": "720p",
+    "generate_audio": false,
+    "reasoning_level": "low",
+    "seed": 101
+  },
+  "schema_source": "local",
+  "est_usd": 0.56,
+  "est_source": "--est",
+  "est_detail": "no entry for blackforestlabs/flux-3-max/keyframes-to-video in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:34:03.714Z",
+  "timings": {
+    "total_s": 40.787,
+    "queue_s": 0.42,
+    "inference_s": 32.74000000953674
+  },
+  "billable_units": "10",
+  "completed_at": "2026-12-02T03:34:44.647Z",
+  "actual_usd": 0.5525,
+  "live_unit_price": {
+    "unit_price": 0.05525,
+    "unit": "seconds"
+  },
+  "seed": 101,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1c6/b_ZLdrD8yNrx6PjIJAlIT_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "b_ZLdrD8yNrx6PjIJAlIT_alligator.mp4",
+      "width": 1280,
+      "height": 704
+    }
+  ],
+  "out_files": [
+    "refs/video/jump/flux3max-kf-mq-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1c6/b_ZLdrD8yNrx6PjIJAlIT_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "b_ZLdrD8yNrx6PjIJAlIT_alligator.mp4",
+      "file_size": 1492276,
+      "width": 1280,
+      "height": 704,
+      "fps": 24,
+      "duration": 5.041666666666667,
+      "num_frames": 121
+    },
+    "seed": 101,
+    "timings": {
+      "inference": 10.647325242003717
+    }
+  }
+}

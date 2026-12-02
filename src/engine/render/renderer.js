@@ -1,0 +1,924 @@
+// WebGL2 renderer (rendering.md §9). Owner: RENDER (R3; deepens the spine behind the same API).
+// Passes per frame (Medium tier):
+//   0. polar    1D polar shadow rows for up to 16 shadow-casting lights, ONLY rows that are dirty
+//               (new light key, moved light, occluders changed, context restored)
+//   1. gbuffer  instanced atlas batch -> G0 albedo+material, G1 height/emissive/normal,
+//               G2 (layer, 0, z), depth16 from the layer/z key
+//   2. light    Lights UBO (32 point/spot lights + sun) with material spec/gloss/rim/flags,
+//               polar shadows (skin), sky-map sun shadows, hue shoulder -> lit (RGBA16F | RGBA8 /2)
+//   3. bloom    half-res extract (world-anchored mod 16) + dual-Kawase down/up chain (2-4 levels)
+//   4. composite saturation squash, per-layer fog + horizon gradient, foreground darkening,
+//               analytic shafts + dust in air, bloom (BEFORE the snap), realm grade, vignette
+//   5. snap     OKLab LUT (worker-built, cached), per-layer world-anchored Bayer, dead zone
+//   6. hud      own 640x360 target, never shaken, unsnapped
+//   7. present  whole-number scale, 642x362 margin, per-layer fractional shifts (Medium/High)
+// Room-static work (synchronous, deterministic): occluder mask (R8, world space) and the sky
+// map (R32F columns) are built on the CPU in setRoom / on the first frame after setEnv.
+// capture(view) re-runs passes 1-5 from the SAME lists, so every view comes from one sim frame.
+// Context loss: every GL resource is rebuilt on 'webglcontextrestored' from CPU copies.
+// Pass skeleton adapted from the user's pixel-arpg-starter (src/engine/renderer.js).
+
+import {
+  VS_INSTANCE, FS_GBUFFER, FS_HUD, VS_QUAD, FS_POLAR, FS_LIGHT, FS_BLOOM_EXTRACT, FS_BLOOM_DOWN, FS_BLOOM_UP,
+  FS_COMPOSITE, FS_SNAP, FS_PRESENT, MAX_LIGHTS, VIEW,
+} from './shaders.js';
+import { createAtlas } from './atlas.js';
+import { buildLut, runtimePalette, paletteKey, LUT_SIZE, LUT_DEFAULTS } from './lut.js';
+import { LAYER, LAYER_COUNT, TARGET_W, TARGET_H, VIEW_W, VIEW_H, MARGIN, DEFAULT_PARALLAX } from './layers.js';
+import { LOOK_DEFAULTS as LOOK, lookFromSearch, mergeLook, qualityOf } from './look.js';
+import { createLightSet, createShadowSlots, flickerFactor, UBO_FLOATS, MAX_SHADOW_ROWS, POINT_CONE } from './lights.js';
+import { buildOccluderMask, buildSkyMap, sunDirFromAngle, SKY_TEX_W, SKY_NO_HIT } from './shading.js';
+import { materialTable } from '../art/materials.js';
+import { paletteFor, REALM_SETS } from '../art/palette.js';
+import { fnv1aHex } from '../core/math.js';
+
+/** Public debug views (HARNESS.md names + RENDER extras). */
+export const VIEWS = Object.freeze(['final', 'lit', 'albedo', 'normal', 'height', 'emissive', 'light', 'shadow', 'fog', 'layer', 'material', 'occluder', 'depth', 'bloom']);
+/** @type {Record<string, number>} includes the internal 'layerid' view used by checks */
+const VIEW_CODE = VIEW;
+
+/** Look defaults (no blind verdict yet; see look.js). Re-exported for the spine's importers. */
+export const LOOK_DEFAULTS = LOOK;
+
+/** Instance flag bits (word 3, bits 16..31). */
+export const IF = Object.freeze({ FLIP_X: 1, SOLID: 2 });
+
+const WORDS = 6;
+const WHITE_NO_EMIT = 0x00ffffff;
+const CHUNK = 256;
+const BLOOM_PAD = 16;
+
+/**
+ * @typedef {import('./atlas.js').Region} Region
+ * @typedef {{ region: Region, x: number, y: number, layer: number, z?: number, flipX?: boolean, flash?: number, flashAmt?: number, tint?: number, emissive?: number }} SpriteInst
+ * @typedef {{ x: number, y: number, z?: number, radius: number, color: number, intensity: number, flicker?: number, castsShadow?: boolean, kind?: string, id?: number, angle?: number, cone?: number, soft?: number }} LightInst
+ *   world px (play layer); z px toward the camera; flicker 0..1 (deterministic from the frame tick).
+ *   Spot lights: kind 'spot' (or any `angle`): angle deg (screen, y down: 90 = straight down),
+ *   cone = half-angle deg (default 30), soft = edge width deg (default 8).
+ * @typedef {{ angle: number, color: number | string, intensity: number }} SunInst angle: DESIGN_LOCK key angle_deg (y-up maths, 270 = down)
+ */
+
+/**
+ * @param {HTMLCanvasElement} canvas
+ * @param {{ look?: Record<string, any>, lut?: { deadZone?: number, maxDist?: number, hueK?: number, hueL?: number }, quality?: string, scale?: number,
+ *           urlLook?: boolean, lutWorker?: boolean, onContextLost?: (err?: any) => void, onContextRestored?: () => void }} [opts]
+ */
+export function createRenderer(canvas, opts = {}) {
+  const gl = /** @type {WebGL2RenderingContext} */ (canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, stencil: false, premultipliedAlpha: false, preserveDrawingBuffer: false, powerPreference: 'high-performance' }));
+  if (!gl) throw new Error('This browser has no WebGL2.');
+  const loseExt = gl.getExtension('WEBGL_lose_context');
+  const urlLook = opts.urlLook !== false && typeof location !== 'undefined' ? lookFromSearch(location.search) : {};
+  const look = mergeLook(urlLook, opts.look);
+  const lutOpts = { ...LUT_DEFAULTS, ...(opts.lut ?? {}) };
+  let quality = qualityOf(opts.quality);
+  let lost = false;
+  const matTable = materialTable();
+
+  // ---- CPU state (survives context loss) -----------------------------------------------
+  const layerCam = new Int32Array(LAYER_COUNT * 2);
+  const zeroCam = new Int32Array(LAYER_COUNT * 2);
+  const shiftArr = new Int32Array(LAYER_COUNT * 2);
+  const cam = { x: 0, y: 0 };
+  let tick = 0, view = 'final', hudOn = true, fade = 0;
+  const env = {
+    ambient: new Float32Array([0.3, 0.3, 0.4]), voidColor: new Float32Array([0.04, 0.04, 0.07]),
+    fogColor: new Float32Array([0.13, 0.16, 0.29]), fgColor: new Float32Array([0.04, 0.05, 0.1]),
+    fogAmt: new Float32Array([0.7, 0.45, 0.2, 0.12, 0, 0, 0, 0.7]),
+    parallax: DEFAULT_PARALLAX.map((p) => [p[0], p[1]]),
+    voidInt: 0x0b0c1a,
+    gain: new Float32Array([1, 1, 1]), lift: new Float32Array([0, 0, 0]),
+    bloomK: /** @type {number} */ (look.bloomK),
+  };
+  const sun = { on: false, dirX: 0, dirY: 1, col: new Float32Array(3), toL: new Float32Array(3), override: /** @type {SunInst | null | undefined} */ (undefined), envKey: /** @type {any} */ (null) };
+  /** @type {{ layer: number, x: number, y: number, w: number, h: number, region: Region }[]} */
+  let chunks = [];
+  /** @type {{ layer: number, buf: any, x: number, y: number }[]} */
+  let roomLayers = [];
+  /** @type {import('./shading.js').OccMask | null} */
+  let occ = null;
+  /** @type {ReturnType<typeof buildSkyMap> | null} */
+  let sky = null;
+  let skyDirty = true;
+  let palette = /** @type {number[]} */ ([]);
+  /** @type {{ lut: Uint8Array, palette: number[], source: string } | null} */
+  let lutEntry = null;
+  /** @type {Map<string, { lut: Uint8Array, palette: number[], source: string }>} */
+  const lutCache = new Map();
+  /** @type {Map<string, Promise<void>>} */
+  const lutPending = new Map();
+  /** @type {any} */
+  let paletteInfo = null;
+  const lights = createLightSet();
+  const slots = createShadowSlots(MAX_SHADOW_ROWS);
+  const uboData = new Float32Array(UBO_FLOATS);
+  const plData = new Float32Array(MAX_SHADOW_ROWS * 4);
+  const fogArr = new Float32Array(8), satArr = new Float32Array(3), airArr = new Float32Array(5), bandArr = new Float32Array(8);
+  let roomH = 0; // play-layer room height in px (world-anchored fog band, R3 FIXER)
+  const CLEAR0 = new Float32Array([0, 0, 0, 0]), CLEAR1 = new Float32Array([0, 0, 0.5, 0.5]), CLEAR2 = new Float32Array([1, 0, 0, 0]), CLEARD = new Float32Array([1]);
+
+  const stats = {
+    drawCalls: 0, lights: 0, instances: 0, chunks: 0, quality: quality.name, scale: 1, floatTargets: false, lost: false,
+    shadowLights: 0, polarRebuilds: 0, polarRebuildsTotal: 0, sun: false, sky: false, bloomLevels: quality.bloomLevels,
+    rc: quality.rc, restores: 0, lutSource: 'none', lutWorker: 'idle', occluder: /** @type {any} */ (null),
+  };
+
+  // ---- GPU resources (rebuilt on context restore) ------------------------------------------
+  function program(vs, fs, name) {
+    const sh = (type, src) => {
+      const s = /** @type {WebGLShader} */ (gl.createShader(type));
+      gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS) && !gl.isContextLost()) throw new Error(`${name} shader: ${gl.getShaderInfoLog(s)}`);
+      return s;
+    };
+    const p = /** @type {WebGLProgram} */ (gl.createProgram());
+    gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+    gl.linkProgram(p);
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS) && !gl.isContextLost()) throw new Error(`${name} link: ${gl.getProgramInfoLog(p)}`);
+    /** @type {Record<string, WebGLUniformLocation | null>} */
+    const cache = {};
+    /** @param {string} n */
+    const u = (n) => { let l = cache[n]; if (l === undefined) l = cache[n] = gl.getUniformLocation(p, n); return l; };
+    return { p, u };
+  }
+  function tex2d(w, h, internal, format, type, data = null, filter = gl.NEAREST) {
+    const t = /** @type {WebGLTexture} */ (gl.createTexture());
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texImage2D(gl.TEXTURE_2D, 0, internal, w, h, 0, format, type, data);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, filter);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+    return t;
+  }
+  function fbo(textures, depth = null) {
+    const fb = gl.createFramebuffer();
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    textures.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0));
+    if (depth) gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, depth);
+    gl.drawBuffers(textures.map((_, i) => gl.COLOR_ATTACHMENT0 + i));
+    const st = gl.checkFramebufferStatus(gl.FRAMEBUFFER);
+    if (st !== gl.FRAMEBUFFER_COMPLETE && !gl.isContextLost()) throw new Error(`framebuffer incomplete: 0x${st.toString(16)}`);
+    return fb;
+  }
+  const half = (n) => Math.ceil(n / 2);
+
+  function initGpu() {
+    const floatTargets = !!(gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+    stats.floatTargets = floatTargets;
+    const P = {
+      gbuf: program(VS_INSTANCE, FS_GBUFFER, 'gbuffer'),
+      hud: program(VS_INSTANCE, FS_HUD, 'hud'),
+      polar: program(VS_QUAD, FS_POLAR, 'polar'),
+      light: program(VS_QUAD, FS_LIGHT, 'light'),
+      bex: program(VS_QUAD, FS_BLOOM_EXTRACT, 'bloom-extract'),
+      bdown: program(VS_QUAD, FS_BLOOM_DOWN, 'bloom-down'),
+      bup: program(VS_QUAD, FS_BLOOM_UP, 'bloom-up'),
+      comp: program(VS_QUAD, FS_COMPOSITE, 'composite'),
+      snap: program(VS_QUAD, FS_SNAP, 'snap'),
+      present: program(VS_QUAD, FS_PRESENT, 'present'),
+    };
+    const blockIdx = gl.getUniformBlockIndex(P.light.p, 'Lights');
+    gl.uniformBlockBinding(P.light.p, blockIdx, 0);
+    const ubo = gl.createBuffer();
+    gl.bindBuffer(gl.UNIFORM_BUFFER, ubo);
+    gl.bufferData(gl.UNIFORM_BUFFER, UBO_FLOATS * 4, gl.DYNAMIC_DRAW);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+
+    const RGBA8 = [gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE];
+    const HDR = floatTargets ? [gl.RGBA16F, gl.RGBA, gl.HALF_FLOAT] : RGBA8;
+    const g0 = tex2d(TARGET_W, TARGET_H, ...RGBA8), g1 = tex2d(TARGET_W, TARGET_H, ...RGBA8), g2 = tex2d(TARGET_W, TARGET_H, ...RGBA8);
+    const depthRb = gl.createRenderbuffer();
+    gl.bindRenderbuffer(gl.RENDERBUFFER, depthRb);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT16, TARGET_W, TARGET_H);
+    const fbG = fbo([g0, g1, g2], depthRb);
+    const litTex = tex2d(TARGET_W, TARGET_H, ...HDR), fbLit = fbo([litTex]);
+    const compTex = tex2d(TARGET_W, TARGET_H, ...HDR), fbComp = fbo([compTex]);
+    const outTex = tex2d(TARGET_W, TARGET_H, ...RGBA8), fbOut = fbo([outTex]);
+    const hudTex = tex2d(VIEW_W, VIEW_H, ...RGBA8), fbHud = fbo([hudTex]);
+    const matTex = tex2d(256, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, matTable);
+    // bloom levels: level 1 = half of the padded target; LINEAR for the Kawase taps
+    /** @type {{ w: number, h: number, down: WebGLTexture, fbDown: WebGLFramebuffer | null, up: WebGLTexture | null, fbUp: WebGLFramebuffer | null }[]} */
+    const bloom = [];
+    let bw = half(TARGET_W + BLOOM_PAD), bh = half(TARGET_H + BLOOM_PAD);
+    for (let i = 0; i < 4; i++) {
+      const down = tex2d(bw, bh, ...HDR, null, gl.LINEAR);
+      const up = i < 3 ? tex2d(bw, bh, ...HDR, null, gl.LINEAR) : null;
+      bloom.push({ w: bw, h: bh, down, fbDown: fbo([down]), up, fbUp: up ? fbo([up]) : null });
+      bw = half(bw); bh = half(bh);
+    }
+    const lutTex = /** @type {WebGLTexture} */ (gl.createTexture());
+    gl.bindTexture(gl.TEXTURE_3D, lutTex);
+    gl.texStorage3D(gl.TEXTURE_3D, 1, gl.RGBA8, LUT_SIZE, LUT_SIZE, LUT_SIZE);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_3D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    const vbo = gl.createBuffer();
+    const vaoInst = gl.createVertexArray();
+    gl.bindVertexArray(vaoInst);
+    gl.bindBuffer(gl.ARRAY_BUFFER, vbo);
+    gl.enableVertexAttribArray(0); gl.vertexAttribIPointer(0, 4, gl.UNSIGNED_INT, WORDS * 4, 0); gl.vertexAttribDivisor(0, 1);
+    gl.enableVertexAttribArray(1); gl.vertexAttribIPointer(1, 2, gl.UNSIGNED_INT, WORDS * 4, 16); gl.vertexAttribDivisor(1, 1);
+    const vaoQuad = gl.createVertexArray();
+    gl.bindVertexArray(null);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    return {
+      P, ubo, g0, g1, g2, fbG, litTex, fbLit, compTex, fbComp, outTex, fbOut, hudTex, fbHud, matTex, bloom, lutTex, vbo, vaoInst, vaoQuad,
+      store: floatTargets ? 1 : 0.5,
+      palTex: tex2d(1, 1, ...RGBA8),
+      occTex: tex2d(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1)),
+      skyTex: tex2d(1, 1, gl.R32F, gl.RED, gl.FLOAT, new Float32Array([SKY_NO_HIT])),
+      polarTex: /** @type {WebGLTexture | null} */ (null), fbPolar: /** @type {WebGLFramebuffer | null} */ (null), polarA: 0,
+    };
+  }
+  let G = initGpu();
+  const atlas = createAtlas(gl, { pageSize: 2048 });
+  const maxTex = /** @type {number} */ (gl.getParameter(gl.MAX_TEXTURE_SIZE)) || 4096;
+
+  function ensurePolar() {
+    if (G.polarTex && G.polarA === quality.polarA) return;
+    if (G.polarTex) { gl.deleteTexture(G.polarTex); gl.deleteFramebuffer(G.fbPolar); }
+    const t = /** @type {WebGLTexture} */ (gl.createTexture());
+    gl.bindTexture(gl.TEXTURE_2D, t);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.R16UI, quality.polarA, MAX_SHADOW_ROWS);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.NEAREST);
+    gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.NEAREST);
+    G.polarTex = t; G.fbPolar = fbo([t]); G.polarA = quality.polarA;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    slots.invalidate();
+  }
+  ensurePolar();
+
+  // ---- uploads of CPU state ---------------------------------------------------------------
+  function uploadOcc() {
+    gl.deleteTexture(G.occTex);
+    G.occTex = occ ? tex2d(occ.w, occ.h, gl.R8, gl.RED, gl.UNSIGNED_BYTE, scaleMask(occ.mask)) : tex2d(1, 1, gl.R8, gl.RED, gl.UNSIGNED_BYTE, new Uint8Array(1));
+    stats.occluder = occ ? { x: occ.ox, y: occ.oy, w: occ.w, h: occ.h } : null;
+  }
+  /** 0/1 mask -> 0/255 bytes for the R8 texture */
+  function scaleMask(m) { const o = new Uint8Array(m.length); for (let i = 0; i < m.length; i++) o[i] = m[i] ? 255 : 0; return o; }
+  function uploadSky() {
+    gl.deleteTexture(G.skyTex);
+    if (sky) {
+      const rows = Math.ceil(sky.cols / SKY_TEX_W), d = new Float32Array(SKY_TEX_W * rows).fill(SKY_NO_HIT);
+      d.set(sky.data);
+      G.skyTex = tex2d(SKY_TEX_W, rows, gl.R32F, gl.RED, gl.FLOAT, d);
+    } else G.skyTex = tex2d(1, 1, gl.R32F, gl.RED, gl.FLOAT, new Float32Array([SKY_NO_HIT]));
+    stats.sky = !!sky;
+  }
+  function uploadPalette() {
+    if (!lutEntry) return;
+    const pd = new Uint8Array(palette.length * 4);
+    for (let i = 0; i < palette.length; i++) { const c = palette[i]; pd[i * 4] = (c >> 16) & 255; pd[i * 4 + 1] = (c >> 8) & 255; pd[i * 4 + 2] = c & 255; pd[i * 4 + 3] = 255; }
+    gl.deleteTexture(G.palTex);
+    G.palTex = tex2d(palette.length, 1, gl.RGBA8, gl.RGBA, gl.UNSIGNED_BYTE, pd);
+    gl.bindTexture(gl.TEXTURE_3D, G.lutTex);
+    gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
+    gl.texSubImage3D(gl.TEXTURE_3D, 0, 0, 0, 0, LUT_SIZE, LUT_SIZE, LUT_SIZE, gl.RGBA, gl.UNSIGNED_BYTE, lutEntry.lut);
+  }
+
+  canvas.addEventListener('webglcontextlost', (e) => {
+    e.preventDefault(); lost = true; stats.lost = true;
+    opts.onContextLost?.();
+  });
+  canvas.addEventListener('webglcontextrestored', () => {
+    try {
+      G = initGpu();
+      ensurePolar();
+      atlas.restore(gl);
+      uploadOcc(); uploadSky(); uploadPalette();
+      slots.invalidate();
+      lost = false; stats.lost = false; stats.restores++;
+      opts.onContextRestored?.();
+    } catch (err) {
+      stats.lost = true;
+      opts.onContextLost?.(err);
+    }
+  });
+
+  // ---- LUT worker (prefetch off the main thread; cache misses build synchronously) ----------
+  /** @type {Worker | null} */
+  let worker = null;
+  let workerId = 0;
+  /** @type {Map<number, (res: any) => void>} */
+  const workerWaits = new Map();
+  if (opts.lutWorker !== false && typeof Worker !== 'undefined') {
+    try {
+      worker = new Worker(new URL('./lut-worker.js', import.meta.url), { type: 'module' });
+      worker.onmessage = (e) => { const f = workerWaits.get(e.data.id); workerWaits.delete(e.data.id); f?.(e.data); };
+      worker.onerror = () => { stats.lutWorker = 'error'; worker = null; for (const f of workerWaits.values()) f({ lut: null }); workerWaits.clear(); };
+    } catch { worker = null; stats.lutWorker = 'unavailable'; }
+  } else stats.lutWorker = 'off';
+
+  /**
+   * Start building the LUT for a palette off the main thread (no-op when cached or pending).
+   * Deterministic either way: buildLut is pure, so worker and main-thread tables are identical.
+   * @param {number[]} colors @returns {Promise<void>}
+   */
+  function prefetchPalette(colors) {
+    const rp = runtimePalette(colors);
+    const key = paletteKey(rp.palette, lutOpts);
+    if (lutCache.has(key)) return Promise.resolve();
+    const pend = lutPending.get(key);
+    if (pend) return pend;
+    const p = new Promise((resolve) => {
+      if (!worker) { lutCache.set(key, { lut: buildLut(rp.palette, lutOpts).lut, palette: rp.palette, source: 'main' }); resolve(undefined); return; }
+      const id = ++workerId;
+      stats.lutWorker = 'busy';
+      workerWaits.set(id, (res) => {
+        if (res.lut && !lutCache.has(key)) lutCache.set(key, { lut: res.lut, palette: rp.palette, source: 'worker' });
+        if (!res.lut && !lutCache.has(key)) lutCache.set(key, { lut: buildLut(rp.palette, lutOpts).lut, palette: rp.palette, source: 'main' });
+        lutPending.delete(key);
+        if (!workerWaits.size && stats.lutWorker === 'busy') stats.lutWorker = 'idle';
+        resolve(undefined);
+      });
+      worker.postMessage({ id, palette: rp.palette, opts: lutOpts });
+    });
+    lutPending.set(key, /** @type {Promise<void>} */ (p));
+    return /** @type {Promise<void>} */ (p);
+  }
+  let prefetchedRealms = false;
+  function prefetchRealms() {
+    if (prefetchedRealms) return;
+    prefetchedRealms = true;
+    for (const s of REALM_SETS) prefetchPalette(paletteFor(s));
+  }
+
+  // ---- instance batches -----------------------------------------------------------------
+  /** @typedef {{ u32: Uint32Array, n: number }} Bucket */
+  /** @type {Bucket[]} world instances per atlas page */
+  const buckets = [];
+  let hud = { u32: new Uint32Array(1024 * WORDS), page: new Int16Array(1024), n: 0 };
+  const bucket = (page) => buckets[page] ?? (buckets[page] = { u32: new Uint32Array(4096 * WORDS), n: 0 });
+  function grow(b) { const u = new Uint32Array(b.u32.length * 2); u.set(b.u32); b.u32 = u; }
+  /** pack 0xRRGGBB + a byte into a little-endian RGBA8 word (r in the low byte) */
+  const rgbaWord = (c, a) => (((a & 255) << 24) | ((c & 255) << 16) | (c & 0xff00) | ((c >> 16) & 255)) >>> 0;
+  function writeInst(u, o, x, y, w, h, sx, sy, layer, z, flags, b0, b1) {
+    u[o] = (((x + 32768) & 0xffff) | (((y + 32768) & 0xffff) << 16)) >>> 0;
+    u[o + 1] = ((w & 0xffff) | ((h & 0xffff) << 16)) >>> 0;
+    u[o + 2] = ((sx & 0xffff) | ((sy & 0xffff) << 16)) >>> 0;
+    u[o + 3] = ((layer & 255) | ((z & 255) << 8) | ((flags & 0xffff) << 16)) >>> 0;
+    u[o + 4] = b0 >>> 0; u[o + 5] = b1 >>> 0;
+  }
+  function pushWorld(page, x, y, w, h, sx, sy, layer, z, flags, b0, b1) {
+    const b = bucket(page);
+    if ((b.n + 1) * WORDS > b.u32.length) grow(b);
+    writeInst(b.u32, b.n * WORDS, x, y, w, h, sx, sy, layer, z, flags, b0, b1);
+    b.n++; stats.instances++;
+  }
+  function pushHud(page, x, y, w, h, sx, sy, flags, b0, b1) {
+    if ((hud.n + 1) * WORDS > hud.u32.length) {
+      const u = new Uint32Array(hud.u32.length * 2); u.set(hud.u32);
+      const p = new Int16Array(hud.page.length * 2); p.set(hud.page);
+      hud = { u32: u, page: p, n: hud.n };
+    }
+    writeInst(hud.u32, hud.n * WORDS, x, y, w, h, sx, sy, 0, 0, flags, b0, b1);
+    hud.page[hud.n] = page; hud.n++;
+  }
+
+  const col01 = (c, out, i = 0) => { out[i] = ((c >> 16) & 255) / 255; out[i + 1] = ((c >> 8) & 255) / 255; out[i + 2] = (c & 255) / 255; };
+  const toInt = (c) => (typeof c === 'string' ? parseInt(c.replace('#', ''), 16) : c >>> 0);
+
+  /** Resolve the sun from setSun() override or the env's directional key. */
+  function resolveSun() {
+    const s = sun.override !== undefined ? sun.override : sun.envKey && sun.envKey.type === 'directional'
+      ? { angle: sun.envKey.angle_deg, color: sun.envKey.color, intensity: sun.envKey.intensity } : null;
+    const wasDir = [sun.dirX, sun.dirY];
+    if (!s || !(s.intensity > 0)) { sun.on = false; stats.sun = false; return; }
+    const [dx, dy] = sunDirFromAngle(s.angle);
+    sun.dirX = dx; sun.dirY = dy;
+    const c = toInt(s.color), k = s.intensity * /** @type {number} */ (look.sunK);
+    sun.col[0] = ((c >> 16) & 255) / 255 * k; sun.col[1] = ((c >> 8) & 255) / 255 * k; sun.col[2] = (c & 255) / 255 * k;
+    const tz = /** @type {number} */ (look.sunZ), L = Math.hypot(dx, dy, tz);
+    sun.toL[0] = -dx / L; sun.toL[1] = -dy / L; sun.toL[2] = tz / L;
+    sun.on = true; stats.sun = true;
+    if (wasDir[0] !== dx || wasDir[1] !== dy || !sky) skyDirty = true;
+  }
+
+  // ---- passes -----------------------------------------------------------------------------
+  function bindTex(prog, unit, name, tex, kind = gl.TEXTURE_2D) {
+    gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(kind, tex); gl.uniform1i(prog.u(name), unit);
+  }
+  function quad(prog, x, y, w, h, tw, th) {
+    gl.uniform4f(prog.u('u_rect'), x, y, w, h); gl.uniform2f(prog.u('u_target'), tw, th);
+    gl.bindVertexArray(G.vaoQuad); gl.drawArrays(gl.TRIANGLES, 0, 6); stats.drawCalls++;
+  }
+  function target(fb, w, h) { gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.viewport(0, 0, w, h); }
+
+  function passPolar() {
+    stats.polarRebuilds = 0;
+    if (!quality.pointShadows || !occ) return;
+    let any = 0;
+    for (let s = 0; s < MAX_SHADOW_ROWS; s++) {
+      const o = s * 4;
+      if (slots.dirty[s] && slots.last[s] === slots.frame) {
+        plData[o] = slots.keyX[s] + 0.5; plData[o + 1] = slots.keyY[s] + 0.5; plData[o + 2] = slots.keyR[s]; plData[o + 3] = 1;
+        any++;
+      } else plData[o + 3] = 0;
+    }
+    if (!any) return;
+    target(G.fbPolar, G.polarA, MAX_SHADOW_ROWS);
+    const pr = G.P.polar;
+    gl.useProgram(pr.p);
+    bindTex(pr, 0, 'u_occ', G.occTex);
+    gl.uniform4i(pr.u('u_occRect'), occ.ox, occ.oy, occ.w, occ.h);
+    gl.uniform4fv(pr.u('u_pl[0]'), plData);
+    gl.uniform1i(pr.u('u_A'), G.polarA);
+    quad(pr, 0, 0, G.polarA, MAX_SHADOW_ROWS, G.polarA, MAX_SHADOW_ROWS);
+    for (let s = 0; s < MAX_SHADOW_ROWS; s++) if (plData[s * 4 + 3] > 0) slots.dirty[s] = 0;
+    stats.polarRebuilds = any; stats.polarRebuildsTotal += any; slots.rebuilds += any;
+  }
+
+  function passGbuffer() {
+    target(G.fbG, TARGET_W, TARGET_H);
+    gl.clearBufferfv(gl.COLOR, 0, CLEAR0);
+    gl.clearBufferfv(gl.COLOR, 1, CLEAR1);
+    gl.clearBufferfv(gl.COLOR, 2, CLEAR2);
+    gl.clearBufferfv(gl.DEPTH, 0, CLEARD);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+    const pr = G.P.gbuf;
+    gl.useProgram(pr.p);
+    gl.uniform2iv(pr.u('u_layerCam[0]'), layerCam);
+    gl.uniform2f(pr.u('u_target'), TARGET_W, TARGET_H);
+    gl.uniform1i(pr.u('u_th'), TARGET_H);
+    gl.bindVertexArray(G.vaoInst);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.vbo);
+    for (let page = 0; page < buckets.length; page++) {
+      const b = buckets[page];
+      if (!b || b.n === 0) continue;
+      const pg = atlas.pages[page] ?? atlas.pages[0];
+      if (!pg) continue;
+      bindTex(pr, 0, 'u_color', pg.color); bindTex(pr, 1, 'u_data', pg.data);
+      gl.bufferData(gl.ARRAY_BUFFER, b.u32, gl.STREAM_DRAW, 0, b.n * WORDS);
+      gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, b.n); stats.drawCalls++;
+    }
+    gl.disable(gl.DEPTH_TEST);
+  }
+
+  /** shared sky-map uniforms (light + composite) */
+  function skyUniforms(pr, unit) {
+    bindTex(pr, unit, 'u_sky', G.skyTex);
+    gl.uniform1i(pr.u('u_skyOn'), sky ? 1 : 0);
+    gl.uniform1i(pr.u('u_skyW'), SKY_TEX_W);
+    gl.uniform1i(pr.u('u_skyCols'), sky ? sky.cols : 0);
+    gl.uniform4f(pr.u('u_skyBasis'), sky ? sky.dx : 0, sky ? sky.dy : 1, sky ? sky.sMin : 0, 0);
+    gl.uniform1f(pr.u('u_skin'), /** @type {number} */ (look.skin));
+    gl.uniform1f(pr.u('u_shadowLevels'), /** @type {number} */ (look.shadowLevels));
+    gl.uniform1f(pr.u('u_sunSoak'), /** @type {number} */ (look.sunSoak));
+  }
+
+  function passLight(code) {
+    target(G.fbLit, TARGET_W, TARGET_H);
+    const pr = G.P.light;
+    gl.useProgram(pr.p);
+    bindTex(pr, 0, 'u_g0', G.g0); bindTex(pr, 1, 'u_g1', G.g1); bindTex(pr, 2, 'u_g2', G.g2); bindTex(pr, 3, 'u_mat', G.matTex);
+    bindTex(pr, 4, 'u_occ', G.occTex); bindTex(pr, 5, 'u_polar', G.polarTex); skyUniforms(pr, 6);
+    gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, G.ubo);
+    gl.uniform1i(pr.u('u_th'), TARGET_H); gl.uniform1i(pr.u('u_view'), code);
+    gl.uniform1i(pr.u('u_A'), G.polarA); gl.uniform1i(pr.u('u_pcf'), quality.pcf);
+    gl.uniform1i(pr.u('u_shadowOn'), quality.pointShadows && occ ? 1 : 0);
+    gl.uniform2i(pr.u('u_playCam'), layerCam[LAYER.PLAY * 2], layerCam[LAYER.PLAY * 2 + 1]);
+    if (occ) gl.uniform4i(pr.u('u_occRect'), occ.ox, occ.oy, occ.w, occ.h); else gl.uniform4i(pr.u('u_occRect'), 0, 0, 0, 0);
+    gl.uniform3fv(pr.u('u_ambient'), env.ambient); gl.uniform3fv(pr.u('u_void'), env.voidColor);
+    gl.uniform3fv(pr.u('u_sunCol'), sun.col);
+    gl.uniform4f(pr.u('u_sun'), sun.toL[0], sun.toL[1], sun.toL[2], sun.on ? 1 : 0);
+    gl.uniform1f(pr.u('u_emissive'), look.emissive); gl.uniform1f(pr.u('u_shoulder'), look.shoulder);
+    gl.uniform1f(pr.u('u_store'), G.store); gl.uniform1f(pr.u('u_wrap'), look.wrap); gl.uniform1f(pr.u('u_backZ'), look.backZ);
+    gl.uniform1f(pr.u('u_farAmbient'), look.farAmbient); gl.uniform1f(pr.u('u_rimK'), look.rimK);
+    gl.uniform1f(pr.u('u_specK'), look.specK); gl.uniform1f(pr.u('u_penumbra'), look.penumbra);
+    gl.uniform1f(pr.u('u_sunFar'), look.sunFar); gl.uniform1f(pr.u('u_falloff'), look.falloff); gl.uniform1f(pr.u('u_soak'), look.soak);
+    quad(pr, 0, 0, TARGET_W, TARGET_H, TARGET_W, TARGET_H);
+  }
+
+  const bloomOff = new Int32Array(2);
+  function passBloom() {
+    const levels = Math.max(2, Math.min(4, quality.bloomLevels));
+    const B = G.bloom;
+    bloomOff[0] = layerCam[LAYER.PLAY * 2] & 15; bloomOff[1] = layerCam[LAYER.PLAY * 2 + 1] & 15;
+    // extract -> level 1 down
+    let pr = G.P.bex;
+    target(B[0].fbDown, B[0].w, B[0].h);
+    gl.useProgram(pr.p);
+    bindTex(pr, 0, 'u_lit', G.litTex); bindTex(pr, 1, 'u_g0', G.g0); bindTex(pr, 2, 'u_g1', G.g1);
+    gl.uniform2i(pr.u('u_off'), bloomOff[0], bloomOff[1]);
+    gl.uniform2i(pr.u('u_tsize'), TARGET_W, TARGET_H);
+    gl.uniform1f(pr.u('u_load'), 1 / G.store); gl.uniform1f(pr.u('u_thresh'), look.bloomThreshold); gl.uniform1f(pr.u('u_glow'), look.glowK);
+    quad(pr, 0, 0, B[0].w, B[0].h, B[0].w, B[0].h);
+    pr = G.P.bdown;
+    gl.useProgram(pr.p);
+    for (let i = 1; i < levels; i++) {
+      target(B[i].fbDown, B[i].w, B[i].h);
+      bindTex(pr, 0, 'u_src', B[i - 1].down);
+      gl.uniform2f(pr.u('u_srcSize'), B[i - 1].w, B[i - 1].h);
+      quad(pr, 0, 0, B[i].w, B[i].h, B[i].w, B[i].h);
+    }
+    pr = G.P.bup;
+    gl.useProgram(pr.p);
+    for (let i = levels - 2; i >= 0; i--) {
+      const src = i === levels - 2 ? B[i + 1].down : /** @type {WebGLTexture} */ (B[i + 1].up);
+      target(B[i].fbUp, B[i].w, B[i].h);
+      bindTex(pr, 0, 'u_src', src); bindTex(pr, 1, 'u_base', B[i].down);
+      gl.uniform2f(pr.u('u_srcSize'), B[i + 1].w, B[i + 1].h);
+      gl.uniform1f(pr.u('u_baseK'), 1.0);
+      quad(pr, 0, 0, B[i].w, B[i].h, B[i].w, B[i].h);
+    }
+  }
+
+  function passComposite(code, bloomOn) {
+    target(G.fbComp, TARGET_W, TARGET_H);
+    const pr = G.P.comp;
+    gl.useProgram(pr.p);
+    bindTex(pr, 0, 'u_lit', G.litTex); bindTex(pr, 1, 'u_g0', G.g0); bindTex(pr, 2, 'u_g2', G.g2);
+    bindTex(pr, 3, 'u_bloom', /** @type {WebGLTexture} */ (G.bloom[0].up)); skyUniforms(pr, 4);
+    gl.uniform1i(pr.u('u_th'), TARGET_H); gl.uniform1i(pr.u('u_view'), code);
+    gl.uniform1i(pr.u('u_bloomOn'), bloomOn ? 1 : 0); gl.uniform1i(pr.u('u_tick'), tick);
+    gl.uniform2iv(pr.u('u_layerCam[0]'), layerCam);
+    gl.uniform2i(pr.u('u_bloomOff'), bloomOff[0], bloomOff[1]);
+    gl.uniform2f(pr.u('u_bloomSize'), G.bloom[0].w, G.bloom[0].h);
+    gl.uniform1f(pr.u('u_load'), 1 / G.store); gl.uniform1f(pr.u('u_store'), G.store);
+    gl.uniform3fv(pr.u('u_fogCol'), env.fogColor); gl.uniform3fv(pr.u('u_fgCol'), env.fgColor);
+    gl.uniform3fv(pr.u('u_sunCol'), sun.col); gl.uniform3fv(pr.u('u_gain'), env.gain); gl.uniform3fv(pr.u('u_lift'), env.lift);
+    gl.uniform4f(pr.u('u_sun'), sun.toL[0], sun.toL[1], sun.toL[2], sun.on ? 1 : 0);
+    gl.uniform1fv(pr.u('u_fogAmt[0]'), env.fogAmt);
+    gl.uniform1fv(pr.u('u_sat[0]'), satArr); gl.uniform1fv(pr.u('u_air[0]'), airArr);
+    gl.uniform1f(pr.u('u_shaftK'), look.shaftK); gl.uniform1f(pr.u('u_shaftBands'), look.shaftBands);
+    gl.uniform1f(pr.u('u_shaftNoise'), look.shaftNoise); gl.uniform1f(pr.u('u_dustK'), look.dustK);
+    gl.uniform1f(pr.u('u_dustDensity'), look.dustDensity); gl.uniform1f(pr.u('u_bloomK'), env.bloomK);
+    gl.uniform1f(pr.u('u_fogGrad'), look.fogGrad); gl.uniform1f(pr.u('u_horizon'), look.horizon); gl.uniform1f(pr.u('u_vignette'), look.vignette);
+    // the fog band sits where it would on screen with the camera mid-room, fixed in each layer's world px
+    const cMid = Math.max(0, roomH - VIEW_H) / 2;
+    for (let l = 0; l < LAYER_COUNT; l++) bandArr[l] = Math.floor(cMid * env.parallax[l][1]) - MARGIN;
+    gl.uniform1fv(pr.u('u_bandY[0]'), bandArr); gl.uniform1f(pr.u('u_fogAnchor'), look.fogAnchor);
+    quad(pr, 0, 0, TARGET_W, TARGET_H, TARGET_W, TARGET_H);
+  }
+
+  function passSnap(code) {
+    target(G.fbOut, TARGET_W, TARGET_H);
+    const pr = G.P.snap;
+    gl.useProgram(pr.p);
+    bindTex(pr, 0, 'u_comp', G.compTex); bindTex(pr, 1, 'u_pal', G.palTex); bindTex(pr, 2, 'u_lut', G.lutTex, gl.TEXTURE_3D);
+    bindTex(pr, 3, 'u_g2', G.g2); bindTex(pr, 4, 'u_g0', G.g0);
+    gl.uniform2iv(pr.u('u_layerCam[0]'), layerCam);
+    gl.uniform1i(pr.u('u_th'), TARGET_H);
+    gl.uniform1i(pr.u('u_snap'), code === 0 && palette.length > 0 ? 1 : 0);
+    gl.uniform1f(pr.u('u_load'), 1 / G.store);
+    quad(pr, 0, 0, TARGET_W, TARGET_H, TARGET_W, TARGET_H);
+  }
+
+  function passHud() {
+    target(G.fbHud, VIEW_W, VIEW_H);
+    gl.clearBufferfv(gl.COLOR, 0, CLEAR0);
+    if (!hudOn || hud.n === 0) return;
+    const pr = G.P.hud;
+    gl.useProgram(pr.p);
+    gl.uniform2iv(pr.u('u_layerCam[0]'), zeroCam);
+    gl.uniform2f(pr.u('u_target'), VIEW_W, VIEW_H);
+    gl.uniform1i(pr.u('u_th'), VIEW_H);
+    gl.bindVertexArray(G.vaoInst);
+    gl.bindBuffer(gl.ARRAY_BUFFER, G.vbo);
+    gl.bufferData(gl.ARRAY_BUFFER, hud.u32, gl.STREAM_DRAW, 0, hud.n * WORDS);
+    // runs of consecutive instances that share a page (painter's order is list order)
+    let start = 0, curPage = -1;
+    for (let i = 0; i <= hud.n; i++) {
+      const pgi = i < hud.n ? hud.page[i] : -2;
+      if (i < hud.n && (pgi < 0 || pgi === curPage || curPage < 0)) { if (curPage < 0 && pgi >= 0) curPage = pgi; continue; }
+      if (i > start) {
+        const pg = atlas.pages[curPage < 0 ? 0 : curPage];
+        if (pg) bindTex(pr, 0, 'u_color', pg.color);
+        gl.vertexAttribIPointer(0, 4, gl.UNSIGNED_INT, WORDS * 4, start * WORDS * 4);
+        gl.vertexAttribIPointer(1, 2, gl.UNSIGNED_INT, WORDS * 4, start * WORDS * 4 + 16);
+        gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, i - start); stats.drawCalls++;
+      }
+      start = i; curPage = pgi;
+    }
+    gl.vertexAttribIPointer(0, 4, gl.UNSIGNED_INT, WORDS * 4, 0);
+    gl.vertexAttribIPointer(1, 2, gl.UNSIGNED_INT, WORDS * 4, 16);
+  }
+
+  /** passes 1-5 for one view code (polar rows are built once per frame in prepareFrame) */
+  function runScene(code) {
+    passGbuffer();
+    passLight(code);
+    const bloomOn = (code === 0 || code === 1 || code === VIEW_CODE.bloom) && look.bloomK !== 0 && env.bloomK > 0;
+    if (bloomOn) passBloom();
+    passComposite(code, bloomOn);
+    passSnap(code);
+  }
+
+  function present() {
+    const dpr = (typeof devicePixelRatio === 'number' && devicePixelRatio) || 1;
+    const cw = Math.max(1, Math.round((canvas.clientWidth || VIEW_W) * dpr)), ch = Math.max(1, Math.round((canvas.clientHeight || VIEW_H) * dpr));
+    if (canvas.width !== cw || canvas.height !== ch) { canvas.width = cw; canvas.height = ch; }
+    const k = opts.scale && opts.scale > 0 ? opts.scale | 0 : Math.max(1, Math.floor(Math.min(cw / VIEW_W, ch / VIEW_H)));
+    stats.scale = k;
+    const dw = VIEW_W * k, dh = VIEW_H * k, dx = Math.floor((cw - dw) / 2), dy = Math.floor((ch - dh) / 2);
+    for (let l = 0; l < LAYER_COUNT; l++) {
+      const kl = quality.perLayerFrac ? l : LAYER.PLAY;
+      const fx = cam.x * env.parallax[kl][0], fy = cam.y * env.parallax[kl][1];
+      shiftArr[l * 2] = Math.min(k, Math.round((fx - Math.floor(fx)) * k));
+      shiftArr[l * 2 + 1] = Math.min(k, Math.round((fy - Math.floor(fy)) * k));
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    gl.viewport(0, 0, cw, ch);
+    gl.clearColor(env.voidColor[0] * 0.5, env.voidColor[1] * 0.5, env.voidColor[2] * 0.5, 1); gl.clear(gl.COLOR_BUFFER_BIT);
+    const pr = G.P.present;
+    gl.useProgram(pr.p);
+    bindTex(pr, 0, 'u_src', G.outTex); bindTex(pr, 1, 'u_hud', G.hudTex);
+    gl.uniform4f(pr.u('u_dst'), dx, dy, dw, dh);
+    gl.uniform2i(pr.u('u_srcSize'), TARGET_W, TARGET_H); gl.uniform2i(pr.u('u_hudSize'), VIEW_W, VIEW_H);
+    gl.uniform2iv(pr.u('u_shift[0]'), shiftArr);
+    gl.uniform1i(pr.u('u_ch'), ch); gl.uniform1i(pr.u('u_k'), k); gl.uniform1i(pr.u('u_hudOn'), hudOn ? 1 : 0);
+    gl.uniform1i(pr.u('u_perLayer'), quality.perLayerFrac ? 1 : 0);
+    gl.uniform1f(pr.u('u_fade'), Math.max(0, Math.min(1, fade)));
+    quad(pr, dx, dy, dw, dh, cw, ch);
+  }
+
+  /** once per frame: cull/sort/cap lights, shadow slots, UBO, room-static maps, dirty polar rows */
+  function prepareFrame() {
+    const camX = layerCam[LAYER.PLAY * 2], camY = layerCam[LAYER.PLAY * 2 + 1];
+    lights.select(camX, camY, TARGET_W, TARGET_H, quality.maxLights);
+    stats.shadowLights = lights.assignShadows(slots, quality.pointShadows && occ ? quality.shadowRows : 0);
+    stats.lights = lights.pack(uboData, camX, camY);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, G.ubo);
+    gl.bufferSubData(gl.UNIFORM_BUFFER, 0, uboData);
+    gl.bindBuffer(gl.UNIFORM_BUFFER, null);
+    if (skyDirty) {
+      sky = sun.on && occ ? buildSkyMap(occ, sun.dirX, sun.dirY) : null;
+      uploadSky(); skyDirty = false;
+    }
+    for (let i = 0; i < 8; i++) fogArr[i] = env.fogAmt[i];
+    const sat = /** @type {number[]} */ (look.sat), air = /** @type {number[]} */ (look.air);
+    for (let i = 0; i < 3; i++) satArr[i] = sat[i];
+    for (let i = 0; i < 5; i++) airArr[i] = air[i];
+    passPolar();
+  }
+
+  /** read the 640x360 interior of the last scene run, rows top-down */
+  const readBuf = new Uint8Array(VIEW_W * VIEW_H * 4), hudBuf = new Uint8Array(VIEW_W * VIEW_H * 4);
+  function readTarget(fb, x, y, into) {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+    gl.readPixels(x, y, VIEW_W, VIEW_H, gl.RGBA, gl.UNSIGNED_BYTE, into);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+  }
+  let capCanvas = /** @type {HTMLCanvasElement | null} */ (null);
+
+  /** queue one light (positional core of addLight) */
+  function queueLight(x, y, z, radius, color, intensity, flicker, castsShadow, dirX, dirY, cosIn, cosOut) {
+    const k = intensity * flickerFactor(x, y, tick, flicker);
+    lights.add(x, y, z, radius, ((color >> 16) & 255) / 255 * k, ((color >> 8) & 255) / 255 * k, (color & 255) / 255 * k, castsShadow, dirX, dirY, cosIn, cosOut);
+  }
+
+  // ---- public API ---------------------------------------------------------------------------
+  const r = {
+    gl, atlas, stats, VIEWS, IF,
+    get view() { return view; },
+    get quality() { return quality.name; },
+    /** the merged look values in use (read-only copy) */
+    look: () => ({ ...look }),
+
+    /**
+     * Set the snap palette (a realm set's colours). LUTs are cached per palette + options; a miss
+     * builds synchronously (deterministic). Realm palettes are prefetched in a worker.
+     * @param {number[]} colors 0xRRGGBB
+     */
+    setPalette(colors) {
+      const rp = runtimePalette(colors);
+      const key = paletteKey(rp.palette, lutOpts);
+      let entry = lutCache.get(key);
+      if (!entry) { entry = { lut: buildLut(rp.palette, lutOpts).lut, palette: rp.palette, source: 'main' }; lutCache.set(key, entry); }
+      else if (entry.source !== 'main') entry = { ...entry, source: `${entry.source}+cache` };
+      lutEntry = entry; palette = entry.palette;
+      uploadPalette();
+      stats.lutSource = entry.source;
+      paletteInfo = { colours: palette.length, merged: rp.merged.length, deadZone: lutOpts.deadZone, maxDist: lutOpts.maxDist, hueK: lutOpts.hueK, hueL: lutOpts.hueL, source: entry.source };
+      prefetchRealms();
+    },
+    paletteInfo: () => paletteInfo,
+    prefetchPalette,
+    /** Resolves when every LUT prefetch in flight has landed in the cache. */
+    whenLutsReady: () => Promise.all([...lutPending.values()]).then(() => undefined),
+
+    /** @param {import('../world/room.js').RoomEnv & { sun?: SunInst | null, bloomK?: number }} e */
+    setEnv(e) {
+      const amb = e.ambient; env.ambient[0] = amb[0]; env.ambient[1] = amb[1]; env.ambient[2] = amb[2];
+      col01(toInt(e.voidColor), env.voidColor); col01(toInt(e.fogColor), env.fogColor); col01(toInt(e.fgColor), env.fgColor);
+      for (let i = 0; i < LAYER_COUNT; i++) { env.fogAmt[i] = e.fogAmt[i] ?? 0; env.parallax[i][0] = e.parallax[i][0]; env.parallax[i][1] = e.parallax[i][1]; }
+      env.voidInt = toInt(e.voidColor);
+      env.bloomK = e.bloomK ?? /** @type {number} */ (look.bloomK);
+      sun.envKey = /** @type {any} */ (e).key ?? null;
+      if (/** @type {any} */ (e).sun !== undefined) sun.override = /** @type {any} */ (e).sun;
+      // per-realm grade (no blind verdict yet): gain toward the key colour, lift toward the fog colour
+      const key = sun.envKey, gk = /** @type {number} */ (look.gradeK), lk = /** @type {number} */ (look.liftK);
+      if (key && key.color) {
+        const c = toInt(key.color), kr = ((c >> 16) & 255) / 255, kg = ((c >> 8) & 255) / 255, kb = (c & 255) / 255, m = Math.max(kr, kg, kb, 1e-3);
+        env.gain[0] = 1 + (kr / m - 1) * gk; env.gain[1] = 1 + (kg / m - 1) * gk; env.gain[2] = 1 + (kb / m - 1) * gk;
+      } else { env.gain[0] = 1; env.gain[1] = 1; env.gain[2] = 1; }
+      env.lift[0] = env.fogColor[0] * lk; env.lift[1] = env.fogColor[1] * lk; env.lift[2] = env.fogColor[2] * lk;
+      resolveSun();
+    },
+    /** Override the room's directional key (null = no sun; undefined = back to env.key). @param {SunInst | null | undefined} s */
+    setSun(s) { sun.override = s; resolveSun(); },
+
+    /**
+     * Upload a room's baked layers as chunks (replaces the previous room's), and derive the
+     * room-static occluder mask (play-layer OCCLUDER materials). Synchronous.
+     * @param {{ layer: number, buf: import('../art/pixelbuf.js').PixelBuf, x: number, y: number }[]} layers
+     */
+    setRoom(layers) {
+      atlas.clearGroup('room');
+      chunks = [];
+      roomLayers = layers;
+      roomH = 0;
+      for (const L of layers) if (L.layer === LAYER.PLAY) roomH = Math.max(roomH, L.y + L.buf.h);
+      for (const L of layers) {
+        for (let cy = 0; cy < L.buf.h; cy += CHUNK) for (let cx = 0; cx < L.buf.w; cx += CHUNK) {
+          const bb = L.buf.bounds(cx, cy, CHUNK, CHUNK);
+          if (!bb) continue;
+          const region = atlas.addRect(L.buf, bb.x, bb.y, bb.w, bb.h, 'room');
+          chunks.push({ layer: L.layer, x: L.x + bb.x, y: L.y + bb.y, w: bb.w, h: bb.h, region });
+        }
+      }
+      stats.chunks = chunks.length;
+      r.invalidateOccluders();
+      slots.reset();
+    },
+    /** Re-derive the occluder mask from the room's buffers (after destruction painted them). */
+    invalidateOccluders() {
+      occ = buildOccluderMask(roomLayers, matTable, LAYER.PLAY, maxTex);
+      uploadOcc();
+      skyDirty = true;
+      slots.invalidate();
+    },
+
+    /**
+     * Start a frame. camera = float world px of the view's top-left (play layer); tick = sim tick
+     * (flicker, shafts, dust and any time-based look read this, never a clock).
+     * @param {{ x: number, y: number }} camera @param {number} simTick
+     */
+    beginFrame(camera, simTick) {
+      tick = simTick | 0;
+      cam.x = camera.x; cam.y = camera.y;
+      for (let l = 0; l < LAYER_COUNT; l++) {
+        layerCam[l * 2] = Math.floor(camera.x * env.parallax[l][0]) - MARGIN;
+        layerCam[l * 2 + 1] = Math.floor(camera.y * env.parallax[l][1]) - MARGIN;
+      }
+      for (let i = 0; i < buckets.length; i++) if (buckets[i]) buckets[i].n = 0;
+      hud.n = 0; lights.clear(); stats.instances = 0;
+    },
+
+    /** Queue every room chunk that overlaps the view. */
+    drawChunks() {
+      for (let i = 0; i < chunks.length; i++) {
+        const c = chunks[i], cx = layerCam[c.layer * 2], cy = layerCam[c.layer * 2 + 1];
+        if (c.x >= cx + TARGET_W || c.y >= cy + TARGET_H || c.x + c.w <= cx || c.y + c.h <= cy) continue;
+        pushWorld(c.region.page, c.x, c.y, c.w, c.h, c.region.x, c.region.y, c.layer, 0, 0, 0, WHITE_NO_EMIT);
+      }
+    },
+
+    /**
+     * Queue one sprite (positional; allocation-free). x, y: world px of the region's top-left.
+     * @param {Region} reg @param {number} x @param {number} y @param {number} layer @param {number} [z] 0..255 within the layer
+     * @param {boolean} [flipX] @param {number} [flash] 0xRRGGBB @param {number} [flashAmt] 0..1 @param {number} [tint] 0xRRGGBB multiply @param {number} [emissive] 0..1 added
+     */
+    sprite(reg, x, y, layer, z = 128, flipX = false, flash = 0xffffff, flashAmt = 0, tint = 0xffffff, emissive = 0) {
+      x = Math.round(x); y = Math.round(y);
+      const cx = layerCam[layer * 2], cy = layerCam[layer * 2 + 1];
+      if (x >= cx + TARGET_W || y >= cy + TARGET_H || x + reg.w <= cx || y + reg.h <= cy) return;
+      pushWorld(reg.page, x, y, reg.w, reg.h, reg.x, reg.y, layer, z, flipX ? IF.FLIP_X : 0,
+        rgbaWord(flash, Math.round(Math.max(0, Math.min(1, flashAmt)) * 255)), rgbaWord(tint, Math.round(Math.max(0, Math.min(1, emissive)) * 255)));
+    },
+    /** Object form of sprite() (allocates if the caller builds literals per frame). @param {SpriteInst} s */
+    drawSprite(s) { r.sprite(s.region, s.x, s.y, s.layer, s.z ?? 128, !!s.flipX, s.flash ?? 0xffffff, s.flashAmt ?? 0, s.tint ?? 0xffffff, s.emissive ?? 0); },
+
+    /**
+     * Solid-colour rectangle in the world (particles, debug boxes, placeholder shapes). Lit like art.
+     * @param {number} x @param {number} y @param {number} w @param {number} h @param {number} layer @param {number} z
+     * @param {number} color 0xRRGGBB @param {number} mat material id 1..255 @param {number} [emissive] 0..1 @param {number} [height] px
+     */
+    rect(x, y, w, h, layer, z, color, mat, emissive = 0, height = 0) {
+      x = Math.round(x); y = Math.round(y);
+      pushWorld(0, x, y, w, h, 0, 0, layer, z, IF.SOLID, rgbaWord(color, mat || 255),
+        ((Math.max(0, Math.min(255, height | 0))) | (Math.round(Math.max(0, Math.min(1, emissive)) * 255) << 8) | (128 << 16) | (128 << 24)) >>> 0);
+    },
+    /** One-pixel particle. */
+    particle(x, y, layer, color, emissive = 0, mat = 160) { r.rect(x, y, 1, 1, layer, 200, color, mat, emissive, 0); },
+
+    /**
+     * Add a light for this frame (world px). Culled to the view and capped (32 Medium, 16 Low).
+     * @param {LightInst} l
+     */
+    addLight(l) {
+      if (l.kind === 'spot' || l.angle !== undefined) {
+        r.spotLight(l.x, l.y, l.z ?? 24, l.radius, l.color, l.intensity, l.angle ?? 90, l.cone ?? 30, l.soft ?? 8, l.flicker ?? 0, !!l.castsShadow);
+        return;
+      }
+      // kind 'bounce' (bake.js ground bounce under torches) is scaled by look.bounceK (R3 FIXER, review F5)
+      const k = l.kind === 'bounce' ? look.bounceK : 1;
+      if (k <= 0) return;
+      queueLight(l.x, l.y, l.z ?? 24, l.radius, l.color, l.intensity * k, l.flicker ?? 0, !!l.castsShadow, 0, 0, POINT_CONE, POINT_CONE);
+    },
+    /** Positional point light (allocation-free). */
+    light(x, y, z, radius, color, intensity, flicker = 0, castsShadow = false) {
+      queueLight(x, y, z, radius, color, intensity, flicker, castsShadow, 0, 0, POINT_CONE, POINT_CONE);
+    },
+    /** Positional spot light: angle deg (screen, y down), cone half-angle deg, soft edge deg. */
+    spotLight(x, y, z, radius, color, intensity, angle, cone = 30, soft = 8, flicker = 0, castsShadow = false) {
+      const a = (angle * Math.PI) / 180;
+      // cosOut < cosIn always: smoothstep(e0, e1) with e0 >= e1 is undefined in GLSL ES (cone 0, review nit)
+      const cosIn = Math.cos((Math.max(0, cone - soft) * Math.PI) / 180), cosOut = Math.min(Math.cos((cone * Math.PI) / 180), cosIn - 1e-4);
+      queueLight(x, y, z, radius, color, intensity, flicker, castsShadow, Math.cos(a), Math.sin(a), cosIn, cosOut);
+    },
+
+    /** HUD draw list (640x360 screen px, painter's order, unlit, never shaken). */
+    hud: {
+      /** @param {Region} reg @param {number} x @param {number} y @param {boolean} [flipX] @param {number} [tint] */
+      sprite(reg, x, y, flipX = false, tint = 0xffffff) { pushHud(reg.page, Math.round(x), Math.round(y), reg.w, reg.h, reg.x, reg.y, flipX ? IF.FLIP_X : 0, 0, rgbaWord(tint, 0)); },
+      /** @param {number} x @param {number} y @param {number} w @param {number} h @param {number} color 0xRRGGBB */
+      rect(x, y, w, h, color) { pushHud(-1, Math.round(x), Math.round(y), w, h, 0, 0, IF.SOLID, rgbaWord(color, 255), 0); },
+    },
+
+    /** Run the passes for the current view and present to the canvas. */
+    endFrame() {
+      if (lost) { stats.lost = true; return; }
+      stats.drawCalls = 0;
+      prepareFrame();
+      runScene(VIEW_CODE[view] ?? 0);
+      passHud();
+      present();
+    },
+
+    /** @param {string} v */
+    setView(v) { if (!VIEWS.includes(v)) throw new Error(`unknown view '${v}' (have ${VIEWS.join(' ')})`); view = v; },
+    views: () => [...VIEWS],
+    /** @param {boolean} on */
+    setHud(on) { hudOn = !!on; },
+    /** 0..1 fade to black in the present pass (room transitions) */
+    setFade(f) { fade = f; },
+    /** Pin a quality tier ('low' | 'med' | 'high'); never changes inside a capture by itself. @param {string} q */
+    setQuality(q) {
+      quality = qualityOf(q); stats.quality = quality.name; stats.bloomLevels = quality.bloomLevels; stats.rc = quality.rc;
+      ensurePolar(); slots.invalidate();
+    },
+
+    /**
+     * Re-run the passes for `v` from the current frame's lists and read the 640x360 frame
+     * (rows top-down, RGBA). 'final' includes the HUD. Changes nothing on screen.
+     * @param {string} [v] @returns {{ w: number, h: number, rgba: Uint8Array }}
+     */
+    readFrame(v = 'final') {
+      if (!(v in VIEW_CODE)) throw new Error(`unknown view '${v}' (have ${VIEWS.join(' ')})`);
+      // R3 FIXER: a lost context used to read back an all-black frame silently, so two lost sides of a
+      // determinism comparison matched vacuously. Tools see a clear error instead (info().render.lost).
+      if (lost) throw new Error('renderer: cannot read a frame while the WebGL context is lost (info().render.lost is true)');
+      const out = new Uint8Array(VIEW_W * VIEW_H * 4);
+      runScene(VIEW_CODE[v]);
+      readTarget(G.fbOut, MARGIN, MARGIN, readBuf);
+      const withHud = v === 'final' && hudOn;
+      if (withHud) { passHud(); readTarget(G.fbHud, 0, 0, hudBuf); }
+      const row = VIEW_W * 4;
+      for (let y = 0; y < VIEW_H; y++) {
+        const src = (VIEW_H - 1 - y) * row, dst = y * row;
+        out.set(readBuf.subarray(src, src + row), dst);
+        if (withHud) for (let x = 0; x < row; x += 4) if (hudBuf[src + x + 3] > 127) { out[dst + x] = hudBuf[src + x]; out[dst + x + 1] = hudBuf[src + x + 1]; out[dst + x + 2] = hudBuf[src + x + 2]; }
+        for (let x = 3; x < row; x += 4) out[dst + x] = 255;
+      }
+      if (v !== view) runScene(VIEW_CODE[view] ?? 0);
+      return { w: VIEW_W, h: VIEW_H, rgba: out };
+    },
+    /** PNG data URL of readFrame(v). */
+    capture(v = 'final') {
+      const f = r.readFrame(v);
+      if (!capCanvas) { capCanvas = document.createElement('canvas'); capCanvas.width = VIEW_W; capCanvas.height = VIEW_H; }
+      const ctx = /** @type {CanvasRenderingContext2D} */ (capCanvas.getContext('2d'));
+      ctx.putImageData(new ImageData(new Uint8ClampedArray(f.rgba.buffer), VIEW_W, VIEW_H), 0, 0);
+      return capCanvas.toDataURL('image/png');
+    },
+    /** FNV-1a hex of readFrame(v).rgba */
+    hash: (v = 'final') => fnv1aHex(r.readFrame(v).rgba),
+    isLost: () => lost,
+
+    // ---- debug / checks (not for game code) ----
+    /** WEBGL_lose_context hooks for the restore test; null when the extension is missing. */
+    debugContext: () => (loseExt ? { lose: () => loseExt.loseContext(), restore: () => loseExt.restoreContext() } : null),
+    /** Claimed shadow rows this frame: [{ slot, x, y, radius }]. */
+    shadowSlots() {
+      const out = [];
+      for (let s = 0; s < MAX_SHADOW_ROWS; s++) if (slots.last[s] === slots.frame && slots.keyX[s] !== -2147483648) out.push({ slot: s, x: slots.keyX[s], y: slots.keyY[s], radius: slots.keyR[s] });
+      return out;
+    },
+    /** Read one polar row back from the GPU (distances x8; 65535 = no hit). @param {number} slot */
+    readPolarRow(slot) {
+      const A = G.polarA, buf = new Uint32Array(A * 4);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, G.fbPolar);
+      gl.readPixels(0, slot, A, 1, gl.RGBA_INTEGER, gl.UNSIGNED_INT, buf);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const out = new Uint16Array(A);
+      for (let i = 0; i < A; i++) out[i] = buf[i * 4];
+      return out;
+    },
+    /** CPU occluder mask of the current room (shared object; do not mutate). */
+    occluders: () => occ,
+    /** Sky map of the current room (CPU copy) or null. */
+    skyMap: () => sky,
+  };
+  return r;
+}

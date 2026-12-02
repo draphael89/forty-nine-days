@@ -1,0 +1,36 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Forty-Nine Days</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #boot-error {
+    position: fixed; inset: 0; margin: 0; padding: 32px; box-sizing: border-box;
+    background: #07070c; color: #efeaf5; font: 14px/1.5 ui-monospace, Menlo, monospace;
+    white-space: pre-wrap; overflow: auto; z-index: 10;
+  }
+  #boot-error[hidden] { display: none; }
+  #ctx-lost {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%); margin: 0; padding: 12px 18px;
+    background: #07070c; color: #efeaf5; font: 14px/1.5 ui-monospace, Menlo, monospace; z-index: 9;
+  }
+  #ctx-lost[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game" tabindex="0"></canvas>
+<pre id="boot-error" hidden></pre>
+<p id="ctx-lost" hidden>The graphics device was reset. Restoring...</p>
+<script>
+  // Module load failures (syntax errors, 404s) never reach boot()'s catch: show them here.
+  addEventListener('error', function (e) {
+    var el = document.getElementById('boot-error');
+    if (el && el.hidden && !(window.__game && window.__game.ready)) { el.textContent = 'Forty-Nine Days could not start.\n\n' + (e.error && e.error.stack || e.message || e); el.hidden = false; }
+  });
+</script>
+<script type="module" src="src/main.js"></script>
+</body>
+</html>

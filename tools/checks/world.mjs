@@ -19,6 +19,7 @@ import { createTransition, findExit, doorEntry } from '../../src/engine/world/tr
 import { VIEW_W, VIEW_H, LAYER_COUNT } from '../../src/engine/render/layers.js';
 import { createPlayerController, createPlayerBody } from '../../src/game/player/controller.js';
 import testRoom from '../../src/game/rooms/test/test_room.js';
+import test2Room from '../../src/game/rooms/test/test2_room.js';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
 const LOCK = JSON.parse(readFileSync(join(ROOT, 'docs/design/DESIGN_LOCK.json'), 'utf8'));
@@ -63,7 +64,8 @@ function roomDef(id, w, h, opts = {}) {
   const t = parseRoom(testRoom), tv = validateRoom(t);
   if (t.errors.length || tv.errors.length) problems.push(`test room: ${[...t.errors, ...tv.errors].join('; ')}`);
   if (!tv.doorsReached.east) problems.push('test room door east not reached');
-  const tw = validateWorld({ test: t });
+  // INTEGRATOR R3: the test room's east door now leads to test2, so validate the connected pair
+  const tw = validateWorld({ test: t, test2: parseRoom(test2Room) });
   if (tw.errors.length) problems.push(`test room world: ${tw.errors.join('; ')}`);
   // a valid two-room world (paired doors), then broken variants that MUST fail
   const A = () => roomDef('a', 40, 23, { edit: (set) => { for (let y = 18; y <= 20; y++) set(39, y, '.'); }, markers: [{ type: 'door', id: 'east', x: 39, y: 21, h: 3, side: 'right', to: { room: 'b', door: 'west' } }] });
@@ -82,11 +84,12 @@ function roomDef(id, w, h, opts = {}) {
     'exit not paired': () => world(A(), { ...B(), markers: [B().markers[0], { ...B().markers[1], to: { room: 'a', door: 'nowhere' } }] }),
     'exit to unknown room': () => world({ ...A(), markers: [A().markers[0], { ...A().markers[1], to: { room: 'zz', door: 'west' } }] }, B()),
     'paired doors on the same side': () => world(A(), { ...B(), markers: [B().markers[0], { ...B().markers[1], side: 'right' }] }),
+    'up door (top edge is solid)': () => world({ ...A(), markers: [...A().markers, { type: 'door', id: 'top', x: 20, y: 0, h: 3, side: 'up', to: { room: 'b', door: 'west' } }] }, B()),
   };
   // each broken room must fail for its own reason (the expected error text), not by accident
   const why = { 'spawn in a solid': /inside a solid|no room for/, 'room 22 tall': /tall, minimum 23/, 'boss arena 41x23': /boss rooms are exactly/,
     'door walled off': /not reachable/, 'door too high to reach': /not reachable/, 'door high above a wide shaft': /not reachable/, 'door not on its edge': /not on the right edge/,
-    'exit not paired': /not paired|no door or spawn/, 'exit to unknown room': /unknown room/, 'paired doors on the same side': /expected right|expected left/ };
+    'exit not paired': /not paired|no door or spawn/, 'exit to unknown room': /unknown room/, 'paired doors on the same side': /expected right|expected left/, 'up door (top edge is solid)': /up doors cannot be used/ };
   const notCaught = [];
   for (const [name, fn] of Object.entries(cases)) { const r = fn(); if (!r.errors.some((e) => why[name].test(e))) notCaught.push(`${name} (${r.errors.join(' | ') || 'no errors'})`); }
   const shaftOk = world(roomDef('a', 40, 30, { edit: (set) => { for (let y = 4; y <= 6; y++) set(39, y, '.'); for (let y = 7; y < 28; y++) set(34, y, '#'); set(34, 27, '.'); set(34, 26, '.'); }, markers: [{ type: 'door', id: 'east', x: 39, y: 7, h: 3, side: 'right', to: { room: 'b', door: 'west' } }] }), B());

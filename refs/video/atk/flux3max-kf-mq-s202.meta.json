@@ -1,0 +1,104 @@
+{
+  "model": "blackforestlabs/flux-3-max/keyframes-to-video",
+  "kind": "video",
+  "request_id": "01a234d6-e643-7223-b5f4-34d363daa59a",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 60% of the frame height and stays in place. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the plain colour-coded mannequin (white head, grey torso, orange near arm, red near leg, light blue far arm, dark blue far leg, green pole, flat colours that never change) performs a three-hit combo with a long pole, fighting in place: from a guard stance it draws the pole back and snaps it forward in a fast straight thrust at chest height, recovers to guard; then raises the pole high over the shoulder and chops it down in a fast overhead arc to knee height in front, recovers to guard; then sinks into a deep crouch with the pole trailing low behind and explodes into a long lunging thrust, holds the lunge for a moment, and recovers to guard.\nThe keyframes are guard, wind-up and strike poses of the three hits; strikes are fast and snappy, recoveries slower. The pole stays one single straight rigid pole of constant length: it never grows, never shrinks and never slides through the hands, which keep their grip on it; the arms never stretch.\nThe limbs keep their colours and lengths. Nothing else moves.\n",
+    "keyframes": [
+      {
+        "frame_index": 0,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/5RvwQJM2pbYTBEN6Uraum_ref-f1ea9d8debe0.png"
+      },
+      {
+        "frame_index": 8,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/Urh4c9cOk7EE3sia8Q0bu_ref-13233b043df8.png"
+      },
+      {
+        "frame_index": 14,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/Uve_auBzjDb_sc75_3gcs_ref-577abfadedbf.png"
+      },
+      {
+        "frame_index": 30,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/5RvwQJM2pbYTBEN6Uraum_ref-f1ea9d8debe0.png"
+      },
+      {
+        "frame_index": 40,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/hZtmlMPkixwDfZQEmLQ6B_ref-6386669767b9.png"
+      },
+      {
+        "frame_index": 48,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/5S_TDVpng3vUJyJOsmH1w_ref-1c3a6fea7ce2.png"
+      },
+      {
+        "frame_index": 64,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/5RvwQJM2pbYTBEN6Uraum_ref-f1ea9d8debe0.png"
+      },
+      {
+        "frame_index": 76,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/qg0va2kCzDuazgkpnVMdi_ref-26bc844f233e.png"
+      },
+      {
+        "frame_index": 86,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/On69xzfCkAUJtH2Rc23kV_ref-33bb6daabfbc.png"
+      },
+      {
+        "frame_index": 96,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d7/On69xzfCkAUJtH2Rc23kV_ref-33bb6daabfbc.png"
+      }
+    ],
+    "duration": 5,
+    "aspect_ratio": "16:9",
+    "resolution": "720p",
+    "generate_audio": false,
+    "reasoning_level": "low",
+    "seed": 202
+  },
+  "schema_source": "local",
+  "est_usd": 0.56,
+  "est_source": "--est",
+  "est_detail": "no entry for blackforestlabs/flux-3-max/keyframes-to-video in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:40:28.402Z",
+  "timings": {
+    "total_s": 33.148,
+    "queue_s": 0.46,
+    "inference_s": 27.45799994468689
+  },
+  "billable_units": "10",
+  "completed_at": "2026-12-02T03:41:01.701Z",
+  "actual_usd": 0.5525,
+  "live_unit_price": {
+    "unit_price": 0.05525,
+    "unit": "seconds"
+  },
+  "seed": 202,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1ec/VAOaHUbbVaaa_Q93Cx1Ak_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "VAOaHUbbVaaa_Q93Cx1Ak_alligator.mp4",
+      "width": 1280,
+      "height": 704
+    }
+  ],
+  "out_files": [
+    "refs/video/atk/flux3max-kf-mq-s202-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1ec/VAOaHUbbVaaa_Q93Cx1Ak_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "VAOaHUbbVaaa_Q93Cx1Ak_alligator.mp4",
+      "file_size": 1059877,
+      "width": 1280,
+      "height": 704,
+      "fps": 24,
+      "duration": 5.041666666666667,
+      "num_frames": 121
+    },
+    "seed": 202,
+    "timings": {
+      "inference": 10.67910403800488
+    }
+  }
+}

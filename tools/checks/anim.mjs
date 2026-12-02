@@ -185,4 +185,20 @@ const diffCount = (a, b) => { let n = 0; for (let i = 0; i < a.length; i++) if (
   else pass('events-ik-springs', 'footsteps fire on ticks 0/10 every cycle (wrap ok); two-bone IK hits the target with the knee forward; closed-form spring exact under step splitting');
 }
 
+// ---- 8. procedural layers reach the pixels (lean, landing squash, breathing) ---------------------
+{
+  const diff = (o1, o2) => {
+    const r = createRig(HERO_RIG), p = createPose(r), q = createPose(r), b1 = rigBuffer(r), b2 = rigBuffer(r);
+    stillPose(r, HERO_CLIPS.run, 2, 1, p); r.applyLayers(p, o1); rasterize(r, p, b1, {});
+    stillPose(r, HERO_CLIPS.run, 2, 1, q); r.applyLayers(q, o2); rasterize(r, q, b2, {});
+    let n = 0; for (let i = 0; i < b1.color.length; i += 4) if (b1.color[i] !== b2.color[i] || b1.color[i + 3] !== b2.color[i + 3]) n++;
+    return n;
+  };
+  const lean = diff({ vx: 140 }, { vx: 0 }), leanCtl = diff({ vx: 140, lean: 0 }, { vx: 0 });
+  const land = diff({ landTicks: 0 }, {}), breath = diff({ breath: 1, tick: 36 }, { breath: 1, tick: 108 });
+  if (!lean || !land || !breath) fail('layers-visible', `px changed: lean ${lean}, land ${land}, breath ${breath}`);
+  else if (leanCtl) fail('layers-visible', `CONTROL PASSED: lean weight 0 still changed ${leanCtl} px`);
+  else pass('layers-visible', `lean at 140 px/s changes ${lean} px, landing squash ${land}, breath peak vs trough ${breath}; lean weight 0 changes nothing (control)`);
+}
+
 process.exit(failed ? 1 : 0);

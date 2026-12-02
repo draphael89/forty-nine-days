@@ -39,7 +39,9 @@ samsara/
     scenes/**                     SHELL (SPEC)
     save.js, settings.js          SHELL (SPEC)
     player/controller.js, tuning.js  PHYS (SPEC; replaces placeholderController() in game.js)
-    rooms/**                      INTEGRATOR (R3 PLACEHOLDER: rooms/test/test_room.js)
+    rooms/**                      INTEGRATOR (R3: index.js registry, test/test_room.js + test/test2_room.js,
+                                  dressing.js bake-time dressing, fx.js runtime particles + verlet)
+    hero_view.js                  INTEGRATOR (R3: controller state -> rig clips -> renderer)
   tools/
     check.mjs                     R3 (runs every tools/checks/*.mjs; do not edit, add files instead)
     checks/core.mjs               R3 (frozen with core)
@@ -77,7 +79,8 @@ samsara/
 These import nothing from the DOM or WebGL, and never read a clock or `Math.random`:
 `src/engine/core/{rng,math,events}.js`, `src/engine/art/**`, `src/engine/anim/**`, `src/engine/phys/**`,
 `src/engine/world/{room,bake,camera}.js` (and any later world module except a worker wrapper),
-`src/engine/render/{lut,layers}.js` and the packer class in `atlas.js`, and `src/game/rooms/**`.
+`src/engine/render/{lut,layers,lights,shading,look}.js` and the packer class in `atlas.js`, and `src/game/rooms/**`.
+(R3 FIXER: the `dom-free` check now scans all of `src/engine/world/` and render `lights/shading/look`.)
 
 There is one exception: a rig rasteriser in `anim/` may live in a DOM-free file as long as it only writes
 `PixelBuf`s. A line that genuinely needs a browser API there carries the comment `// dom-ok`. The
@@ -176,6 +179,7 @@ input.mask()                  // bitmask of held actions (replays)
 input.anyKey()
 input.script.hold(a, ticks = -1) / release(a) / tap(a, ticks = 1) / releaseAll()   // bots, captures, __game.input
 input.bind(a, codes[]) / bindPad(a, buttons[]) / bindings() / releaseAll()
+input.clearLatches()          // R3 FIXER: forget presses latched since the last tick, keep held keys
 ```
 - **Keys.** Move: arrows / WASD. Jump: Space / Z / K. Attack: X / J. Special: C / I. Dash: Shift / L.
   Interact: E / F. Skill1: Q / U. Skill2: R / O. Heal: H. Pause: Esc / P. Map: Tab / M.
@@ -187,6 +191,11 @@ input.bind(a, codes[]) / bindPad(a, buttons[]) / bindings() / releaseAll()
   also verified once in the browser with `KeyboardEvent`s.
 - **The pause toggle is not read inside the tick.** `main.js` listens for Esc and P on `window` and calls
   `loop.pause(!loop.paused)`. The `pause` action still exists, for menus.
+- **R3 FIXER additions (reason: review round 3, code finding 1 and 14).** Keydowns latch while the
+  loop is paused, so menu keys pressed in the pause menu used to fire as gameplay on the first tick
+  after an Esc resume. `clearLatches()` drops those latches but keeps keys still held; game.js calls
+  it whenever the loop leaves pause with the menu open. `bind()` now releases held keys first,
+  because a keyup is mapped through the NEW table and would leave the old action stuck held.
 
 ### 3.5 `core/events.js` (DOM-free)
 ```js
@@ -239,6 +248,8 @@ handle.provide.info(fn) / goto(fn) / cheat(name, fn) / perf(fn) / stub(name, why
 
 **URL flags** (`HARNESS.md`): `seed paused scene realm room x y view nohud q mute god`.
 - **Look overrides** (R3, all "no verdict yet"): `deadzone ditherdist emissive shoulder wrap backz farambient rimk`, plus `scale` to force the upscale.
+  Every `look.js` key works lower-cased in the URL; R3 FIXER added `foganchor` (1 world-anchored fog band, 0 the old
+  screen-space one), `bouncek` (torch ground bounce), `vignette` now defaults to 0, and the LUT keys `snaphue` / `snaphuel`.
 - **Unknown scenes.** `title`, `hub`, `boss` and `gallery` are not built, so `goto` shows the room
   scene with room `test`. `info().requestedScene` holds the request.
 - **Room lookup.** It works without `realm`: `room=test` finds `ROOMS.test`, and `realm/id` is tried first when `realm` is given.
@@ -321,7 +332,7 @@ Upload: `renderer.atlas.add(key, buf, 'static') -> Region`. The key convention i
 | 0 | FAR0 far backdrop | 0.25 | ambient × farAmbient + emissive | 0.7 (recipe `far`) |
 | 1 | FAR1 far silhouettes | 0.5 | ambient × farAmbient + emissive | 0.45 (recipe `back`) |
 | 2 | FAR2 mid architecture | 0.75 | ambient × farAmbient + emissive | 0.2 (recipe `mid`) |
-| 3 | BACK back wall | 1 | all lights, light z + `backZ` (24) | 0.12 |
+| 3 | BACK back wall | 1 | all lights, light z + `backZ` (24): the wall sits backZ further from the light (R3 FIXER: the shader subtracted it, which put every torch behind the wall) | 0.12 |
 | 4 | PLAY terrain, props | 1 | all lights | 0 |
 | 5 | ACTORS player, enemies, pickups | 1 | all lights | 0 |
 | 6 | FRONT grass, vines, fx in front of actors | 1 | all lights | 0 |
@@ -347,6 +358,9 @@ r.sprite(region, x, y, layer, z = 128, flipX = false, flash = 0xffffff, flashAmt
 r.drawSprite({ region, x, y, layer, z, flipX, flash, flashAmt, tint, emissive })                           // object form
 r.rect(x, y, w, h, layer, z, color, mat, emissive = 0, height = 0)   // solid, lit
 r.particle(x, y, layer, color, emissive = 0, mat = MAT.FX)
+// EMISSIVE UNIT (R3 FIXER, review code finding 3): every renderer draw call takes emissive in 0..1
+// (sprite, rect, particle). Pixel buffers store it as a byte (0..255) and particle presets list it as
+// 0..255; their callers divide by 255 (phys/particles.js draw, rooms/fx.js lamps).
 r.addLight({ x, y, z = 24, radius, color, intensity, flicker = 0, castsShadow?, kind?, id? })   // world px; culled + capped at 32 by score
 r.hud.sprite(region, x, y, flipX = false, tint = 0xffffff);  r.hud.rect(x, y, w, h, color)      // 640x360 screen px, painter's order
 r.endFrame()                          // gbuffer -> light -> snap -> hud -> present
@@ -379,7 +393,9 @@ flipX mirrors texels and negates normal x. Flash keeps height and normals, so a 
    - then fog per layer.
    Lights are in play-layer screen space with z toward the camera. The target is RGBA16F, or RGBA8 storing lit ÷ 2.
 3. **Snap.** OKLab 64³ LUT with self-pinning, dead zone 0.45 and partner gate 0.22 (starter priors,
-   no Samsara verdict). The 4×4 Bayer is anchored per layer: `(screen + layerCam[layer] + 4096) & 3`.
+   no Samsara verdict). R3 FIXER: below OKLab L 0.5 the chroma axes weigh up to 1 + `hueK` (4) times
+   the lightness axis (`lut.js` `hueK`/`hueL`, URL `snaphue`/`snaphuel`), so dark lit stone keeps its hue;
+   chosen by measured hue error, no blind verdict. The 4×4 Bayer is anchored per layer: `(screen + layerCam[layer] + 4096) & 3`.
 4. **HUD.** Into its own 640×360 RGBA8 target.
 5. **Present.** Largest whole-number k. The source is `floor((out + round(frac·k))/k) + 1` within the 642×362 target, there is one shared fraction, and the HUD is drawn unshifted on top.
 
@@ -387,6 +403,15 @@ flipX mirrors texels and negates normal x. Flash keeps height and normals, so a 
 - occluder mask, sky shadow map + analytic shafts, polar shadow maps for 16 lights (`castsShadow`);
 - spec, gloss and rim from the material table;
 - the bloom chain before the snap, and a composite pass (fog gradient, saturation squash, vignette, water, shimmer, grade);
+  R3 FIXER (review F2): anything added before the snap must be anchored to world (layer) pixels or it
+  crawls across palette edges when the camera pans. The horizon fog band is now fixed in each layer's
+  world px (`fogAnchor` 1; `u_bandY` = where it sits with the camera mid-room) and the screen-space
+  vignette defaults to 0 until a post-snap ramp step-down exists. `render.mjs --browser pan-no-crawl`
+  gates this (4 px pans move every parallax-1 pixel byte for byte);
+- R3 FIXER (review F5/F4): `bake.js` adds a kind `'bounce'` light on the floor under each torch
+  (unshadowed, z 8, 0.6 r), scaled by `look.bounceK` (0.3, URL `bouncek`); torch flicker is sampled every
+  4 ticks and quantised to 4 steps (`lights.js` FLICKER_HOLD/STEPS);
+- R3 FIXER: `readFrame` / `capture` / `hash` throw while the context is lost (they used to return black);
 - per-layer fractions with far-layer caches;
 - debug views `shadow / depth / occluder` (then remove the stub);
 - the quality governor with `q=` pinning;
@@ -402,6 +427,16 @@ The rig is side-view, with two facings made by mirroring the **skeleton** before
 never the finished buffer. Parts are analytic shapes rasterised at 1× into a `PixelBuf`. Angles
 are quantised to 16 steps (32 for weapons) with 4° hysteresis, there is a +0.15 px coverage bias,
 and a cluster cleanup pass runs afterwards. Normals and height are analytic.
+
+**Shipped in R3 (ART), differences from this draft:** the hero rig is `HERO_RIG` (`anim/hero.js`, PLACEHOLDER,
+`buf` 64×48 with the ground pivot at 32,44) with clips `HERO_CLIPS.idle` and `.run` only; there is no `scarf[0..5]` joint
+(the scarf is a `chain` part driven by `stepSecondary`); `applyLayers(pose, { vx, facing, landTicks, breath, lean, aim, tick })`
+(no `hurtDir`); quantisation is per joint (`steps`: 16 default, 32 legs/neck/head/weapon, 64 spine/chest). Per tick:
+`anim = createAnimator(rig)`, `anim.play(clip, blendTicks)`, `pose = anim.update(cb)` (clip events), `rig.applyLayers`,
+`rig.fk(pose, facing)`, `rig.stepSecondary(1/60, feetX, feetY)`; per frame `rasterize(rig, pose, buf, { facing, flash })`
+(it runs fk itself). Index: `anim/index.js`. The game's state machine is `src/game/hero_view.js` (INTEGRATOR): `CLIP_OF`
+maps the 17 controller states (+ `dead`) to `idle`, `run` and six single-pose placeholder clips (`rise apex fall dash
+wallslide hurt`, built from foot keys + IK); footsteps come from the run clip's events (`player:step`).
 
 ```js
 // src/engine/anim/rig.js (DOM-free)
@@ -453,11 +488,17 @@ export default {
     { type: 'light', kind: 'torch'|'lamp'|'point'|..., x, y, z, radius, color: '#rrggbb', intensity, flicker, castsShadow },
     { type: 'enemy', enemy: 'needle_neck', x, y, wave?: 0 },
     { type: 'decor', x, y, w, h, theme },     // zone for ART auto-dressing
+    { type: 'decor', kind: 'banner', x, y, cols, rows, spacing },   // R3 INTEGRATOR (rooms/fx.js): verlet cloth, top row pinned at (x, y)
+    { type: 'decor', kind: 'chain', x, y, links, length, lamp? },   // hanging chain (length in tiles); lamp: a lantern + light on its end
+    { type: 'decor', kind: 'rune', x, y, r },                       // rooms/dressing.js paints a 6-spoke emissive glyph on the back wall
     { type: 'prop', art: 'preta.lantern', params?, x, y },
     { type: 'camera', mode: 'lock'|'offset'|'vista', x, y, w, h, ... },
     { type: 'trigger', id, x, y, w, h },
   ],
-  env?: { palette?: 'preta', ambient?: [r,g,b], voidColor?, fogColor?, fogAmt?: number[8], fgColor?, parallax?: [kx,ky][8] },
+  env?: { palette?: 'preta', ambient?: [r,g,b], voidColor?, fogColor?, fogAmt?: number[8], fgColor?, parallax?: [kx,ky][8],
+          key?, sun?: { angle, color, intensity } | null, bloomK? },   // R3: key overrides the recipe key; sun = per-room
+                                                                       // renderer.setSun (null = no sun); bloomK -> setEnv
+  dress?: { far?, front?, fg? },              // R3 INTEGRATOR: rooms/dressing.js adds FAR0 sky + FAR2 towers, FRONT tufts, FG silhouettes
 };
 ```
 **Rules** (WORLD_BIBLE §5, DESIGN_LOCK `resolution.min_room_tiles`, all enforced):
@@ -478,14 +519,20 @@ recipe is near-black, so the test room overrides it; there is no verdict.)
 
 ### 6.2 Bake (IMPLEMENTED placeholder painters, `world/bake.js`)
 ```js
-bakeRoom(room: ParsedRoom, seed) -> { layers: [{ layer, buf, x, y }], lights: BakedLight[], seed, stats }
+bakeRoom(room: ParsedRoom, seed) -> { layers: [{ layer, buf, x, y }], lights: BakedLight[], seed, stats,
+                                     collision, markers, planes, chunks }            // R3 PHYS additions
 registerTilePainter(plane: 'play'|'back', mat: number, fn: (ctx: TileCtx) => void)   // later wins
-// TileCtx = { buf, tx, ty, px, py, mat, kind, seed: hash3(roomSeed, tx, ty), roomSeed, open:{up,down,left,right}, plane, palette }
+registerSurfacePainter(plane, fn(buf, { room, map, mask, kinds, w, h, seed, palette, plane }) | null)   // R3 PHYS: once per plane
+// TileCtx = { buf, tx, ty, px, py, mat, kind, seed: hash3(roomSeed, tx, ty), roomSeed, open:{up,down,left,right}, plane, palette, map, room }
 ```
 - **Seeds.** The room seed is `streams.seedFor('room:' + id, visitIndex)`, so a different run seed gives different stone.
 - **Torches.** A light of `kind: 'torch'` also paints its sconce and flame (every light has a
   painted emitter, WORLD_BIBLE §10).
 - **Far layer.** A placeholder FAR1 silhouette band is added.
+- **R3 wiring.** `main.js` calls ART's `installTilePainters(registerTilePainter)` once at module load (stone, brick,
+  earth, wood, back wall; spikes keep bake's placeholder). The torch sconce is `MAT.FIXTURE` (24, non-occluding metal,
+  added R3) so a `castsShadow` torch is not shadowed by its own bracket. The play scene runs
+  `dressRoom(room, baked, roomSeed)` (rooms/dressing.js) after the bake, before `renderer.setRoom`.
 - **Future work.** PHYS adds time slicing or a worker (it stays synchronous when paused). ART adds the
   real painters, surface analysis, dressing and the fringe.
 
@@ -494,6 +541,7 @@ registerTilePainter(plane: 'play'|'back', mat: number, fn: (ctx: TileCtx) => voi
 TILE = 16;  TK = { EMPTY:0, SOLID:1, ONEWAY:2, HAZARD:3 }
 new Tilemap(wTiles, hTiles, edges?)  .kinds .mats .edges .openLeft .openRight .version .onChange
 kindAt(tx,ty) matAt(tx,ty) set(tx,ty,kind,mat) solidAt(px,py) rectSolid(x,y,w,h) rectHas(x,y,w,h,kind) hazardIn(x,y,w,h)
+hazardTouch(x,y,w,h, depth = 8)                       // R3: only the spike half of a hazard tile (the game uses this)
 oneWayTopAt(x, w, feetY) groundBelow(x, y, maxDown, oneWay) raycast(x0,y0,dx,dy,maxDist) -> distance | Infinity
 new Mover({x,y,w,h})  .x .y (int px, top-left) .rx .ry .vx .vy .dropThrough .noOneWay .noclip
   .grounded .onOneWay .wallL .wallR .ceiling .hitX .hitY
@@ -502,6 +550,10 @@ moveX(map, px) -> blocked;  moveY(map, px, cornerNudge = 0, prefer = 1) -> block
 - Movement is integer px with sub-pixel remainders and symmetric rounding, stepped 1 px at a time, with axes resolved separately.
 - One-ways block only downward motion with the feet exactly on the tile top, and never while `dropThrough > 0`.
 - The `mover-random-walk` check (5000 ticks) gates this, with a no-collision control.
+- R3 PHYS additions (all DOM-free): mover `moveX(map, px, nudgeUp, nudgeDown)`, `moveExactX/Y`, `wallAt`, `isRiding`,
+  `embeddedAny`; `phys/solids.js` `Solid`; `phys/hitbox.js` `createHitSystem, TEAM, HITF`; `phys/verlet.js`
+  `createVerlet, makeRope, makeChain, makeBanner, STICK, VPF`; `phys/particles.js` `createParticles, PRESETS, PCOL`;
+  `world/validate.js` `validateRoom, validateWorld, REACH_DEFAULTS`; `world/transition.js` `createTransition, findExit, doorEntry`.
 
 ### 6.4 Camera (IMPLEMENTED, `world/camera.js`)
 ```js
@@ -510,7 +562,8 @@ cam.setBounds(x,y,w,h)  cam.snapTo(cx,cy)  cam.follow({ cx, feetY, vx, facing, g
 cam.shake(trauma01)     cam.view(alpha) -> {x,y} (reused; interpolated + deterministic shake)
 ```
 - The view is clamped to the room, and a room smaller than the view is centred. There is never zoom.
-- Missing (PHYS): `flipAfter` commitment, look up/down, zones and arena lock.
+- R3 PHYS shipped the rest: `follow()` also reads `vy`, `lookY`, `idle`; `setZones(cameraZones(room))`, `lockArena`,
+  `unlockArena`, `kick`, `shakeOffset`, `clampAxis`. The play scene passes `lookY` (input axis) and `idle` and sets zones on enter.
 
 ### 6.5 Entities and world queries (SPEC, PHYS)
 ```js
@@ -528,7 +581,9 @@ Hit order is by entity id, so it is deterministic. Each entity's sub-pixel state
 
 ### 7.1 `createGame(deps)` (R3 PLACEHOLDER; SHELL keeps the shape)
 ```js
-createGame({ renderer, input, loop, events, debug, flags }) -> { update(dt, tick), frozen(dt, tick), render(alpha), goto(scene, opts) -> Promise, info() }
+createGame({ renderer, input, loop, events, debug, flags, createController?, rooms?, storage? }) -> { update(dt, tick), frozen(dt, tick), render(alpha), goto(scene, opts) -> Promise, info() }
+// main.js (R3) passes createController: (t) => createPlayerController(resolveTuning(t)) and rooms: ROOMS (src/game/rooms/index.js,
+// which must include 'hub'); it validates RUN_SET with validateWorld at boot (errors -> info().stubs.rooms + console).
 ```
 - `main.js` calls `input.update()` and then `game.update()` every tick. During hitstop it calls `game.frozen()` instead.
 - `goto` re-seeds the streams when `opts.seed` is given.
@@ -536,9 +591,17 @@ createGame({ renderer, input, loop, events, debug, flags }) -> { update(dt, tick
 
 **Scenes** (SPEC, SHELL): `{ name, enter(opts) -> Promise|void, exit(), update(dt, tick), frozen?(dt, tick), render(alpha), info() }`,
 registered by name (`title`, `hub`, `room`, `boss`, `gallery`). A transition fades over 11 ticks,
-bakes behind black, then fades in over 14 ticks, using `renderer.setFade`.
+bakes behind black, then fades in over 14 ticks. **Shipped:** the fade is SHELL's Bayer-dithered panel-ink veil drawn
+in the HUD (palette-safe, visible to `capture`/`hash`), not `renderer.setFade` (used only with `nohud=1`). Doors use
+PHYS's `findExit(room, body)`; arriving through a door id spawns at `doorEntry(room, id)` facing into the room. PHYS's
+`createTransition` is not used by the game (its `setFade` would be invisible to captures).
 
-### 7.2 Player controller (SPEC, PHYS; placeholder inline in `game.js`)
+### 7.2 Player controller (IMPLEMENTED R3, PHYS; wired by main.js)
+**Shipped:** `createPlayerController(tuning?, { plunge? })` -> `{ T, update, hurt(p, srcX), hitLanded(p), plungeBounce(p),
+invulnerable(p) }`; `createPlayerBody`, `initPlayerFields`, `resolveTuning`, `STATES` (17 names: idle run skid rise apex fall
+land land_heavy wallslide walljump doublejump dash plunge plunge_land hurt stillness let_go). The game keeps play.js's partial
+`TUNING` (phys.mjs controller-drop-in depends on it being partial) and `resolveTuning` completes it. Hazards:
+`map.hazardTouch` -> `controller.hurt(player, player.x + 6 + facing * 8)` (knockback away from the facing) + 10 damage.
 ```js
 // src/game/player/tuning.js: every number from DESIGN_LOCK player.tuning (the JSON wins); a check compares them.
 // src/game/player/controller.js
@@ -642,6 +705,9 @@ core check fails: make a contract request to move it.
 - The test-room look is placeholder only: wet_stone is very dark, the snap's 'nearest' partner
   mixes dark greys with the indigo and maroon ramps, and the torch pool is faint at the raised
   ambient. No look value has a verdict.
-- No context restore, only an overlay. The LUT builds on the main thread (≈ 70–170 ms per realm).
-- `cdp.mjs` cleanup can throw `ENOTEMPTY` while removing its profile directory if the browser is
-  still writing. It was seen once, in an ad-hoc script. That file belongs to the lead.
+- (fixed R3 INTEGRATOR) Context restore is wired in main.js (overlay `#ctx-lost`, loop paused while lost, hash identical
+  after restore); the hub and preta LUTs are prefetched in the worker before the first goto.
+- (fixed R3 INTEGRATOR) `cdp.mjs` profile cleanup retries (`maxRetries: 5`) and never throws.
+- R3 integration gaps: the hero is ART's PLACEHOLDER rig (idle + run; other states are single INTEGRATOR poses); HP resets
+  on every room enter (play.js `spawnPlayer`); hub masonry and back wall share tones, so platforms barely read in albedo;
+  look values (ambient, sun, bloom) in the test rooms have no verdict.

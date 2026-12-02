@@ -152,6 +152,13 @@ const bytesEq = (a, b) => { if (a.length !== b.length) return false; for (let i 
   // flicker: deterministic, 1 when off, within [1 - amount, 1]
   const f1 = flickerFactor(409, 207, 123, 0.25), f2 = flickerFactor(409, 207, 123, 0.25);
   if (f1 !== f2 || flickerFactor(1, 2, 3, 0) !== 1 || f1 < 0.75 || f1 > 1) problems.push('flicker');
+  // R3 FIXER (review F4): flicker changes at most once per 4 ticks and takes at most 5 levels
+  { const held = (fn) => { let changes = 0; const lv = new Set(); for (let t = 0; t < 400; t++) { const a = fn(t); lv.add(a); if (t && a !== fn(t - 1)) changes++; } return { changes, levels: lv.size }; };
+    const now = held((t) => flickerFactor(409, 207, t, 0.25));
+    // control: the R3 spine's unheld, unquantised formula must trip the same thresholds
+    const old = held((t) => { const ph = 0.5 * 6.2831853, s = t / 60; return 1 - 0.25 * (0.5 + 0.5 * (0.6 * Math.sin(s * 7.3 + ph) + 0.4 * Math.sin(s * 13.1 + ph * 1.7))); });
+    if (now.changes > 100 || now.levels > 5) problems.push(`flicker not held/quantised: ${now.changes} changes in 400 ticks, ${now.levels} levels`);
+    else if (!(old.changes > 100 && old.levels > 5)) problems.push(`flicker CONTROL PASSED: the unheld formula changed only ${old.changes} times (${old.levels} levels)`); }
   // re-sorting must not move rows: 30 lights (10 casters, all kept), camera shifted 40 px so the
   // score order changes. Real assigner: 0 dirty rows. Control: an order-based assigner (row = rank
   // among casters, no key match) must dirty rows on the same change.
@@ -170,7 +177,7 @@ const bytesEq = (a, b) => { if (a.length !== b.length) return false; for (let i 
   if (problems.length) fail('lights', problems.join('; '));
   else if (realKeepsOff) fail('lights', 'an off-view light added first was kept');
   else if (!ctlDirty) fail('lights', 'CONTROL PASSED: an order-based slot assigner did not dirty rows on a re-sort, so the check cannot see instability');
-  else pass('lights', `42 candidates -> 32 kept (2 off-view culled, sorted, nearest kept; low tier 16); 16 shadow rows stable across identical frames, a 1 px move dirties exactly 1 row, a re-sort dirties 0 (order-based control dirtied ${ctlDirty}); UBO layout; flicker deterministic`);
+  else pass('lights', `42 candidates -> 32 kept (2 off-view culled, sorted, nearest kept; low tier 16); 16 shadow rows stable across identical frames, a 1 px move dirties exactly 1 row, a re-sort dirties 0 (order-based control dirtied ${ctlDirty}); UBO layout; flicker deterministic, held 4 ticks at <= 5 levels (unheld-formula control trips)`);
 }
 
 // ---- 5. Polar shadow maths on the CPU reference (one light, a known box occluder) ----
@@ -338,6 +345,96 @@ if (BROWSER || PERF) {
         else if (c.before !== c.after) fail('context-restore', `frame differs after restore (${c.before} vs ${c.after})`);
         else if (c.moved === c.after) fail('context-restore', 'CONTROL PASSED: a moved camera hashed the same');
         else pass('context-restore', `WEBGL_lose_context lose -> restore: ${c.res.restores} restore, final hash identical (${c.after}); moved-camera control differs`);
+      }
+
+      // i. back-wall light z (R3 FIXER, review F1): layer 3 sits backZ BEHIND the light, so the wall next to
+      //    the fixture torch (world 409,207, r 170, screen 259,187) is brighter than at half its radius.
+      //    Control: ?backz=-24 reproduces the old sign (light behind the wall) and must show the dark hole.
+      {
+        const ring = async (q) => session('swiftshader', q, async (page) => ({ light: await grab(page, 'light'), lid: await grab(page, 'layerid') }));
+        const prof = (r) => {
+          const tx = 259, ty = 187, bands = [[3, 12], [80, 92]], out = [];
+          for (const [d0, d1] of bands) {
+            let s = 0, n = 0;
+            for (let y = ty - 16; y <= ty + 16; y++) for (let x = tx - d1; x <= tx - d0; x++) {
+              const d = Math.hypot(x - tx, y - ty); if (d < d0 || d > d1) continue;
+              const o = (y * 640 + x) * 4; if (r.lid.rgba[o] !== 3) continue;
+              s += 0.2126 * r.light.rgba[o] + 0.7152 * r.light.rgba[o + 1] + 0.0722 * r.light.rgba[o + 2]; n++;
+            }
+            out.push(n ? s / n : NaN);
+          }
+          return out;
+        };
+        const ok = await ring('paused=1'), neg = await ring('paused=1&backz=-24');
+        const [in1, out1] = prof(ok), [in0, out0] = prof(neg);
+        if (ok.errors.length || neg.errors.length) fail('backwall-light', `page errors: ${[...ok.errors, ...neg.errors][0]}`);
+        else if (!(in1 > out1 + 10)) fail('backwall-light', `back wall next to the torch ${in1.toFixed(1)} is not brighter than at half its radius ${out1.toFixed(1)}`);
+        else if (!(in0 < out0)) fail('backwall-light', `CONTROL PASSED: with backz=-24 (old sign) the wall by the torch ${in0.toFixed(1)} is not darker than at half radius ${out0.toFixed(1)}`);
+        else pass('backwall-light', `light view, layer-3 pixels left of the fixture torch: d 3-12 px ${in1.toFixed(1)} > d 80-92 px ${out1.toFixed(1)}; old-sign control (backz=-24) ${in0.toFixed(1)} < ${out0.toFixed(1)} (the dark hole)`);
+      }
+
+      // j. no palette crawl on pans (R3 FIXER, review F2): moving the camera 4 px in x or y must move every
+      //    pixel with its own layer's content, byte for byte: parallax-1 layers (3..6) in the default look, and
+      //    far layers (0..2, shifted by their parallax) once the play-anchored shafts, dust and bloom are off
+      //    (those are light in front of the far planes and move with the play camera by design).
+      //    Controls: the old screen-space fog band (foganchor=0) and the old vignette (0.22) must crawl.
+      {
+        const PAR = [0.25, 0.5, 0.75, 1, 1, 1, 1, 1.3];
+        const pan = (q) => session('swiftshader', `paused=1&nohud=1${q}`, async (page) => {
+          const out = {};
+          for (const [name, c0, c1] of [['x', [152, 20], [156, 20]], ['y', [152, 20], [152, 24]]]) {
+            await page.eval(`(__game.setCam(${c0}), true)`); const A = await grab(page, 'final'), LA = await grab(page, 'layerid');
+            await page.eval(`(__game.setCam(${c1}), true)`); const B = await grab(page, 'final'), LB = await grab(page, 'layerid');
+            const near = { n: 0, bad: 0 }, far = { n: 0, bad: 0 };
+            for (let y = 0; y < 360; y++) for (let x = 0; x < 640; x++) {
+              const o = (y * 640 + x) * 4, l = LA.rgba[o]; if (l > 6) continue;
+              const sx = Math.floor(c1[0] * PAR[l]) - Math.floor(c0[0] * PAR[l]), sy = Math.floor(c1[1] * PAR[l]) - Math.floor(c0[1] * PAR[l]);
+              const bx = x - sx, by = y - sy; if (bx < 0 || by < 0) continue;
+              const ob = (by * 640 + bx) * 4; if (LB.rgba[ob] !== l) continue;
+              const g = l >= 3 ? near : far;
+              g.n++; if (A.rgba[o] !== B.rgba[ob] || A.rgba[o + 1] !== B.rgba[ob + 1] || A.rgba[o + 2] !== B.rgba[ob + 2]) g.bad++;
+            }
+            out[name] = { near, far };
+          }
+          return out;
+        });
+        const NOAIR = '&shaftk=0&dustk=0&bloomk=0';
+        const d = await pan(''), dFar = await pan(NOAIR), cFog = await pan('&foganchor=0'), cFogFar = await pan(`&foganchor=0${NOAIR}`), cVig = await pan('&vignette=0.22');
+        const tol = (r) => r.bad <= Math.ceil(r.n * 1e-4);
+        const f = (r) => `${r.bad}/${r.n}`;
+        if (d.errors.length || dFar.errors.length) fail('pan-no-crawl', `page errors: ${[...d.errors, ...dFar.errors][0]}`);
+        else if (!tol(d.x.near) || !tol(d.y.near)) fail('pan-no-crawl', `parallax-1 pixels changed on a 4 px pan: x ${f(d.x.near)}, y ${f(d.y.near)}`);
+        else if (!(dFar.x.far.n > 10000) || !tol(dFar.x.far) || !tol(dFar.y.far)) fail('pan-no-crawl', `far-layer pixels (no shafts/dust/bloom) changed on a 4 px pan: x ${f(dFar.x.far)}, y ${f(dFar.y.far)}`);
+        else if (tol(cFog.y.near)) fail('pan-no-crawl', `CONTROL PASSED: the screen-space fog band (foganchor=0) did not crawl on the back wall (${f(cFog.y.near)})`);
+        else if (tol(cFogFar.y.far)) fail('pan-no-crawl', `CONTROL PASSED: the screen-space fog band did not crawl on the far layers (${f(cFogFar.y.far)})`);
+        else if (tol(cVig.x.near) || tol(cVig.y.near)) fail('pan-no-crawl', `CONTROL PASSED: vignette 0.22 did not crawl (x ${cVig.x.near.bad}, y ${cVig.y.near.bad})`);
+        else pass('pan-no-crawl', `4 px pans move every pixel with its layer's content: parallax-1 x ${f(d.x.near)}, y ${f(d.y.near)}; far layers without shafts/dust/bloom x ${f(dFar.x.far)}, y ${f(dFar.y.far)} (with them, the play-anchored air moves over far art: x ${f(d.x.far)}, y ${f(d.y.far)}); controls crawl: screen-space fog band back wall y ${cFog.y.near.bad}, far y ${cFogFar.y.far.bad}; vignette 0.22 x ${cVig.x.near.bad} / y ${cVig.y.near.bad}`);
+      }
+
+      // k. dark values keep their hue through the snap (R3 FIXER, review F3): lit -> final on the fixture,
+      //    pixels with OKLab L < 0.45 and chroma > 0.02. Control: snaphue=0 (plain OKLab nearest, the old
+      //    LUT) turned ochre stone slate-teal and must show a large hue error.
+      {
+        const { oklab } = await import('../../src/engine/core/math.js');
+        const hueErr = async (q) => {
+          const r = await session('swiftshader', `paused=1&nohud=1${q}`, async (page) => ({ lit: await grab(page, 'lit'), fin: await grab(page, 'final') }));
+          const t = [0, 0, 0], u = [0, 0, 0];
+          let n = 0, sum = 0, bad = 0;
+          for (let o = 0; o < r.lit.rgba.length; o += 4) {
+            oklab(r.lit.rgba[o], r.lit.rgba[o + 1], r.lit.rgba[o + 2], t);
+            if (t[0] >= 0.45 || Math.hypot(t[1], t[2]) <= 0.02) continue;
+            oklab(r.fin.rgba[o], r.fin.rgba[o + 1], r.fin.rgba[o + 2], u);
+            let dh = Math.abs(Math.atan2(t[2], t[1]) - Math.atan2(u[2], u[1])) * 180 / Math.PI; if (dh > 180) dh = 360 - dh;
+            if (Math.hypot(u[1], u[2]) < 0.01) dh = 90;
+            n++; sum += dh; if (dh > 45) bad++;
+          }
+          return { n, mean: sum / Math.max(1, n), badPct: (100 * bad) / Math.max(1, n), errors: r.errors };
+        };
+        const d = await hueErr(''), c = await hueErr('&snaphue=0');
+        if (d.errors.length) fail('snap-dark-hue', `page errors: ${d.errors[0]}`);
+        else if (!(d.n > 5000 && d.mean < 20 && d.badPct < 15)) fail('snap-dark-hue', `dark chromatic pixels lose their hue: mean ${d.mean.toFixed(1)} deg, ${d.badPct.toFixed(1)}% off by > 45 deg (n ${d.n})`);
+        else if (!(c.mean > 30)) fail('snap-dark-hue', `CONTROL PASSED: the plain-OKLab LUT (snaphue=0) kept hue too (mean ${c.mean.toFixed(1)} deg)`);
+        else pass('snap-dark-hue', `fixture lit -> final, ${d.n} dark chromatic px: mean hue error ${d.mean.toFixed(1)} deg, ${d.badPct.toFixed(1)}% > 45 deg; plain-OKLab control ${c.mean.toFixed(1)} deg, ${c.badPct.toFixed(1)}%`);
       }
 
       // h. present pass: page screenshot equals the internal frame under the per-layer shift mapping

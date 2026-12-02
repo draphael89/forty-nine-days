@@ -19,6 +19,24 @@
 //   node tools/capture.mjs --entry tools/fixtures/phys-test.html --script "right:20,shot:run,..." --views final,debug
 // Views: final (the course), debug (+ collision boxes, wall sensors, camera dead zone and anchor).
 // Colours are flat debug colours keyed by meaning, not art.
+//
+// The R3 movement course (24 shots; join these lines with no separator into --script):
+//   node tools/capture.mjs --entry tools/fixtures/phys-test.html --query seed=7 --views final,debug \
+//     --out out/r3-phys/course --name course --scale 2 --strict --script "<the lines below>"
+//   wait:2,shot:01-idle,
+//   +right,wait:20,shot:02-run,
+//   +jump,wait:12,shot:03-rise-through-oneway,wait:6,-jump,wait:6,shot:04-on-oneway,
+//   -right,wait:12,+down,tap:jump,wait:3,shot:05-drop-through,-down,wait:30,shot:06-landed,
+//   eval:tp('229 308'),wait:2,+right,wait:6,+jump,wait:4,-jump,wait:6,shot:07-mantle,-right,wait:20,
+//   eval:tp('376 308'),wait:2,eval:bot('climb 51'),shot:08-shaft-climb,eval:bot('climb 70'),shot:09-shaft-walljump,
+//   eval:tp('470 308'),wait:10,+right,wait:24,shot:10-spike-hurt,-right,wait:60,
+//   eval:tp('466 308'),wait:2,+right,wait:19,+jump,wait:14,shot:11-jump-spikes,wait:24,-jump,-right,wait:12,shot:12-cleared,
+//   eval:tp((__game.info().platform.x+18)+' 300'),wait:40,shot:13-riding,wait:40,shot:14-riding-later,
+//   eval:tp('880 308'),wait:2,+jump,wait:21,-jump,wait:1,+jump,wait:4,shot:15-double-jump,wait:26,-jump,wait:10,+jump,wait:30,-jump,wait:5,+jump,wait:30,-jump,wait:5,shot:16-stack-top,
+//   +left,tap:dash,wait:4,shot:17-dash-puff,wait:8,shot:18-dash-end,-left,
+//   +down,tap:attack,wait:3,shot:19-plunge,wait:30,shot:20-plunge-land,-down,wait:20,
+//   eval:tp('1150 308'),wait:2,+down,wait:45,shot:21-stillness,-down,wait:2,
+//   +right,wait:64,shot:22-door-fade,wait:12,shot:23-room2,-right,wait:30,shot:24-room2-walkin
 import { createLoop } from '../../src/engine/core/loop.js';
 import { createInput } from '../../src/engine/core/input.js';
 import { createEvents } from '../../src/engine/core/events.js';

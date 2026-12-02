@@ -1,0 +1,96 @@
+{
+  "model": "blackforestlabs/flux-3-max/keyframes-to-video",
+  "kind": "video",
+  "request_id": "01a234d3-321f-7c92-bc28-d4435720eade",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure fills about 70% of the frame height and stays centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the plain colour-coded mannequin (white head, grey torso, orange near arm, red near leg, light blue far arm, dark blue far leg, flat colours that never change) dashes on the spot: from a relaxed stand it drops and bursts into a low, long forward lunge, holds the stretched low dash pose, then brakes to a stop leaning back with bent knees and springs back into the relaxed stand. It stays in place: the hips do not travel across the frame.\nThe keyframes are the stand, dash, brake and stand poses; the burst is fast and snappy, the brake is quick and springy.\nThe limbs keep their colours and lengths. Nothing else moves.\n",
+    "keyframes": [
+      {
+        "frame_index": 0,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/bZTf5vorVpnVzPxzCuqLZ_ref-2b5d0e0fc1ed.png"
+      },
+      {
+        "frame_index": 8,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/bZTf5vorVpnVzPxzCuqLZ_ref-2b5d0e0fc1ed.png"
+      },
+      {
+        "frame_index": 20,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/16yesVY2Z2O5qVZ2ZInSl_ref-5f2e7c8edec8.png"
+      },
+      {
+        "frame_index": 44,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/16yesVY2Z2O5qVZ2ZInSl_ref-5f2e7c8edec8.png"
+      },
+      {
+        "frame_index": 58,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/u9hD0b9g43yY8Q9vu3pXT_ref-cebeadb8bcab.png"
+      },
+      {
+        "frame_index": 64,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/u9hD0b9g43yY8Q9vu3pXT_ref-cebeadb8bcab.png"
+      },
+      {
+        "frame_index": 90,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/bZTf5vorVpnVzPxzCuqLZ_ref-2b5d0e0fc1ed.png"
+      },
+      {
+        "frame_index": 120,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1d0/bZTf5vorVpnVzPxzCuqLZ_ref-2b5d0e0fc1ed.png"
+      }
+    ],
+    "duration": 5,
+    "aspect_ratio": "16:9",
+    "resolution": "720p",
+    "generate_audio": false,
+    "reasoning_level": "low",
+    "seed": 101
+  },
+  "schema_source": "local",
+  "est_usd": 0.56,
+  "est_source": "--est",
+  "est_detail": "no entry for blackforestlabs/flux-3-max/keyframes-to-video in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:36:25.734Z",
+  "timings": {
+    "total_s": 25.028,
+    "queue_s": 0.384,
+    "inference_s": 21.061000108718872
+  },
+  "billable_units": "10",
+  "completed_at": "2026-12-02T03:36:50.908Z",
+  "actual_usd": 0.5525,
+  "live_unit_price": {
+    "unit_price": 0.05525,
+    "unit": "seconds"
+  },
+  "seed": 101,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1d3/vFzWiOBPtnzRqXks33zzX_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "vFzWiOBPtnzRqXks33zzX_alligator.mp4",
+      "width": 1280,
+      "height": 704
+    }
+  ],
+  "out_files": [
+    "refs/video/dash/flux3max-kf-mq-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1d3/vFzWiOBPtnzRqXks33zzX_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "vFzWiOBPtnzRqXks33zzX_alligator.mp4",
+      "file_size": 751862,
+      "width": 1280,
+      "height": 704,
+      "fps": 24,
+      "duration": 5.041666666666667,
+      "num_frames": 121
+    },
+    "seed": 101,
+    "timings": {
+      "inference": 9.135784789999889
+    }
+  }
+}

@@ -1,0 +1,104 @@
+{
+  "model": "blackforestlabs/flux-3-max/keyframes-to-video",
+  "kind": "video",
+  "request_id": "01a234d6-f8e8-7c82-a2f4-d36b6651a804",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure is small in the frame (about 45% of the frame height) and stays horizontally centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts; the camera never follows the figure up or down. Orthographic-looking flat framing. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no dust, no motion blur, no motion lines. Even neutral studio light.\nAction: the plain colour-coded mannequin (white head, grey torso, orange near arm, red near leg, light blue far arm, dark blue far leg, flat colours that never change) holding a straight flat green rod (#10b040) hangs in the air for a moment with knees tucked and the rod held vertically, then plunges straight down very fast with the body straight and the rod pointing down, slams into the ground in a deep squash crouch with the rod driven into the ground, holds the impact for a beat, then stands up holding the rod upright, and does it again.\nThe keyframes are the mid-air hang, the straight plunge, the impact crouch and the recovery stand; move between them with heavy, violent timing: a still hang, a very fast drop, a hard stop.\nThe limbs keep their colours and lengths. The green rod stays straight, rigid and the same length. Nothing else moves.\n",
+    "keyframes": [
+      {
+        "frame_index": 0,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/J0rf2XmpfOq0apJ04Hz8g_ref-88b5093cd124.png"
+      },
+      {
+        "frame_index": 8,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/J0rf2XmpfOq0apJ04Hz8g_ref-88b5093cd124.png"
+      },
+      {
+        "frame_index": 18,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/9iuF-Us_pEfLhMPDXeLut_ref-54f73f5e1184.png"
+      },
+      {
+        "frame_index": 26,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/0qJE4jkfOSRNdomfyo3hR_ref-18768d38bde1.png"
+      },
+      {
+        "frame_index": 32,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/0qJE4jkfOSRNdomfyo3hR_ref-18768d38bde1.png"
+      },
+      {
+        "frame_index": 54,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/0EMSPzqjnNIkI1DrShAR9_ref-03656721f69c.png"
+      },
+      {
+        "frame_index": 70,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/J0rf2XmpfOq0apJ04Hz8g_ref-88b5093cd124.png"
+      },
+      {
+        "frame_index": 76,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/J0rf2XmpfOq0apJ04Hz8g_ref-88b5093cd124.png"
+      },
+      {
+        "frame_index": 86,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/9iuF-Us_pEfLhMPDXeLut_ref-54f73f5e1184.png"
+      },
+      {
+        "frame_index": 94,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1ea/0qJE4jkfOSRNdomfyo3hR_ref-18768d38bde1.png"
+      }
+    ],
+    "duration": 5,
+    "aspect_ratio": "16:9",
+    "resolution": "720p",
+    "generate_audio": false,
+    "reasoning_level": "low",
+    "seed": 101
+  },
+  "schema_source": "local",
+  "est_usd": 0.56,
+  "est_source": "--est",
+  "est_detail": "no entry for blackforestlabs/flux-3-max/keyframes-to-video in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:40:33.157Z",
+  "timings": {
+    "total_s": 26.465,
+    "queue_s": 1.619,
+    "inference_s": 22.37399983406067
+  },
+  "billable_units": "10",
+  "completed_at": "2026-12-02T03:40:59.847Z",
+  "actual_usd": 0.5525,
+  "live_unit_price": {
+    "unit_price": 0.05525,
+    "unit": "seconds"
+  },
+  "seed": 101,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1ec/IDFneTxeeb3rSKixWYuWA_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "IDFneTxeeb3rSKixWYuWA_alligator.mp4",
+      "width": 1280,
+      "height": 704
+    }
+  ],
+  "out_files": [
+    "refs/video/plunge/flux3max-kf-mq-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1ec/IDFneTxeeb3rSKixWYuWA_alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "IDFneTxeeb3rSKixWYuWA_alligator.mp4",
+      "file_size": 697489,
+      "width": 1280,
+      "height": 704,
+      "fps": 24,
+      "duration": 5.041666666666667,
+      "num_frames": 121
+    },
+    "seed": 101,
+    "timings": {
+      "inference": 10.534836131999327
+    }
+  }
+}

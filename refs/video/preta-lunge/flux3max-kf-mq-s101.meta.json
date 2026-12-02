@@ -1,0 +1,92 @@
+{
+  "model": "blackforestlabs/flux-3-max/keyframes-to-video",
+  "kind": "video",
+  "request_id": "01a234d2-aaee-7122-8e32-0b90564935da",
+  "input": {
+    "prompt": "Side view, strict profile facing right, full body visible head to feet at all times, the figure stays centred. Static locked-off camera: no camera movement, no pan, no zoom, no tracking, no cuts. Orthographic-looking flat framing at the character's hip height. Plain flat solid light grey background (#d4d4d4), no floor texture, no scenery, no shadows, no particles, no motion blur. Even neutral studio light.\nAction: the plain colour-coded mannequin creature (white head, bright green long neck, grey torso with a big round belly, orange near arm, red near leg, light blue far arm, dark blue far leg, flat colours that never change) stands hunched, then slowly coils its long neck up into an S-shaped loop above its shoulders, holds the coil for a moment, then shoots the head straight forward on the stretched-out neck in one very fast lunge-bite, holds the full extension, then slowly pulls the neck back in and returns to the hunched standing pose. The feet stay planted.\nThe keyframes are the standing pose, the coiled wind-up, the full lunge and the standing pose again; follow them in order.\nThe limbs and the neck keep their colours; the arms and legs keep their lengths. Nothing else moves.\n",
+    "keyframes": [
+      {
+        "frame_index": 0,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/OgxFBysLRURHCKtdWBDIJ_ref-41e08c3d646b.png"
+      },
+      {
+        "frame_index": 24,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/FEpBrDibdiTifg6yL8YCk_ref-22f9ce0d206a.png"
+      },
+      {
+        "frame_index": 34,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/FEpBrDibdiTifg6yL8YCk_ref-22f9ce0d206a.png"
+      },
+      {
+        "frame_index": 40,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/RzAfKbEQwsp7oqF8v3in__ref-54810ba16f15.png"
+      },
+      {
+        "frame_index": 54,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/RzAfKbEQwsp7oqF8v3in__ref-54810ba16f15.png"
+      },
+      {
+        "frame_index": 90,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/OgxFBysLRURHCKtdWBDIJ_ref-41e08c3d646b.png"
+      },
+      {
+        "frame_index": 110,
+        "image_url": "https://v3b.fal.media/files/b/0ab4c1cc/OgxFBysLRURHCKtdWBDIJ_ref-41e08c3d646b.png"
+      }
+    ],
+    "duration": 5,
+    "aspect_ratio": "16:9",
+    "resolution": "720p",
+    "generate_audio": false,
+    "reasoning_level": "low",
+    "seed": 101
+  },
+  "schema_source": "local",
+  "est_usd": 0.56,
+  "est_source": "--est",
+  "est_detail": "no entry for blackforestlabs/flux-3-max/keyframes-to-video in tools/fal-prices.json",
+  "submitted_at": "2026-12-02T03:35:51.108Z",
+  "timings": {
+    "total_s": 24.236,
+    "queue_s": 0.411,
+    "inference_s": 18.484999895095825
+  },
+  "billable_units": "10",
+  "completed_at": "2026-12-02T03:36:15.488Z",
+  "actual_usd": 0.5525,
+  "live_unit_price": {
+    "unit_price": 0.05525,
+    "unit": "seconds"
+  },
+  "seed": 101,
+  "output_urls": [
+    {
+      "at": ".video",
+      "url": "https://v3b.fal.media/files/b/0ab4c1cf/ExG07tkMEiPml5G39sqc__alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "ExG07tkMEiPml5G39sqc__alligator.mp4",
+      "width": 1280,
+      "height": 704
+    }
+  ],
+  "out_files": [
+    "refs/video/preta-lunge/flux3max-kf-mq-s101-0.mp4"
+  ],
+  "output": {
+    "video": {
+      "url": "https://v3b.fal.media/files/b/0ab4c1cf/ExG07tkMEiPml5G39sqc__alligator.mp4",
+      "content_type": "video/mp4",
+      "file_name": "ExG07tkMEiPml5G39sqc__alligator.mp4",
+      "file_size": 1011647,
+      "width": 1280,
+      "height": 704,
+      "fps": 24,
+      "duration": 5.041666666666667,
+      "num_frames": 121
+    },
+    "seed": 101,
+    "timings": {
+      "inference": 8.561388886999339
+    }
+  }
+}

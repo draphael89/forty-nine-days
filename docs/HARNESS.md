@@ -13,9 +13,10 @@ depend on it.
 | `scene=title\|hub\|room\|boss\|gallery` | start scene (default `title`) |
 | `realm=<id>&room=<id>` | which room for `scene=room` |
 | `x=<px>&y=<px>` | spawn position override |
-| `view=final\|albedo\|normal\|height\|emissive\|light\|shadow\|depth\|occluder` | debug view shown on screen |
+| `view=final\|lit\|albedo\|normal\|height\|emissive\|light\|shadow\|fog\|layer\|material\|occluder\|depth\|bloom` | debug view shown on screen (`__game.views()` is authoritative; `lit` = composite before the palette snap) |
 | `nohud=1` | hide HUD |
-| `q=low\|med\|high` | quality tier |
+| `q=low\|med\|high` | quality tier. **`high` currently renders byte-identically to `med`** (only a radiance-cascades stub differs), so a `high` perf number measures `med`. With no `q`, the saved Quality setting applies |
+| `save=0` | saves and settings live in memory only (R3). Use it whenever a browser profile is reused: saved deaths, seen lines and settings change hub HUD text and dialogue, so frames differ across loads otherwise. The gate tools use fresh profiles |
 | `mute=1` | no audio |
 | `god=1` | player takes no damage |
 
@@ -41,6 +42,27 @@ goto(scene, opts?): Promise<void>    e.g. goto('room', { realm: 'ossuary', room:
 cheat(cmd, ...args): any             'god' | 'kill-all' | 'hp' n | 'boon' id | 'heal' | 'teleport' x y
 perf(): object                       { fps, frameMs, simMs, renderMs, drawCalls, lights, quality }
 ```
+
+**Extra `info()` fields (R3):** `paused` (loop pause flag), `requestedScene` (what `goto`/the URL asked for;
+`scene` is what is shown), `stubs` (see below), `shell` (transition, menus, toast, save, settings, audio, ui),
+`render` (renderer stats: lost, restores, palette, view, polar counters, ...). Extra `perf()` fields: droppedMs,
+chunks, instances, scale, rooms, roomSetValid.
+
+**Render counters are not sim state.** `info().render.polarRebuildsTotal` and `perf().drawCalls` grow with every
+render, including the re-renders inside `capture()` / `hash()`. A step(1)-per-call run and a bulk step(n) run
+with identical frames differ there. Tools that compare `info()` JSON must drop `render.*` (and `fps`, `paused`);
+read `drawCalls` only in a real-time session.
+
+**Context loss:** while the WebGL context is lost, `capture()` and `hash()` THROW ("cannot read a frame while the
+WebGL context is lost") instead of returning a black frame; `info().render.lost` says so. `step()` still advances
+the sim. Pause keys are ignored while lost, and the pause menu follows the loop: any resume (Esc/P,
+`pause(false)`, context restore) closes it; harness pauses never open it.
+
+**Stubs.** Contract members that exist but are not backed yet announce themselves ONLY in `info().stubs`
+(name -> why), never on the console. At R3: `scene=boss` and `scene=gallery` (and `goto` of either) fall back to
+the test room; `cheat('kill-all')` returns `{ killed: 0 }`; `cheat('boon')` returns an error object; `player`
+(placeholder rig), `enemies` (always `[]`), `music`, `npcs`, `room:hub`. Check `info().stubs` before trusting
+a result that touches one of these.
 
 Determinism: with the same URL and the same scripted input, `hash()` after `step(n)` must be
 identical across fresh page loads. Every random choice goes through the seeded RNG; nothing in

@@ -63,9 +63,10 @@ export async function withBrowser(opts, fn) {
     await page.send('Emulation.setDeviceMetricsOverride', { width, height, deviceScaleFactor: 1, mobile: false });
     return await fn(page);
   } finally {
-    try { if (ws) { ws.send(JSON.stringify({ id: 999999, method: 'Browser.close' })); await sleep(120); ws.onmessage = null; ws.close(); } } catch {}
+    try { if (ws) { ws.send(JSON.stringify({ id: 999999, method: 'Browser.close' })); await sleep(120); ws.onmessage = null; ws.onclose = null; ws.onerror = null; ws.close(); } } catch {}
     try { browser.kill('SIGKILL'); } catch {}
-    rmSync(profile, { recursive: true, force: true });
+    // INTEGRATOR R3 fix (contract request: ENOTEMPTY while the killed browser still writes its profile)
+    try { rmSync(profile, { recursive: true, force: true, maxRetries: 5, retryDelay: 100 }); } catch (e) { console.warn(`cdp: profile cleanup failed (${e.code ?? e}); left ${profile}`); }
   }
 }
 
@@ -74,6 +75,17 @@ export class Page {
     this.ws = ws; this.nextId = 1; this.pending = new Map();
     /** @type {string[]} */ this.errors = [];
     /** @type {string[]} */ this.logs = [];
+    /** per-send timeout in ms (0 = none). R3 FIXER: a crashed browser used to hang every tool forever. */
+    this.timeoutMs = Number(process.env.CDP_TIMEOUT_MS ?? 300000);
+    /** set once the socket closes; later sends reject at once */
+    this.closed = null;
+    const failAll = (why) => {
+      if (!this.closed) this.closed = why;
+      for (const [, p] of this.pending) p.j(new Error(`cdp: ${why}`));
+      this.pending.clear();
+    };
+    ws.onclose = () => failAll('browser disconnected (the headless browser closed or crashed)');
+    ws.onerror = () => failAll('websocket error (the headless browser closed or crashed)');
     ws.onmessage = (m) => {
       const msg = JSON.parse(String(m.data));
       if (msg.id && this.pending.has(msg.id)) {
@@ -89,8 +101,17 @@ export class Page {
       }
     };
   }
-  send(method, params = {}) {
-    return new Promise((r, j) => { const id = this.nextId++; this.pending.set(id, { r, j }); this.ws.send(JSON.stringify({ id, method, params })); });
+  /** @param {string} method @param {object} [params] @param {number} [timeoutMs] overrides this.timeoutMs (0 = none) */
+  send(method, params = {}, timeoutMs = this.timeoutMs) {
+    return new Promise((r, j) => {
+      if (this.closed) { j(new Error(`cdp: ${this.closed}`)); return; }
+      const id = this.nextId++;
+      let timer = null;
+      const done = (fn) => (v) => { if (timer) clearTimeout(timer); fn(v); };
+      this.pending.set(id, { r: done(r), j: done(j) });
+      if (timeoutMs > 0) timer = setTimeout(() => { if (this.pending.delete(id)) j(new Error(`cdp: ${method} timed out after ${timeoutMs} ms`)); }, timeoutMs);
+      this.ws.send(JSON.stringify({ id, method, params }));
+    });
   }
   async goto(url) { await this.send('Page.navigate', { url }); }
   /** Evaluate an expression in the page; awaits promises; returns by value. */

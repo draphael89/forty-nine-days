@@ -176,8 +176,9 @@ const bytesEq = (a, b) => { if (a.length !== b.length) return false; for (let i 
   const files = [
     'src/engine/core/rng.js', 'src/engine/core/math.js', 'src/engine/core/events.js',
     ...list('src/engine/art'), ...list('src/engine/anim'), ...list('src/engine/phys'),
-    'src/engine/world/room.js', 'src/engine/world/bake.js', 'src/engine/world/camera.js',
-    'src/engine/render/lut.js', 'src/engine/render/layers.js', ...list('src/game/rooms'),
+    ...list('src/engine/world'),   // R3 FIXER: every world module (ARCHITECTURE §2.1 "any later world module")
+    'src/engine/render/lut.js', 'src/engine/render/layers.js', 'src/engine/render/lights.js', 'src/engine/render/shading.js', 'src/engine/render/look.js',
+    ...list('src/game/rooms'),
   ].filter((f, i, a) => a.indexOf(f) === i && list(f).length);
   const ALLOW = /\/\/ dom-ok\b/; // a rig rasteriser that only writes PixelBufs may opt out per line (ARCHITECTURE §5)
   const bad = [];
