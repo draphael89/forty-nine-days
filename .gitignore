@@ -1,0 +1,7 @@
+# generated outputs and heavy raw media stay out of git
+out/
+refs/raw/
+refs/video/**/*.mp4
+refs/video/**/*.webm
+node_modules/
+.DS_Store
