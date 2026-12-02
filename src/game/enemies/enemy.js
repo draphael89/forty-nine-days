@@ -20,7 +20,7 @@
 
 import { Mover } from '../../engine/phys/mover.js';
 import { createRng, hash4, hashString } from '../../engine/core/rng.js';
-import { ENEMY_DATA, ELITE, TUNING, STATES, HITF_PLUNGE, telegraphTicks, HZ } from './data.js';
+import { ENEMY_DATA, ELITE, TUNING, STATES, HITF_PLUNGE, HITF_LAUNCH, HITF_SPIKE, telegraphTicks, HZ } from './data.js';
 import { HITF } from '../../engine/phys/hitbox.js';
 import { createTelegraph, TG } from './director.js';
 
@@ -80,6 +80,8 @@ export class Enemy {
     this.attackSeq = 0; this.attackId = 0; this.attackLive = false; this.attackHit = false;
     // reactions
     this.flashT = 0; this.knockT = 0; this.knockV = 0; this.knockT0 = 0;
+    /** R8 juggle: 0 none | 1 airborne | 2 spiked (falling fast); hits taken in this juggle */
+    this.juggle = 0; this.juggleHits = 0;
     this.poise = 0; this.poiseT = 0;
     this.dmgMult = 1;           // set by the behaviour (stuck neck x2)
     this.lastHitFrom = 0;       // -1 / +1: side the last hit came from
@@ -188,6 +190,19 @@ export class Enemy {
     const slow = this.stSlow ?? 1;
     if (slow < 1 && this.knockT <= 0) { this.vx *= slow; if (this.flyer) this.vy *= slow; }
     this.integrate(world.map);
+    // R8 juggle landing: a spiked body slams (burst damage, one bounce); any juggled body lands into a short stun
+    if (this.juggle && this.grounded && this.vy >= 0 && this.st > 2 && !this.dying) {
+      const J = TUNING.juggle, spiked = this.juggle === 2;
+      this.juggle = 0; this.juggleHits = 0;
+      if (spiked) {
+        this.hp = Math.max(0, this.hp - J.slamDamage); this.flashT = TUNING.flash_white_f + TUNING.flash_tint_f;
+        this.sys.events?.emit('x:juggle-slam', this.cx, this.body.y + this.body.h, J.slamDamage, this.id);
+        this.sys.events?.emit('x:dmg', Math.round(this.cx), Math.round(this.body.y), J.slamDamage, HITF.HEAVY);
+        this.sys.events?.emit('hitstop', 5); this.sys.events?.emit('shake', 0.5); this.sys.events?.emit('kick', 0, 4);
+        if (this.hp <= 0) this.die(world, this.lastHitFrom);
+        else { this.vy = J.slamBounce; this.grounded = false; this.go('hurt', '', J.landStunF + 10); }
+      } else if (this.state === 'hurt') this.go('hurt', '', J.landStunF);
+    }
     if (this.trait === 'hazard_trail' && !this.dying) this.dropTrail(world);
     this.x = this.body.x; this.y = this.body.y;
   }
@@ -202,7 +217,9 @@ export class Enemy {
       b.moveX(map, vx * DT); b.moveY(map, this.vy * DT);
       this.grounded = false;
     } else {
-      this.vy = Math.min(TUNING.max_fall, this.vy + TUNING.gravity * DT);
+      // R8: a juggled body falls slower (so a string can keep it up); a spiked one keeps its speed
+      if (this.juggle === 2) this.vy = Math.max(this.vy, TUNING.juggle.spikeVy);
+      else this.vy = Math.min(TUNING.max_fall, this.vy + TUNING.gravity * (this.juggle === 1 ? TUNING.juggle.gravity : 1) * DT);
       b.vx = vx; b.vy = this.vy;
       // ledge-safe: knockback never pushes a walker off its ledge
       if (this.knockT > 0 && this.grounded && this.senseAhead(map, Math.sign(vx) || 1, 2) === AHEAD.LEDGE) vx = 0;
@@ -218,6 +235,7 @@ export class Enemy {
     if (this.flyer && !this.falling) this.vy *= 0.8;
     const dur = this.stDur || TUNING.hitstun_f;
     this.play('hurt', dur);
+    if (this.juggle && !this.grounded) return;                       // R8: held in hurt until it lands
     if (this.st >= dur) this.beh.afterHurt ? this.beh.afterHurt(this, world) : this.go('approach');
   }
 
@@ -313,6 +331,20 @@ export class Enemy {
     // R4-fix (combat-feel): the finisher's launch reaches real enemies (weapons.js gives it knock [180, 80] and
     // hitstun 24, which only the dummy honoured): a longer stun, a decaying shove by weight, a lift for L / M walkers
     const heavy = (hit.flags & (HITF.FINISHER | HITF.HEAVY)) !== 0, LA = TUNING.launch;
+    // R8 JUGGLE: a launcher lifts it; any hit on an airborne juggled body pops it again; a spike drives it down
+    const J = TUNING.juggle, jf = J.factor[this.T.weight] ?? 0;
+    const launchHit = (hit.flags & HITF_LAUNCH) !== 0, spikeHit = (hit.flags & HITF_SPIKE) !== 0;
+    if (jf > 0 && !this.flyer && (launchHit || this.juggle === 1 || (spikeHit && !this.grounded)) && !this.beh.absorbHit?.(this, hit, from)) {
+      this.poise = 0; this.juggleHits++;
+      if (spikeHit && (this.juggle || !this.grounded)) { this.juggle = 2; this.vy = J.spikeVy; this.push(kv * 0.3, 6); }
+      else if (launchHit && this.grounded) { this.juggle = 1; this.juggleHits = 1; this.vy = J.vy * jf; this.grounded = false; this.push(kv * 0.25, 8); }
+      else if (this.juggleHits <= J.maxHits) { this.juggle = 1; this.vy = Math.min(J.minPop, J.pop * jf * Math.pow(J.popDecay, this.juggleHits - 1)); this.push(kv * 0.35, 6); }
+      this.go('hurt', '', TUNING.hitstun_heavy_f);
+      this.beh.onInterrupt?.(this, world);
+      this.sys.events?.emit('x:juggle', this.cx, this.cy, this.juggle, this.juggleHits);
+      return true;
+    }
+    if (this.flyer && (launchHit || spikeHit)) this.vy = launchHit ? -160 : 220;
     if (broke) {
       this.poise = 0; this.push(K[0] ? kv : -from * 40, 9);
       this.go('stagger', '', TUNING.stagger_f);

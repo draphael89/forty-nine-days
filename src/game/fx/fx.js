@@ -43,7 +43,7 @@ import { MAT } from '../../engine/art/materials.js';
 import { LAYER } from '../../engine/render/layers.js';
 import { hash3 } from '../../engine/core/rng.js';
 import { HITF } from '../../engine/phys/hitbox.js';
-import { FERRY_POLE, ATK, HAND, WEAPONS, WEAPON_IDS, ATK_KINDS } from '../combat/weapons.js';
+import { FERRY_POLE, ATK, HAND, WEAPONS, WEAPON_IDS, ATK_KINDS, extrasOf } from '../combat/weapons.js';
 import { createSystemsFx } from './status.js';
 import {
   CY, PEARL, paintSlashes, paintSparkLight, paintSparkHeavy, paintRing, paintDust, ghostInto, erodeTop,
@@ -79,7 +79,7 @@ export function createCombatFx(o) {
     if (!t) {
       const w = WEAPONS[id] ?? weapon, SL = paintSlashes(w);
       t = { slash: new Array(ATK_KINDS).fill(null), defOf: new Array(ATK_KINDS).fill(null), uploadedTo: /** @type {any} */ (null), id: w.id };
-      for (const d of [...w.combo, w.air]) { t.slash[d.kind] = SL[d.id]; t.defOf[d.kind] = d; }
+      for (const d of [...w.combo, w.air, ...extrasOf(w).all]) { t.slash[d.kind] = SL[d.id]; t.defOf[d.kind] = d; }
       WT.set(id, t);
     }
     return t;

@@ -1192,3 +1192,8 @@ One entry per agent task, newest at the bottom. Format:
 - Files: src/game/player/{combat,controller,tuning}.js, src/game/combat/weapons.js, src/game/scenes/play.js, docs/design/DESIGN_LOCK.json, tools/checks/{feel,combat,finale}.mjs, docs/reviews/round-7/FEEL.md
 - What: see docs/reviews/round-7/FEEL.md (rules, before / target / after table, side effects).
 - Gates: node tools/check.mjs 26/26 (new: feel.mjs with a classic-rules control), determinism in Lantern Street, perf 60 fps in combat.
+
+## R8 · lead · launcher, enemy juggle, air string with a spike
+- Files: src/game/combat/weapons.js, src/game/player/{combat,tuning}.js, src/game/enemies/{enemy,data}.js, src/game/fx/{fx,paint}.js, src/game/scenes/play.js, tools/checks/juggle.mjs, docs/reviews/round-8/
+- What: see docs/reviews/round-8/JUGGLE.md.
+- Gates: node tools/check.mjs 27/27 (new: juggle.mjs, in the real game, with a plain-hit control); determinism in Lantern Street.
