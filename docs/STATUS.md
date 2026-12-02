@@ -61,11 +61,15 @@ FIXES-*.md. Priorities by critic score: boss arenas 4.4 (Wheel arena 4.5, Coil 4
 (boons barely change play, Unions 1), fresh observer: Bone Broker on Lantern Street's high scaffold walls new players
 (stuck ~3200 ticks), hub/exit wayfinding 4; blind A/B vs Emberwick still 1 of 3.
 
-## Deployment
+## Deployment and home
 
-Live: https://draphael89.github.io/forty-nine-days/ (repo draphael89/forty-nine-days, public, game files only:
-index.html, src/, assets/, from samsara commit c47bc31). To redeploy: copy those three paths over the deploy repo
-(~/ghq/github.com/draphael89/forty-nine-days) and push main; Pages rebuilds itself.
+Home (since 2026-12-02): this repo, draphael89/forty-nine-days, with the game at the repo root so GitHub Pages serves
+`main` directly: https://draphael89.github.io/forty-nine-days/ . Pushing `main` redeploys. Local checkout:
+~/ghq/github.com/draphael89/forty-nine-days. The project began in `samsara/` inside a worktree of
+xikhar/emberwick-demo (branch claude/pixel-roguelike-browser-eaddcd, kept as an archive); paths in older docs that
+start with `samsara/` are this repo's root. Not imported (another team's game): the Emberwick technique digests
+(docs/research/emberwick-digest-*.md) and its screenshots (main-ref/quality-bar/); they remain in the archive.
+The parked round-6 partial fixes live on the archive's branch claude/r6-partial-fixes.
 
 ## Blockers / open questions
 
