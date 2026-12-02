@@ -290,7 +290,7 @@ export function createSystemsFx(o) {
 
   /** a marker row over one target; returns nothing, draws through r */
   function markers(r, t, cx, top, loopTick) {
-    const st = t.st;
+    const st = t.status;
     // count what shows, to centre the row
     let n = 0;
     const burn = st.burn > 0 ? Math.min(3, Math.ceil(st.burn * 3 / 5)) : 0, chill = st.chill > 0 && !(st.frozen > 0), res = st.res > 0, mark = !!st.mark, wt = st.weight > 0;
@@ -341,9 +341,9 @@ export function createSystemsFx(o) {
         const R = sys.registry;
         for (let i = 0; i < R.n; i++) {
           const t = R.t[i];
-          if (!t || !t.st || t.dead || t.dying || !(t.hp > 0)) continue;
+          if (!t || !t.status || t.dead || t.dying || !(t.hp > 0)) continue;
           const cx = R.x[i] + R.w[i] / 2;
-          if (t.st.frozen > 0) put(iceOf(r, R.w[i], R.h[i]), Math.round(R.x[i]), Math.round(R.y[i] + R.h[i]), 150, LAYER.ACTORS);
+          if (t.status.frozen > 0) put(iceOf(r, R.w[i], R.h[i]), Math.round(R.x[i]), Math.round(R.y[i] + R.h[i]), 150, LAYER.ACTORS);
           markers(r, t, cx, R.y[i], loopTick);
         }
         // the fire trail

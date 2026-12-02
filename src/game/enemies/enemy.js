@@ -181,8 +181,12 @@ export class Enemy {
     if (this.state === 'dead') this.updateDead(world);
     else if (this.state === 'hurt') this.updateHurt(world);
     else if (this.state === 'stagger') this.updateStagger(world);
+    else if ((this.stHold ?? 0) > 0) { this.vx = 0; if (this.flyer) this.vy = 0; }   // R6 lead: Frozen / Grounded hold (systems/status.js)
     else this.beh.update(this, world);
 
+    // R6 lead: Chill slow (systems/status.js writes stSlow 0..1)
+    const slow = this.stSlow ?? 1;
+    if (slow < 1 && this.knockT <= 0) { this.vx *= slow; if (this.flyer) this.vy *= slow; }
     this.integrate(world.map);
     if (this.trait === 'hazard_trail' && !this.dying) this.dropTrail(world);
     this.x = this.body.x; this.y = this.body.y;

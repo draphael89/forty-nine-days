@@ -1,5 +1,5 @@
 // Status effects, one per Light (DESIGN_LOCK status_effects; WORLD_BIBLE §9.3): Burn, Chill (-> Frozen, Shatter),
-// Resonance (-> chime), Mark, Weight (-> Grounded). Pure functions on a record kept on the target (`target.st`),
+// Resonance (-> chime), Mark, Weight (-> Grounded). Pure functions on a record kept on the target (`target.status`),
 // DOM-free, no randomness, no clock: a status moves only when apply*() or tickStatus() is called, so two runs that
 // make the same calls in the same order end in the same state. Owner: SYSTEMS (R5).
 //
@@ -44,9 +44,9 @@ export const ST = Object.freeze({ BURN: 1, CHILL: 2, FREEZE: 4, RES: 8, CHIME: 1
 
 /** The status record on a target (made once per target). @param {any} t */
 export function stOf(t) {
-  let st = t.st;
+  let st = t.status;
   if (!st) {
-    st = t.st = {
+    st = t.status = {
       burn: 0, burnT: 0, burnTick: 0, burnMult: 1,
       chill: 0, chillT: 0, frozen: 0,
       res: 0,
@@ -104,7 +104,7 @@ export function freeze(t, f) {
  * @param {any} t @param {boolean} shatters the hit is a finisher, heavy, plunge or swap strike @param {number} mult shatter mult
  */
 export function shatter(t, shatters, mult = S.chill.shatter_mult) {
-  const st = t.st;
+  const st = t.status;
   if (!st || !(st.frozen > 0) || !shatters) return 1;
   st.frozen = 0; slowOf(t, st);
   return mult;
@@ -143,12 +143,12 @@ export function applyWeight(t, n) {
 }
 
 /** poise-damage multiplier the target's Weight gives a hit @param {any} t */
-export const weightPoiseMult = (t) => 1 + (t.st ? t.st.weight : 0) * S.weight.poise_damage_bonus_per_stack;
+export const weightPoiseMult = (t) => 1 + (t.status ? t.status.weight : 0) * S.weight.poise_damage_bonus_per_stack;
 /** crit-chance bonus a Mark gives @param {any} t */
-export const markCritBonus = (t) => (t.st && t.st.mark ? S.mark.crit_chance_bonus : 0);
-/** @param {any} t */ export const isBurning = (t) => !!(t.st && t.st.burn > 0);
-/** @param {any} t */ export const isChilled = (t) => !!(t.st && (t.st.chill > 0 || t.st.frozen > 0));
-/** @param {any} t */ export const isFrozen = (t) => !!(t.st && t.st.frozen > 0);
+export const markCritBonus = (t) => (t.status && t.status.mark ? S.mark.crit_chance_bonus : 0);
+/** @param {any} t */ export const isBurning = (t) => !!(t.status && t.status.burn > 0);
+/** @param {any} t */ export const isChilled = (t) => !!(t.status && (t.status.chill > 0 || t.status.frozen > 0));
+/** @param {any} t */ export const isFrozen = (t) => !!(t.status && t.status.frozen > 0);
 
 /** write the two fields a target reads (stSlow, stHold) @param {any} t @param {any} st */
 function slowOf(t, st) {
@@ -163,7 +163,7 @@ function slowOf(t, st) {
  */
 export function tickStatus(t, out) {
   out.burn = 0; out.bits = 0;
-  const st = t.st;
+  const st = t.status;
   if (!st) return out;
   if (st.burn > 0) {
     if (++st.burnTick >= S.burn.tick_f) { st.burnTick = 0; out.burn = S.burn.damage * st.burn * st.burnMult; }
@@ -179,7 +179,7 @@ export function tickStatus(t, out) {
 
 /** JSON-safe @param {any} t */
 export function statusInfo(t) {
-  const st = t.st;
+  const st = t.status;
   if (!st) return null;
   return { burn: st.burn, burnT: st.burnT, chill: st.chill, frozen: st.frozen, res: st.res, mark: st.mark, weight: st.weight, grounded: st.grounded, immune: st.groundImm, slow: t.stSlow ?? 1, hold: t.stHold ?? 0 };
 }

@@ -437,7 +437,7 @@ export function createSystems(o) {
       // statuses: Burn ticks, timers (registry = last tick's hurtboxes; a dying enemy leaves it)
       for (let i = 0; i < reg.n; i++) {
         const t = reg.t[i];
-        if (!t || !t.st || !alive(t)) continue;
+        if (!t || !t.status || !alive(t)) continue;
         tickStatus(t, tickOut);
         if (tickOut.burn > 0) { const d = deal(t, tickOut.burn, HITX.STATUS); if (d > 0) events.emit('x:burn-tick', t.id, Math.round(cxOf(t)), Math.round(topOf(t))); }
         if (tickOut.bits & ST.THAW) events.emit('x:status', t.id, ST.THAW, Math.round(cxOf(t)), Math.round(topOf(t)));
@@ -633,7 +633,7 @@ export function createSystems(o) {
           for (let j = 0; j < n; j++) {
             const t = reg.t[order[j]];
             let d = q.dmg[k], fl = HITX.PROC;
-            if (M.chimeCritMarked > 0 && t.st && t.st.mark) { d *= M.critMult; fl |= HITF.CRIT; }
+            if (M.chimeCritMarked > 0 && t.status && t.status.mark) { d *= M.critMult; fl |= HITF.CRIT; }
             deal(t, d, fl, 0, 0);
           }
         } else if (kind === Q.BLAST || kind === Q.QUAKE) {
@@ -688,7 +688,7 @@ export function createSystems(o) {
     regClear, regAdd,
     /** an enemy / kit target died ('kill' event) @param {number} id @param {number} x @param {number} y */
     onKill(id, x, y) {
-      const i = regFind(id), t = i >= 0 ? reg.t[i] : null, st = t ? t.st : null;
+      const i = regFind(id), t = i >= 0 ? reg.t[i] : null, st = t ? t.status : null;
       if (st && !st.done) {
         st.done = true;
         if (st.burn > 0 && M.burnDeathDamage > 0) queue(Q.BLAST, x, y, M.burnDeathDamage, M.burnDeathRadius, REG);
@@ -727,7 +727,7 @@ export function createSystems(o) {
     /** JSON-safe */
     info(p) {
       const st = [];
-      for (let i = 0; i < reg.n && st.length < 12; i++) { const t = reg.t[i]; const s = t && t.st ? statusInfo(t) : null; if (s) st.push({ id: reg.id[i], ...s }); }
+      for (let i = 0; i < reg.n && st.length < 12; i++) { const t = reg.t[i]; const s = t && t.status ? statusInfo(t) : null; if (s) st.push({ id: reg.id[i], ...s }); }
       return {
         rules, realm, half, mods: mods.changed(), stats: { ...stats },
         body: p ? { masks: p.masks, maskActive: p.maskActive, swapCd: p.swapCd, skillCd: p.skillCd, skill: p.skillId, skillPhase: p.skillPhase,

@@ -162,7 +162,7 @@ check('burn-ticks', () => {
     const t0 = w.ev.find((e) => e.type === 'hit' && !(e.d & HITX.STATUS)).tick;
     const ticks = w.hits(100, HITX.STATUS).map((e) => [e.tick - t0, e.c]);
     w.step(200);
-    return { ticks: w.hits(100, HITX.STATUS).map((e) => [e.tick - t0, e.c]), first: ticks, st: { ...w.dummy.st } };
+    return { ticks: w.hits(100, HITX.STATUS).map((e) => [e.tick - t0, e.c]), first: ticks, status: { ...w.dummy.status } };
   };
   const a = measure('kindling_strike', 0), b = measure('kindling_strike', 1), c = measure('kindling_strike', 2);
   // the string's first hit lands, the press is one, so 1 stack (common): 2 every 30 f, 6 ticks, then gone
@@ -171,10 +171,10 @@ check('burn-ticks', () => {
   if (!eq(a.ticks, want)) problems.push(`common: ${JSON.stringify(a.ticks)} want ${JSON.stringify(want)}`);
   if (!eq(b.ticks.map((x) => x[1]), [3, 3, 3, 3, 3, 3])) problems.push(`rare x1.5: ${JSON.stringify(b.ticks)}`);
   if (!eq(c.ticks.map((x) => x[1]), [8, 8, 8, 8, 8, 8])) problems.push(`radiant 2 stacks x2: ${JSON.stringify(c.ticks)}`);
-  if (a.st.burn !== 0) problems.push(`burn did not end (${a.st.burn} stacks)`);
+  if (a.status.burn !== 0) problems.push(`burn did not end (${a.status.burn} stacks)`);
   // stacking: mash the string -> stacks cap at 5, damage per tick 2 x stacks
   const w = world({ boons: [['kindling_strike', 2]] }); w.settle(); w.mash(60, 5);
-  const capped = w.dummy.st.burn;
+  const capped = w.dummy.status.burn;
   // control: no boon, no burn
   const ctl = world({}); ctl.settle(); ctl.tap('attack'); ctl.step(240);
   if (capped !== 5) problems.push(`mashing radiant: ${capped} stacks, want the cap 5`);
@@ -196,7 +196,7 @@ check('chill-freeze-shatter', () => {
   if (!sh || !shHit || shHit.c !== 18 * 2.5) problems.push(`shatter hit ${shHit && shHit.c} want ${18 * 2.5} (finisher 18 x 2.5)`);
   // slow: 3 stacks = 0.7
   const s = world({ boons: [['frostbite_edge', 0]] }); s.settle(); s.mash(25, 5);
-  const stacks = s.dummy.st.chill, slow = s.dummy.stSlow;
+  const stacks = s.dummy.status.chill, slow = s.dummy.stSlow;
   if (!(Math.abs(slow - (1 - stacks * 0.1)) < 1e-9 && stacks > 0)) problems.push(`slow ${slow} at ${stacks} stacks`);
   // Glacier Heart: x3.5
   const g = world({ boons: [['frostbite_edge', 0], ['glacier_heart', 0]] }); g.settle(); g.fight(150, 5);
@@ -205,8 +205,8 @@ check('chill-freeze-shatter', () => {
   // frozen lasts frozen_f: thaw event 120 ticks after the freeze (no shattering hit: stop attacking after the freeze)
   const t = world({ boons: [['frostbite_edge', 0]] }); t.settle();
   for (let k = 0; k < 5; k++) { t.dummy.hitTick = 0; }
-  let frozeAt = -1; for (let k = 0; k < 400 && frozeAt < 0; k++) { if (k % 5 === 0) t.tap('attack'); t.step(1); if (t.dummy.st?.frozen > 0) frozeAt = t.tick; }
-  t.input.script.releaseAll(); let thawAt = -1; for (let k = 0; k < 200 && thawAt < 0; k++) { t.step(1); if (!(t.dummy.st.frozen > 0)) thawAt = t.tick; }
+  let frozeAt = -1; for (let k = 0; k < 400 && frozeAt < 0; k++) { if (k % 5 === 0) t.tap('attack'); t.step(1); if (t.dummy.status?.frozen > 0) frozeAt = t.tick; }
+  t.input.script.releaseAll(); let thawAt = -1; for (let k = 0; k < 200 && thawAt < 0; k++) { t.step(1); if (!(t.dummy.status.frozen > 0)) thawAt = t.tick; }
   // (the string may shatter it early if the finisher lands right after: only count a thaw that is 120 f)
   const ctl = world({}); ctl.settle(); ctl.fight(150, 5);
   if (problems.length) fail('chill-freeze-shatter', problems.join('; '));
@@ -246,8 +246,8 @@ check('mark-crit-jump', () => {
   const nth = mk ? w.hits(100).filter((e) => e.tick <= mk.tick).length : -1;
   if (nth !== 4) problems.push(`marked on hit ${nth}, want 4`);
   // crit rate with a Mark: base 0 here + 0.5 -> about half the hits crit at x2.5
-  const c = world({ boons: [['empty_hand', 0]] }); c.settle(); c.dummy.st = null;
-  c.kit.systems.registry; c.mash(10, 5); const st = c.dummy.st || {}; st.mark = 1; c.dummy.st = { ...c.dummy.st, mark: 1 };
+  const c = world({ boons: [['empty_hand', 0]] }); c.settle(); c.dummy.status = null;
+  c.kit.systems.registry; c.mash(10, 5); const st = c.dummy.status || {}; st.mark = 1; c.dummy.status = { ...c.dummy.status, mark: 1 };
   c.ev.length = 0; c.mash(400, 5);
   const hs = c.hits(100).filter((e) => !(e.d & (HITX.STATUS | HITX.PROC)));
   const crits = hs.filter((e) => e.d & HITF.CRIT);
@@ -257,7 +257,7 @@ check('mark-crit-jump', () => {
   // jump: kill a marked dummy; the mark lands on the nearest within 128 px
   const j = world({ boons: [['empty_hand', 0]], dummies: [{ hp: 50 }, { x: 200 + 24 + 100 }, { x: 200 + 24 + 300 }] }); j.settle(); j.mash(130, 5);
   const jump = j.ev.find((e) => e.type === 'x:mark-jump');
-  if (!jump || !j.dummies[1].st?.mark || j.dummies[2].st?.mark) problems.push(`mark jump ${JSON.stringify(jump)} near ${j.dummies[1].st?.mark} far ${j.dummies[2].st?.mark}`);
+  if (!jump || !j.dummies[1].status?.mark || j.dummies[2].status?.mark) problems.push(`mark jump ${JSON.stringify(jump)} near ${j.dummies[1].status?.mark} far ${j.dummies[2].status?.mark}`);
   const ctl = world({}); ctl.settle(); ctl.mash(400, 5);
   if (problems.length) fail('mark-crit-jump', problems.join('; '));
   else if (ctl.hits(100, HITF.CRIT).length) fail('mark-crit-jump', 'CONTROL crit at base chance 0 without a Mark');
@@ -273,7 +273,7 @@ check('weight-grounded', () => {
   const g = w.ev.find((e) => e.type === 'x:grounded');
   const finBefore = g ? fin.filter((e) => e.tick <= g.tick).length : -1;
   if (finBefore !== 2) problems.push(`grounded after ${finBefore} finishers, want 2 (2 + 2 Weight)`);
-  if (g && !(w.dummy.st.groundImm > 0)) problems.push('no immunity after grounding');
+  if (g && !(w.dummy.status.groundImm > 0)) problems.push('no immunity after grounding');
   if (GROUNDED.walkerF !== 60) problems.push('walker knockdown not 60');
   const ctl = world({}); ctl.settle(); ctl.mash(120, 5);
   if (problems.length) fail('weight-grounded', problems.join('; '));
@@ -290,15 +290,15 @@ check('slot-boons', () => {
     const c = world({ x: 150, dummies: [{ x: 150 + 110 }] }); c.settle(); c.tap('dash'); c.step(34); c.tap('attack'); c.step(30); if (c.hits(100)[0]?.c !== 10) problems.push('flag control'); }
   // Open Sky: the dash deals 12 and Marks
   { const w = world({ boons: [['open_sky', 0]], x: 150 }); w.settle(); w.tap('dash'); w.step(20);
-    const h = w.hits(100, HITX.DASH)[0]; if (!h || h.c !== 12 || !w.dummy.st?.mark) problems.push(`open sky ${h?.c} mark ${w.dummy.st?.mark}`); else ok.push('open sky 12 + Mark');
+    const h = w.hits(100, HITX.DASH)[0]; if (!h || h.c !== 12 || !w.dummy.status?.mark) problems.push(`open sky ${h?.c} mark ${w.dummy.status?.mark}`); else ok.push('open sky 12 + Mark');
     const c = world({ x: 150 }); c.settle(); c.tap('dash'); c.step(20); if (c.hits(100).length) problems.push('dash control hit'); }
   // Pyre Step: the trail Burns what stands in it
   { const w = world({ boons: [['pyre_step', 0]], x: 150 }); w.settle(); w.tap('dash'); w.step(60);
-    if (!(w.dummy.st?.burn > 0) || w.dummy.st.burn > 2) problems.push(`pyre step: trail burn ${w.dummy.st?.burn} (want 1 per half second, once per target)`); else ok.push(`pyre trail burn ${w.dummy.st.burn} in 1 s`); }
+    if (!(w.dummy.status?.burn > 0) || w.dummy.status.burn > 2) problems.push(`pyre step: trail burn ${w.dummy.status?.burn} (want 1 per half second, once per target)`); else ok.push(`pyre trail burn ${w.dummy.status.burn} in 1 s`); }
   // Ember Vault + Ringing Vault: the Vault special burns 3 and chimes 15
   { const w = world({ boons: [['ember_vault', 0], ['ringing_vault', 0]], x: 190 }); w.settle(); w.tap('special'); w.step(40);
     const sp = w.hits(100, HITX.SPECIAL)[0], chime = w.hits(100, HITX.PROC)[0];
-    if (!sp || w.dummy.st?.burn !== 3 || !chime || chime.c !== 15) problems.push(`vault: special ${sp?.c} burn ${w.dummy.st?.burn} chime ${chime?.c}`); else ok.push('vault burns 3 + chimes 15'); }
+    if (!sp || w.dummy.status?.burn !== 3 || !chime || chime.c !== 15) problems.push(`vault: special ${sp?.c} burn ${w.dummy.status?.burn} chime ${chime?.c}`); else ok.push('vault burns 3 + chimes 15'); }
   // Last Rites: the special x2 below 30 % HP
   { const w = world({ boons: [['last_rites', 0]], x: 190, dummies: [{ hp: 100 }] }); w.dummy.hp = 25; w.settle(); w.tap('special'); w.step(40);
     const sp = w.hits(100, HITX.SPECIAL)[0]; if (!sp || sp.c !== 40) problems.push(`last rites ${sp?.c} want 40 (20 x2 below 30 %)`); else ok.push('last rites x2');
@@ -315,23 +315,23 @@ check('slot-boons', () => {
   { const w = world({ boons: [['rime_skin', 0]] }); w.settle();
     w.kit.systems.attackedBy(100); w.kit.hurtPlayer(w.p, 10, w.p.x + 30, w.p.y); const hp1 = w.p.hp; w.p.iframes = 0; w.p.hurtLock = 0; w.step(2); w.p.iframes = 0;
     w.kit.hurtPlayer(w.p, 10, w.p.x + 30, w.p.y); const second = hp1 - w.p.hp;
-    if (w.dummy.st?.chill !== 4 || Math.abs(second - 8) > 1e-6) problems.push(`rime: attacker chill ${w.dummy.st?.chill} (2 per hit taken), 2nd hit took ${second} want 8`); else ok.push('rime 2 chill per hit taken, -20 %'); }
+    if (w.dummy.status?.chill !== 4 || Math.abs(second - 8) > 1e-6) problems.push(`rime: attacker chill ${w.dummy.status?.chill} (2 per hit taken), 2nd hit took ${second} want 8`); else ok.push('rime 2 chill per hit taken, -20 %'); }
   { const w = world({ boons: [['mountain_seat', 0]] }); w.settle(); w.step(2); const hp0 = w.p.hp; w.kit.hurtPlayer(w.p, 10, w.p.x + 30, w.p.y);
     if (Math.abs(hp0 - w.p.hp - 8) > 1e-6) problems.push(`mountain seat took ${hp0 - w.p.hp}`); else ok.push('mountain seat -20 %');
     const m = world({ boons: [['mountain_seat', 0]] }); m.settle(); m.input.script.hold('right'); m.step(10); const h0 = m.p.hp; m.kit.hurtPlayer(m.p, 10, m.p.x + 30, m.p.y); if (h0 - m.p.hp !== 10) problems.push('mountain seat applied while running'); }
   // Grounding: the plunge landing quakes 24 within 64 px and adds 1 Weight
   { const w = world({ boons: [['grounding', 0]], x: 200, dummies: [{ x: 200 + 50 }] }); w.p.y -= 120; w.settle(); w.input.script.hold('down'); w.tap('attack'); w.step(60);
-    const q = w.hits(100, HITX.PROC)[0]; if (!q || q.c !== 24 || w.dummy.st?.weight !== 1) problems.push(`grounding quake ${q?.c} weight ${w.dummy.st?.weight}`); else ok.push('quake 24 + 1 Weight'); }
+    const q = w.hits(100, HITX.PROC)[0]; if (!q || q.c !== 24 || w.dummy.status?.weight !== 1) problems.push(`grounding quake ${q?.c} weight ${w.dummy.status?.weight}`); else ok.push('quake 24 + 1 Weight'); }
   // Monsoon Field: 10 shield per second still, cap 30; absorbs
   { const w = world({ boons: [['monsoon_field', 0]] }); w.settle(); w.step(300); const sh = w.p.shield; const hp0 = w.p.hp; w.kit.hurtPlayer(w.p, 12, w.p.x + 30, w.p.y);
     if (sh !== 30 || w.p.hp !== hp0 || w.p.shield !== 18) problems.push(`monsoon shield ${sh}, after a 12 hit hp ${hp0}->${w.p.hp} shield ${w.p.shield}`); else ok.push('monsoon 30 shield absorbs'); }
   // Funeral Sky: a crit adds 2 Burn
-  { const w = world({ boons: [['funeral_sky', 0]], crit: 1 }); w.settle(); w.tap('attack'); w.step(20); if (w.dummy.st?.burn !== 2) problems.push(`funeral sky burn ${w.dummy.st?.burn}`); else ok.push('funeral sky 2 Burn on crit'); }
+  { const w = world({ boons: [['funeral_sky', 0]], crit: 1 }); w.settle(); w.tap('attack'); w.step(20); if (w.dummy.status?.burn !== 2) problems.push(`funeral sky burn ${w.dummy.status?.burn}`); else ok.push('funeral sky 2 Burn on crit'); }
   // Steam Wake: Burn on a Chilled target raises steam that deals 5 per half second
   { const w = world({ boons: [['kindling_strike', 0], ['frostbite_edge', 0], ['steam_wake', 0]] }); w.settle(); w.tap('attack'); w.step(8); w.tap('attack'); w.step(60);
     const s = w.hits(100, HITX.PROC | HITX.STATUS).filter((e) => e.c === 5); if (!w.ev.some((e) => e.type === 'x:steam') || !s.length) problems.push('steam wake: no cloud / no 5s'); else ok.push(`steam ${s.length} x 5`); }
   // Thunder of Bells: a chime on a Marked target always crits
-  { const w = world({ boons: [['temple_chime', 0], ['thunder_of_bells', 0]] }); w.settle(); w.dummy.st = { burn: 0, burnT: 0, burnTick: 0, burnMult: 1, chill: 0, chillT: 0, frozen: 0, res: 0, mark: 1, weight: 0, grounded: 0, groundImm: 0, seen: 0, done: false, dealt: 0 }; w.mash(60, 5);
+  { const w = world({ boons: [['temple_chime', 0], ['thunder_of_bells', 0]] }); w.settle(); w.dummy.status = { burn: 0, burnT: 0, burnTick: 0, burnMult: 1, chill: 0, chillT: 0, frozen: 0, res: 0, mark: 1, weight: 0, grounded: 0, groundImm: 0, seen: 0, done: false, dealt: 0 }; w.mash(60, 5);
     const c = w.hits(100, HITX.PROC)[0]; if (!c || !(c.d & HITF.CRIT) || c.c !== 30) problems.push(`thunder chime ${c?.c} crit ${c && !!(c.d & HITF.CRIT)}`); else ok.push('marked chime crits 30'); }
   if (problems.length) fail('slot-boons', problems.join('; '));
   else pass('slot-boons', ok.join('; ') + ' (each against its no-boon control)');
@@ -398,7 +398,7 @@ check('skills', () => {
     const clone = w.hits(100, HITX.CLONE); if (clone.length !== 3 || !eq(clone.map((e) => e.c), [6, 6, 11])) problems.push(`mimic copies ${clone.map((e) => e.c)}`); else ok.push('mimic 3 copies at 60 %'); }
   { const w = cast('hawk', { dummies: [{ x: 200 + 30 }] }); let top = w.p.y; for (let k = 0; k < 80; k++) { w.step(1); top = Math.min(top, w.p.y); }
     const rise = FEET - 28 - top, h = w.hits(100, HITX.SKILL)[0];
-    if (Math.abs(rise - 48) > 3 || !h || h.c !== 36 || w.dummy.st?.weight !== 1) problems.push(`stoop rise ${rise}, hit ${h?.c}, weight ${w.dummy.st?.weight}`); else ok.push(`stoop ${rise} px up, 36 + 1 Weight`); }
+    if (Math.abs(rise - 48) > 3 || !h || h.c !== 36 || w.dummy.status?.weight !== 1) problems.push(`stoop rise ${rise}, hit ${h?.c}, weight ${w.dummy.status?.weight}`); else ok.push(`stoop ${rise} px up, 36 + 1 Weight`); }
   { const w = cast('lotus'); w.p.hp = 50; w.step(10); let refused = 0; for (let k = 0; k < 100; k++) { if (!w.kit.hurtPlayer(w.p, 5, w.p.x + 30, w.p.y)) refused++; w.step(1); } w.step(40);
     const x0 = w.p.x;
     if (refused !== 100 || w.p.hp !== 54) problems.push(`lotus refused ${refused}/100, hp ${w.p.hp} want 54`); else ok.push('lotus 120 f invulnerable, +4'); }

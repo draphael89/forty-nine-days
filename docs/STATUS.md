@@ -49,9 +49,17 @@ Dead Cells, Dunjungle and Astral Ascent. Quality bar: the Emberwick demo (`../in
 
 ## Current round
 
-Round 5 — content fan-out (ten builders) + integration: three realms (preta 8 templates, naraka 7, deva 7 + the wheel), four bosses (Mother of Hunger d16, Divided Coil d32, Moha d48, the Knot d49) on one boss host, the 49-day run with forks / reward doors / boons / masks / shops / rest, hub stations (Wen, Kaal, Tsel, Bo, Yid, the Rim Walk) with save, both endings and the true ending's dark-out; all wired in play.js / game.js (ARCHITECTURE §13). NOT committed.
-Gates on the integrated tree: check.mjs 25/25; determinism PASS hub / Lantern Street / d32 / d49; strict playthrough byte-identical twice, 0 page errors; Metal 60 fps in Lantern Street combat (0.17 ms sim, 0.46 ms render). No critic or fresh player has seen any R5 work.
-Next: commit as the R5 checkpoint, then critics round 5 (style per realm vs S1, bosses vs S7, run flow / feel). Open: Echo spawn, door-frame staging, slick ice, enemy status hooks, light-rig fold, ending text for the true ending.
+Round 6 — full-game review done (9 critic reports in docs/reviews/round-6/). The 5 fixers and the gate were cut off by
+the weekly usage limit (resets 2026-12-08 15:00 ET). Their partial, unreviewed edits are parked on branch
+`claude/r6-partial-fixes` (2 checks red there: run-reserved day 38, slice-fight telegraph); main line stays green.
+Lead fixed inline: combat B1 (status record `t.st` collided with the enemy state timer -> renamed `t.status`; enemies now
+honour stHold/stSlow). Combat B2 (Foundry Floor furnace solid) did not reproduce on seed 7 or the run's day 17: the
+hero stands on the 2-tile ingot stack (cols 26-27); likely an art/collision mismatch under the furnace mouth art.
+
+NEXT (round 7, when quota returns): resume w6 fixers from the review reports, starting from the parked branch's
+FIXES-*.md. Priorities by critic score: boss arenas 4.4 (Wheel arena 4.5, Coil 4.5), naraka cold 4.3, combat/systems 4
+(boons barely change play, Unions 1), fresh observer: Bone Broker on Lantern Street's high scaffold walls new players
+(stuck ~3200 ticks), hub/exit wayfinding 4; blind A/B vs Emberwick still 1 of 3.
 
 ## Blockers / open questions
 
@@ -74,3 +82,5 @@ Spent so far: $17.53 after key art + 38 sheets (2026-12-01). `node tools/fal.mjs
 | 3 | 2026-12-01 | Engine foundation: spine, render, phys, art/anim, shell, integration (3f19b39); verifier findings fixed (4f2331a) | check.mjs, determinism | reviews/round-3/ (code, render, harness), FIXES.md | — |
 | 4 | 2026-12-02 | Vertical slice (5d716f4): hero rig, Ferry Pole kit, three preta enemies, Ford of Lamps, three Hungry Lanterns rooms, water, HUD, flow. Then four fixers (characters, combat, environments, engine-shell) on the critics' findings: door lock, day counter, fade-death bug, hero and enemy repaint, combo flow and hit feel, hub and preta repaint, light rig, title / dive / death / HUD labels. Fixed tree uncommitted at gate time | After the fixes: check.mjs 16/16; determinism test room + hub + Lantern Street; strict 2328-tick playthrough byte-identical twice, 0 page errors; Metal combat 60 fps, 0.15 ms sim, 0.44 ms render (reviews/round-4/GATE.md) | Eight critics on the pre-fix slice, none on the fixed tree. Not at the bar: blind A/B loses to Emberwick in 2 of 3 pairs (ours 6.5-7 / 10) and to the master (5.5); hub style 5.3, preta style about 6; characters hero 5, broker 4, in-room readability 4; combat kit matches the lock but did not feel good; motion: combat core good, the rest unfinished; fresh observer cleared Lantern Street by holding Right, hero hardest thing to find; perf: locked 60 fps, one state bug + two flow exploits | none |
 | 5 | 2026-12-02 | Content fan-out (naraka env + foes, deva env + foes, preta boss + rooms, systems, run director, hub stations + finale, hero, audio + render) and integration (boss host, every realm and boss wired, endings) | check.mjs 25/25; determinism hub / LS / d32 / d49; strict playthrough identical twice; Metal 60 fps | none yet | none |
+| 5 | 2026-12-02 | Content fan-out: naraka + deva realms, 4 bosses, systems, 49-day run, hub stations, endings, music | 25 checks, determinism x4, perf 60 fps | n/a | — |
+| 6 | 2026-12-02 | Full-game review, 9 critics; fixers cut off by usage limit | 25 checks green on main line | hub 6.0, preta 5.6, naraka hot 5.4 / cold 4.3, deva 5.9, bosses 4.5-6, hero findability 7, combat/systems 4, blind A/B 1 of 3 | partial fixes parked on claude/r6-partial-fixes |
