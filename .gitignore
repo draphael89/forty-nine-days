@@ -103,3 +103,5 @@ refs/motion/**/stills/
 /refs/motion/run/flux3max-kf-mq-s202/sheet.png
 /refs/motion/run/flux3max-kf-mq-s202/overlay2-crop.png
 /refs/motion/run/flux3max-kf-mq-s202/overlay.png
+__pycache__/
+*.pyc
