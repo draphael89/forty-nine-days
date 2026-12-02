@@ -168,6 +168,9 @@ loop.resetAccumulator()      // after a long synchronous bake
 - **Interpolation.** `render(alpha)` blends the previous tick into the current one; position is the only thing interpolated.
 
 ### 3.4 `core/input.js`
+
+**R7 (lead):** mouse buttons are bindable codes `Mouse0`..`Mouse4` (MouseEvent.button) on the keyboard path: left click = attack, right click = special, side buttons = dash. Bound releases are cancelled (side buttons would navigate history) and the context menu is suppressed. While paused, left click = ok and right click = back in the pause menu (game.js, `mouseCommand` in menus.js).
+
 ```js
 ACTIONS = ['left','right','up','down','jump','attack','special','dash','interact','skill1','skill2','heal','pause','map']
 DEFAULT_KEYS, DEFAULT_PAD     // keyboard codes / standard-mapping gamepad buttons per action

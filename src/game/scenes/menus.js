@@ -21,6 +21,9 @@ export function keyCommand(code) {
   }
 }
 
+/** Map a mouse button to a menu command (pause menu, DOM side): left click is ok, right click is back. @param {number} button */
+export function mouseCommand(button) { return button === 0 ? 'ok' : button === 2 ? 'back' : null; }
+
 /** Commands from the sim-tick input (title screen, in-tick menus). @param {any} input */
 export function inputCommand(input) {
   if (input.pressed('up')) return 'up';

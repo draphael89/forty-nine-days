@@ -148,9 +148,11 @@ export function createTitleScene(sh) {
       if (deaths > 0 && confirm < 0) ui.print(deathLabel(deaths), cx, TITLE.menu.y + 56, 'small', U.dim, U.ink0, -1, 1, -1, 'stone');
       ui.print('R4 BUILD', 8, 350, 'small', U.dim, -1, -1, 0, -1, 'stone');
       // R4-fix (fresh-observer): the footer names what works on this screen (it said 'ESC PAUSE' on a menu)
-      let kx = 522;
-      kx += ui.keycap('ARROWS', kx, 348) + 3; kx += ui.print('MOVE', kx, 349, 'small', U.dim, -1, -1, 0, -1, 'stone') + 8;
-      kx += ui.keycap('Z', kx, 348) + 3; ui.print('SELECT', kx, 349, 'small', U.dim, -1, -1, 0, -1, 'stone');
+      // R7: mouse works too (left click selects); the footer is right-aligned so the longer text stays on screen
+      const parts = [['ARROWS', 'MOVE'], ['Z', null], ['CLICK', 'SELECT']];
+      let w = 0; for (const [k, t] of parts) { w += ui.keycap(k, -999, 348) + 3; if (t) w += ui.print(t, -999, 349, 'small', U.dim, -1, -1, 0, -1, 'stone') + 8; }
+      let kx = 640 - 6 - w;
+      for (const [k, t] of parts) { kx += ui.keycap(k, kx, 348) + 3; if (t) kx += ui.print(t, kx, 349, 'small', U.dim, -1, -1, 0, -1, 'stone') + 8; }
     },
     info: () => ({ realm: 'hub', room: null, title: { sel, item: ITEMS[sel], confirm, canContinue: canContinue(), settings: sh.settingsPanel.open, lamps: art ? art.lamps.length : 0 } }),
   };

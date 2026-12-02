@@ -1182,3 +1182,8 @@ One entry per agent task, newest at the bottom. Format:
 - Not done: the Echo is not spawned; door switch still one frame (RENDER's staging request); slick-ice friction and slag 25 + knockback; ice
   caustic cookie; status effects on realm I enemies; the ending scene's text does not tell the true ending from the ordinary one.
 - NOT LOCKED numbers added: cold-half heart pool 0xb8b0d0.
+
+## R7 · lead · mouse controls
+- Files: src/engine/core/input.js, src/game/scenes/menus.js, src/game/game.js, src/game/scenes/title.js, docs/ARCHITECTURE.md
+- What: left click attacks, right click is the special, mouse side buttons dash; clicks drive the pause menu; title footer says CLICK SELECT; context menu and side-button history navigation suppressed.
+- Gates: out/r7/mouse-probe.mjs (real CDP mouse events: left -> atk1, right -> vault, back/forward -> dash; middle-click control unchanged; contextmenu prevented), out/r7/pause-probe.mjs (Esc then click resumes, no stray attack), node tools/check.mjs 25/25.

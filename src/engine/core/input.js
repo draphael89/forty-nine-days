@@ -12,6 +12,8 @@
 //   is handled outside the tick (main.js listens for it directly: a paused loop runs no ticks).
 //
 // FROZEN after R3 (core). Contract: docs/ARCHITECTURE.md §3.4. R3 FIXER: + clearLatches(), bind() drops held keys.
+// R7 (lead): mouse buttons are bindable codes 'Mouse0'..'Mouse4' (MouseEvent.button) on the same path as keys:
+// left click attacks, right click is the special, the two side buttons dash. The context menu is suppressed.
 
 /** The action set (docs/HARNESS.md). Order is stable: bit i of the mask is ACTIONS[i]. */
 export const ACTIONS = /** @type {const} */ (['left', 'right', 'up', 'down', 'jump', 'attack', 'special', 'dash', 'interact', 'skill1', 'skill2', 'heal', 'pause', 'map']);
@@ -25,9 +27,9 @@ export const DEFAULT_KEYS = {
   up: ['ArrowUp', 'KeyW'],
   down: ['ArrowDown', 'KeyS'],
   jump: ['Space', 'KeyZ', 'KeyK'],
-  attack: ['KeyX', 'KeyJ'],
-  special: ['KeyC', 'KeyI'],
-  dash: ['ShiftLeft', 'ShiftRight', 'KeyL'],
+  attack: ['KeyX', 'KeyJ', 'Mouse0'],
+  special: ['KeyC', 'KeyI', 'Mouse2'],
+  dash: ['ShiftLeft', 'ShiftRight', 'KeyL', 'Mouse3', 'Mouse4'],
   interact: ['KeyE', 'KeyF'],
   skill1: ['KeyQ', 'KeyU'],
   skill2: ['KeyR', 'KeyO'],
@@ -88,6 +90,25 @@ export function createInput(opts = {}) {
       if (a !== undefined && keyHeld[a] > 0) keyHeld[a]--;
     });
     target.addEventListener('blur', () => releaseKeys());
+    // mouse buttons share the key path: a press latches (a click shorter than a tick is never lost)
+    target.addEventListener('mousedown', (/** @type {MouseEvent} */ e) => {
+      const code = 'Mouse' + e.button, a = codeToAction.get(code);
+      if (a === undefined) return;
+      e.preventDefault();
+      if (typeof document !== 'undefined' && document.getElementById) document.getElementById('game')?.focus({ preventScroll: true });
+      if (heldCodes.has(code)) return;
+      heldCodes.add(code); keyHeld[a]++; latched[a] = 1; anyKeyTick = true;
+    });
+    target.addEventListener('mouseup', (/** @type {MouseEvent} */ e) => {
+      const code = 'Mouse' + e.button;
+      // the side buttons (3 back, 4 forward) navigate history on release unless it is cancelled
+      if (codeToAction.has(code)) e.preventDefault();
+      if (!heldCodes.delete(code)) return;
+      const a = codeToAction.get(code);
+      if (a !== undefined && keyHeld[a] > 0) keyHeld[a]--;
+    });
+    // right click is the special: never open the browser's context menu over the game
+    target.addEventListener('contextmenu', (/** @type {MouseEvent} */ e) => e.preventDefault());
   }
   function releaseKeys() { heldCodes.clear(); keyHeld.fill(0); }
 
