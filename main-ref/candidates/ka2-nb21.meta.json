@@ -1,0 +1,57 @@
+{
+  "model": "google/nano-banana-2.1",
+  "kind": "image",
+  "request_id": "01a2346f-0494-7581-a007-c5b6add64e1b",
+  "input": {
+    "prompt": "Strict side-on 2D platformer gameplay screenshot, 16:9, true pixel art drawn on a 640x360 pixel grid and upscaled with nearest neighbour so every pixel is a hard visible square, no anti-aliasing, no blur, ordered dithering instead of smooth gradients, limited palette of about 60 colours. An underworld split down the middle: the left half is a glowing iron foundry with molten orange slag channels along the floor, the right half is a cavern of violet-blue translucent ice under deep indigo darkness with dim frozen human shapes inside the ice walls. Foreground: near-black silhouettes of hanging iron chains at the top left and icicles at the top right, and a dark grate along the bottom edge. Midground play layer: iron walkways and conveyor grates on the left becoming cracked ice ledges on the right, one iron brazier burning on an ice ledge. Background: two hazy layers of foundry towers and chimneys on the left and frozen cliffs on the right, fading into ash-brown haze and indigo dark. The hero: a small hooded wanderer about one tenth of the frame height, a narrow ink-black cloak flaring to a triangular hem, a pale bone-white mask with two glowing cyan eye slits, a long glowing cyan scarf streaming behind, a small glowing cyan heart-light showing through a gap in the cloak, leaping in the centre over a straight black measuring line stretched diagonally across the floor, swinging a heavy round millstone maul. The enemy: a faceless warden of riveted iron plate with a reel of black cord on its back, raising a long cleaver behind the line, the line's far end glowing hot magenta. Lighting: molten slag uplights the left half with hard shadows thrown upward onto the ceiling; cold pale moonlight falls on the right half through the ice ceiling as rippling caustic patterns; the brazier makes a small warm pool on the ice; extreme warm-versus-cool contrast with crisp readable cast shadows. Palette: iron #1a1716 #2e2826 #48403b, molten #b42a06 #ea5a10 #ff9a2a #ffe07a, abyss ink #0e0e1e #17172e, lotus ice #2c3478 #4250a4 #6474c8 #98a6e6, frost lavender #9796b6 #c2c2da. The ice is violet-blue, never cyan. No HUD, no UI, no text, no logo, no watermark.",
+    "aspect_ratio": "16:9",
+    "resolution": "2K",
+    "seed": 4901,
+    "thinking_level": "high",
+    "output_format": "png"
+  },
+  "schema_source": "local",
+  "est_usd": 0.0732,
+  "est_source": "prices",
+  "est_detail": "0.0732/output x 1 (SOURCED; image)",
+  "submitted_at": "2026-12-02T01:47:00.456Z",
+  "timings": {
+    "total_s": 33.363,
+    "queue_s": 0.376,
+    "inference_s": 33.026999950408936
+  },
+  "billable_units": "0.087352494",
+  "completed_at": "2026-12-02T01:47:34.048Z",
+  "actual_usd": 0.0874,
+  "live_unit_price": {
+    "unit_price": 1,
+    "unit": "units"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".images[0]",
+      "url": "https://v3b.fal.media/files/b/0ab4bf42/0oWDrfhPQiuBZYeNkVJWC_G36KXEyi.png",
+      "content_type": "image/png",
+      "file_name": "0oWDrfhPQiuBZYeNkVJWC_G36KXEyi.png",
+      "width": 2752,
+      "height": 1536
+    }
+  ],
+  "out_files": [
+    "main-ref/candidates/ka2-nb21-0.png"
+  ],
+  "output": {
+    "images": [
+      {
+        "url": "https://v3b.fal.media/files/b/0ab4bf42/0oWDrfhPQiuBZYeNkVJWC_G36KXEyi.png",
+        "content_type": "image/png",
+        "file_name": "0oWDrfhPQiuBZYeNkVJWC_G36KXEyi.png",
+        "file_size": null,
+        "width": 2752,
+        "height": 1536
+      }
+    ],
+    "description": ""
+  }
+}

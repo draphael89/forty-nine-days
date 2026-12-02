@@ -56,7 +56,7 @@ Round 2 — key art generation + blind lock (W2) running in parallel with the en
 ## FAL spend
 
 Ledger: `refs/fal-ledger.jsonl`. Hard cap: $75 (raise only with the user's word).
-Spent so far: $0.54 (smoke tests). `node tools/fal.mjs spend` is authoritative.
+Spent so far: $1.8466 of $75 ($73.1534 left; 22 jobs: smoke tests, 14 key-art candidates, video tests), per `node tools/fal.mjs spend` on 2026-12-01 R2. That command is authoritative.
 
 ## Rounds log
 

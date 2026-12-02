@@ -43,6 +43,14 @@ Hero **32 px tall** (2 tiles; collision 12×28), ink/bone/soul-cyan; telegraphs 
 Scope: 3 realms × 11 room templates + 5 shared, 3 enemies + 1 boss per realm, 3 weapons, 6 masks, 24 boons from 5 Lights,
 8 Lamps + 12 Links, 10 Vows. Cut: procedural room generation, a 4th realm, parry, Yama or any deity as a boss, ritual-object weapons.
 
+## D8 · Master reference locked (2026-12-01, R2)
+`main-ref/PIXELGAME.jpg` = candidate **LN** (`ka1-gpt25`, prompt KA1 Hungry Lanterns, gpt-image-2.5 flare, 3840×2160).
+Four blind judges, Borda LN 40.05 > HD 39.05 > PH 29.85; HD was within 1.5 points but not clearly less flawed (judges split 2–2),
+so the top eligible candidate stands. Runner-up HD (`ka4-nb21`) is kept as `main-ref/ALT_1.jpg`, the companion for value
+architecture, the hero kit and hub iconography (8-spoke Wheel, mirror water, lamp niches). `main-ref/LOCK.md` lists the winner's
+flaws not to copy (hero dark-on-dark, cyan belly, 3:1 enemy, far-plane speckle, 20% foreground band, plank perspective) and the
+binding STYLE RULES. Rules beat the image where they disagree. The user can still veto or supply the real file (D3).
+
 ## D9 · Lead rulings on the R1 open questions (2026-12-01)
 - **Hero 32 px** (D7) stands. The fresh-observer and blind A/B gates in P5 must confirm rooms still read vast;
   28 px is the fallback only if they don't.

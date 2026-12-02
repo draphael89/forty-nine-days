@@ -1,0 +1,57 @@
+{
+  "model": "google/nano-banana-2.1",
+  "kind": "image",
+  "request_id": "01a23471-48fe-7830-a2b8-a7a24e476f0b",
+  "input": {
+    "prompt": "Strict side-on 2D platformer gameplay screenshot, 16:9, true pixel art drawn on a 640x360 pixel grid and upscaled with nearest neighbour so every pixel is a hard visible square, no anti-aliasing, no blur, ordered dithering instead of smooth gradients, limited palette of about 60 colours. The far end of a flooded stone cloister at night, ankle-deep mirror water on the floor. Foreground: near-black silhouettes of hanging chains and a carved stone arch along the top edge, and a dark weapon rack in the bottom left corner. Midground play layer: a sunken stone smithy on the left with a glowing forge mouth and a wall of hanging carved masks, a small sparring pit in front of it; on the right a tall waterfall that pours downward straight into the floor and vanishes, pale and luminous. Background: the curve of a huge broken stone wheel and a low moon behind it, an upper walkway with a row of small dim alcoves, two layers of indigo haze. The hero: a small hooded wanderer about one tenth of the frame height, a narrow ink-black cloak flaring to a triangular hem, a pale bone-white mask with two glowing cyan eye slits, a long glowing cyan scarf streaming behind, a small glowing cyan heart-light showing through a gap in the cloak, pole-vaulting high over the enemy on a long dark wooden ferry pole. The enemy: the hero's own ghost, a translucent grey-blue copy of the same hooded figure with the same pole and dimmer cyan eyes, swinging up at the hero, its weapon edge rimmed in hot magenta. Lighting: a red-orange forge glow from the left throwing the two figures' long shadows across the water toward the right; cold silver moonlight and the pale waterfall lighting the right side; reflections of both figures in the water; strong warm-versus-cool contrast, readable cast shadows. Palette: night indigo #141832 #22284a #363f6b, mist silver #66708a #939cb2 #c4cad8, wet stone #1f1e24 #302e36 #47434d, forge ember #6a1c08 #b83c10 #f07020 #ffb060, mirror water #0a1220 #1c2d4a #2a4266, butter lamp #f0a93a. Quiet, eerie, intimate. No HUD, no UI, no text, no logo, no watermark.",
+    "aspect_ratio": "16:9",
+    "resolution": "2K",
+    "seed": 4901,
+    "thinking_level": "high",
+    "output_format": "png"
+  },
+  "schema_source": "local",
+  "est_usd": 0.0732,
+  "est_source": "prices",
+  "est_detail": "0.0732/output x 1 (SOURCED; image)",
+  "submitted_at": "2026-12-02T01:49:29.047Z",
+  "timings": {
+    "total_s": 42.837,
+    "queue_s": 0.475,
+    "inference_s": 37.35699987411499
+  },
+  "billable_units": "0.082436316",
+  "completed_at": "2026-12-02T01:50:12.034Z",
+  "actual_usd": 0.0824,
+  "live_unit_price": {
+    "unit_price": 1,
+    "unit": "units"
+  },
+  "seed": null,
+  "output_urls": [
+    {
+      "at": ".images[0]",
+      "url": "https://v3b.fal.media/files/b/0ab4bf50/HSUsiBo3y_yfaPuMf1fjW_lSdXAtZj.png",
+      "content_type": "image/png",
+      "file_name": "HSUsiBo3y_yfaPuMf1fjW_lSdXAtZj.png",
+      "width": 2752,
+      "height": 1536
+    }
+  ],
+  "out_files": [
+    "main-ref/candidates/ka5-nb21-0.png"
+  ],
+  "output": {
+    "images": [
+      {
+        "url": "https://v3b.fal.media/files/b/0ab4bf50/HSUsiBo3y_yfaPuMf1fjW_lSdXAtZj.png",
+        "content_type": "image/png",
+        "file_name": "HSUsiBo3y_yfaPuMf1fjW_lSdXAtZj.png",
+        "file_size": null,
+        "width": 2752,
+        "height": 1536
+      }
+    ],
+    "description": ""
+  }
+}

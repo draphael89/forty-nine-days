@@ -5,3 +5,7 @@ refs/video/**/*.mp4
 refs/video/**/*.webm
 node_modules/
 .DS_Store
+
+# full-size generated candidates stay local (pixelized natives + sidecars are tracked)
+main-ref/candidates/*.png
+main-ref/candidates/native/*.x3.png
