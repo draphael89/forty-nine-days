@@ -1,0 +1,514 @@
+{
+  "ox": {
+    "query": "scene=room&day=7&option=0&seed=7&paused=1&save=0&mute=1",
+    "branch": "ox",
+    "checkpoints": [
+      {
+        "tick": 6,
+        "label": "offer",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 54,
+        "label": "swap",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 92,
+        "label": "idle",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 108,
+        "label": "skill",
+        "xy": [
+          357,
+          260
+        ],
+        "attack": "gore",
+        "active": 0,
+        "trail": 0,
+        "skill": "gore",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 138,
+        "label": "after",
+        "xy": [
+          410,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      }
+    ]
+  },
+  "lamp": {
+    "query": "scene=room&day=7&option=0&seed=7&paused=1&save=0&mute=1",
+    "branch": "lamp",
+    "checkpoints": [
+      {
+        "tick": 6,
+        "label": "offer",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 54,
+        "label": "swap",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "swap_strike",
+        "active": 1,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 92,
+        "label": "idle",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "",
+        "active": 1,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 108,
+        "label": "skill",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "wayside_lamp",
+        "active": 1,
+        "trail": 0,
+        "skill": "wayside_lamp",
+        "lamp": {
+          "x": 330,
+          "y": 288,
+          "life": 474
+        },
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 138,
+        "label": "after",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "",
+        "active": 1,
+        "trail": 0,
+        "skill": "",
+        "lamp": {
+          "x": 330,
+          "y": 288,
+          "life": 444
+        },
+        "enemies": [],
+        "boons": []
+      }
+    ]
+  },
+  "plain": {
+    "query": "scene=room&day=3&option=0&seed=7&paused=1&save=0&mute=1",
+    "branch": "plain (Ember Vault control; no dash modifier)",
+    "checkpoints": [
+      {
+        "tick": 6,
+        "label": "offer",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 63,
+        "label": "dash",
+        "xy": [
+          388,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [
+          [
+            "needle_neck",
+            350,
+            288,
+            60,
+            "notice"
+          ]
+        ],
+        "boons": [
+          "ember_vault:rare"
+        ]
+      },
+      {
+        "tick": 100,
+        "label": "after",
+        "xy": [
+          393,
+          258
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [
+          [
+            "needle_neck",
+            350,
+            288,
+            60,
+            "attack"
+          ]
+        ],
+        "boons": [
+          "ember_vault:rare"
+        ]
+      },
+      {
+        "tick": 160,
+        "label": "late",
+        "xy": [
+          414,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [
+          [
+            "needle_neck",
+            359,
+            288,
+            60,
+            "approach"
+          ]
+        ],
+        "boons": [
+          "ember_vault:rare"
+        ]
+      }
+    ]
+  },
+  "pyre": {
+    "query": "scene=room&day=3&option=0&seed=7&paused=1&save=0&mute=1",
+    "branch": "pyre",
+    "checkpoints": [
+      {
+        "tick": 6,
+        "label": "offer",
+        "xy": [
+          314,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 0,
+        "skill": "",
+        "lamp": null,
+        "enemies": [],
+        "boons": []
+      },
+      {
+        "tick": 63,
+        "label": "dash",
+        "xy": [
+          388,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 3,
+        "skill": "",
+        "lamp": null,
+        "enemies": [
+          [
+            "needle_neck",
+            350,
+            288,
+            60,
+            "notice"
+          ]
+        ],
+        "boons": [
+          "pyre_step:common"
+        ]
+      },
+      {
+        "tick": 100,
+        "label": "after",
+        "xy": [
+          392,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 3,
+        "skill": "",
+        "lamp": null,
+        "enemies": [
+          [
+            "needle_neck",
+            340,
+            288,
+            58,
+            "hurt"
+          ]
+        ],
+        "boons": [
+          "pyre_step:common"
+        ]
+      },
+      {
+        "tick": 160,
+        "label": "late",
+        "xy": [
+          392,
+          260
+        ],
+        "attack": "",
+        "active": 0,
+        "trail": 3,
+        "skill": "",
+        "lamp": null,
+        "enemies": [
+          [
+            "needle_neck",
+            336,
+            288,
+            48,
+            "hurt"
+          ]
+        ],
+        "boons": [
+          "pyre_step:common"
+        ]
+      }
+    ]
+  },
+  "swap-ox": {
+    "query": "scene=room&day=7&option=0&seed=7&paused=1&save=0&mute=1",
+    "call": "await swapContact('ox', () => {}, null)",
+    "changes": [
+      {
+        "tick": 391,
+        "atk": "swap_strike",
+        "hp": 60,
+        "active": 0,
+        "skills": 0
+      },
+      {
+        "tick": 395,
+        "atk": "swap_strike",
+        "hp": 35,
+        "active": 0,
+        "skills": 0
+      },
+      {
+        "tick": 417,
+        "atk": "",
+        "hp": 35,
+        "active": 0,
+        "skills": 0
+      }
+    ]
+  },
+  "swap-lamp": {
+    "query": "scene=room&day=7&option=0&seed=7&paused=1&save=0&mute=1",
+    "call": "await swapContact('lamp', () => {}, null)",
+    "changes": [
+      {
+        "tick": 391,
+        "atk": "swap_strike",
+        "hp": 60,
+        "active": 1,
+        "skills": 0
+      },
+      {
+        "tick": 395,
+        "atk": "swap_strike",
+        "hp": 35,
+        "active": 1,
+        "skills": 0
+      },
+      {
+        "tick": 417,
+        "atk": "",
+        "hp": 35,
+        "active": 1,
+        "skills": 0
+      }
+    ]
+  },
+  "swap-lamp399": {
+    "query": "scene=room&day=7&option=0&seed=7&paused=1&save=0&mute=1",
+    "call": "await swapContact('lamp', () => {}, 399)",
+    "changes": [
+      {
+        "tick": 391,
+        "atk": "swap_strike",
+        "hp": 60,
+        "active": 1,
+        "skills": 0
+      },
+      {
+        "tick": 395,
+        "atk": "swap_strike",
+        "hp": 35,
+        "active": 1,
+        "skills": 0
+      },
+      {
+        "tick": 417,
+        "atk": "",
+        "hp": 35,
+        "active": 1,
+        "skills": 0
+      }
+    ]
+  },
+  "swap-lamp417": {
+    "query": "scene=room&day=7&option=0&seed=7&paused=1&save=0&mute=1",
+    "call": "await swapContact('lamp', () => {}, 417)",
+    "changes": [
+      {
+        "tick": 391,
+        "atk": "swap_strike",
+        "hp": 60,
+        "active": 1,
+        "skills": 0
+      },
+      {
+        "tick": 395,
+        "atk": "swap_strike",
+        "hp": 35,
+        "active": 1,
+        "skills": 0
+      },
+      {
+        "tick": 417,
+        "atk": "",
+        "hp": 35,
+        "active": 1,
+        "skills": 0
+      }
+    ]
+  },
+  "swap-lamp418": {
+    "query": "scene=room&day=7&option=0&seed=7&paused=1&save=0&mute=1",
+    "call": "await swapContact('lamp', () => {}, 418)",
+    "changes": [
+      {
+        "tick": 391,
+        "atk": "swap_strike",
+        "hp": 60,
+        "active": 1,
+        "skills": 0
+      },
+      {
+        "tick": 395,
+        "atk": "swap_strike",
+        "hp": 35,
+        "active": 1,
+        "skills": 0
+      },
+      {
+        "tick": 417,
+        "atk": "",
+        "hp": 35,
+        "active": 1,
+        "skills": 0
+      },
+      {
+        "tick": 418,
+        "atk": "wayside_lamp",
+        "hp": 35,
+        "active": 1,
+        "skills": 1
+      },
+      {
+        "tick": 450,
+        "atk": "",
+        "hp": 35,
+        "active": 1,
+        "skills": 1
+      }
+    ]
+  },
+  "preconditions": "Fresh boot for each branch. URL queries preserve default HUD, in-memory save, muted sound and default quality. warp reward shortens walk. spawn uses normal Needle-Neck at indicated coordinates. All actions use DOM key events through the regular bindings. All frames Metal headless shell, 640x360."
+}

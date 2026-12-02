@@ -1,0 +1,2703 @@
+{
+ "query": "scene=room&day=43&option=0&seed=7&paused=1&save=0&mute=1",
+ "seed": 7,
+ "events": [
+  {
+   "beforeTick": 0,
+   "action": "right",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 44,
+   "action": "dash",
+   "op": "tap"
+  },
+  {
+   "beforeTick": 53,
+   "action": "jump",
+   "op": "tap"
+  },
+  {
+   "beforeTick": 66,
+   "action": "attack",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 110,
+   "action": "up",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 116,
+   "action": "up",
+   "op": "release"
+  },
+  {
+   "beforeTick": 154,
+   "action": "right",
+   "op": "release"
+  },
+  {
+   "beforeTick": 190,
+   "action": "special",
+   "op": "tap"
+  },
+  {
+   "beforeTick": 220,
+   "action": "left",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 242,
+   "action": "left",
+   "op": "release"
+  },
+  {
+   "beforeTick": 248,
+   "action": "jump",
+   "op": "tap"
+  },
+  {
+   "beforeTick": 265,
+   "action": "right",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 286,
+   "action": "right",
+   "op": "release"
+  },
+  {
+   "beforeTick": 312,
+   "action": "attack",
+   "op": "release"
+  }
+ ],
+ "description": "At tick t, apply any event whose beforeTick is t, then advance. Capture every second tick inclusive of zero; encode at 30 fps (60 simulation ticks per second). No god mode, spawn overrides or cheats.",
+ "states": [
+  {
+   "room": "terrace_garden",
+   "tick": 0,
+   "p": [
+    48,
+    260,
+    100,
+    "idle"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "idle"
+    ],
+    [
+     "halo_singer",
+     224,
+     120,
+     70,
+     "idle"
+    ],
+    [
+     "garland_swarm",
+     512,
+     216,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 6,
+   "p": [
+    56,
+    260,
+    100,
+    "run_start"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "idle"
+    ],
+    [
+     "halo_singer",
+     224,
+     120,
+     70,
+     "notice"
+    ],
+    [
+     "garland_swarm",
+     511,
+     216,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 12,
+   "p": [
+    70,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "idle"
+    ],
+    [
+     "halo_singer",
+     224,
+     120,
+     70,
+     "notice"
+    ],
+    [
+     "garland_swarm",
+     510,
+     217,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 18,
+   "p": [
+    84,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "idle"
+    ],
+    [
+     "halo_singer",
+     224,
+     122,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     508,
+     218,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 24,
+   "p": [
+    98,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "idle"
+    ],
+    [
+     "halo_singer",
+     226,
+     126,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     506,
+     218,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 30,
+   "p": [
+    112,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "idle"
+    ],
+    [
+     "halo_singer",
+     227,
+     129,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     503,
+     219,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 36,
+   "p": [
+    126,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "idle"
+    ],
+    [
+     "halo_singer",
+     229,
+     133,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     501,
+     219,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 42,
+   "p": [
+    140,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "idle"
+    ],
+    [
+     "halo_singer",
+     232,
+     136,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     500,
+     219,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 44,
+   "p": [
+    145,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "idle"
+    ],
+    [
+     "halo_singer",
+     232,
+     137,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     499,
+     219,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 48,
+   "p": [
+    174,
+    260,
+    100,
+    "dash"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "patrol"
+    ],
+    [
+     "halo_singer",
+     234,
+     139,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     499,
+     218,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 53,
+   "p": [
+    210,
+    260,
+    100,
+    "dash"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     417,
+     288,
+     200,
+     "notice"
+    ],
+    [
+     "halo_singer",
+     237,
+     141,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     498,
+     218,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 54,
+   "p": [
+    216,
+    254,
+    100,
+    "rise"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     417,
+     288,
+     200,
+     "notice"
+    ],
+    [
+     "halo_singer",
+     238,
+     141,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     498,
+     218,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 60,
+   "p": [
+    250,
+    245,
+    100,
+    "apex"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     417,
+     288,
+     200,
+     "notice"
+    ],
+    [
+     "halo_singer",
+     238,
+     143,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     498,
+     218,
+     60,
+     "idle"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 66,
+   "p": [
+    283,
+    248,
+    100,
+    "fall"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     416,
+     288,
+     200,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     234,
+     145,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     498,
+     218,
+     60,
+     "notice"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 72,
+   "p": [
+    314,
+    260,
+    100,
+    "air_atk"
+   ],
+   "c": [
+    "air",
+    "active",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     413,
+     288,
+     200,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     231,
+     148,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     498,
+     218,
+     60,
+     "notice"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 78,
+   "p": [
+    329,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     229,
+     151,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     498,
+     218,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 84,
+   "p": [
+    343,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     407,
+     288,
+     200,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     227,
+     155,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     495,
+     219,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 90,
+   "p": [
+    346,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     407,
+     288,
+     200,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     226,
+     159,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     491,
+     220,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 96,
+   "p": [
+    350,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "active",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     407,
+     288,
+     200,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     224,
+     162,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     486,
+     222,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 102,
+   "p": [
+    348,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     223,
+     165,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     483,
+     223,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 108,
+   "p": [
+    348,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "attack"
+    ],
+    [
+     "halo_singer",
+     222,
+     168,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     477,
+     225,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 110,
+   "p": [
+    348,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "attack"
+    ],
+    [
+     "halo_singer",
+     221,
+     170,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     476,
+     226,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 114,
+   "p": [
+    348,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "launch",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "attack"
+    ],
+    [
+     "halo_singer",
+     220,
+     172,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     472,
+     227,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 116,
+   "p": [
+    348,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "launch",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     220,
+     173,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     470,
+     228,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 120,
+   "p": [
+    348,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "launch",
+    "active",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     219,
+     176,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     466,
+     229,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 126,
+   "p": [
+    348,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "launch",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     217,
+     179,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     461,
+     231,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 132,
+   "p": [
+    348,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "launch",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     216,
+     183,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     455,
+     233,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 138,
+   "p": [
+    348,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     200,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     449,
+     235,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 144,
+   "p": [
+    355,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "active",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     180,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     446,
+     237,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 150,
+   "p": [
+    355,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "active",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     180,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     446,
+     237,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 154,
+   "p": [
+    360,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     180,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     444,
+     238,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 156,
+   "p": [
+    363,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "startup",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     442,
+     238,
+     60,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 162,
+   "p": [
+    366,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "active",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     409,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     439,
+     240,
+     60,
+     "windup"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 168,
+   "p": [
+    364,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     411,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     439,
+     240,
+     60,
+     "windup"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 174,
+   "p": [
+    364,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     411,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     439,
+     240,
+     60,
+     "windup"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 180,
+   "p": [
+    364,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     411,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     439,
+     240,
+     60,
+     "windup"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 186,
+   "p": [
+    369,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "active",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     411,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "windup"
+    ],
+    [
+     "garland_swarm",
+     439,
+     240,
+     60,
+     "attack"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 190,
+   "p": [
+    367,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     412,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "attack"
+    ],
+    [
+     "garland_swarm",
+     431,
+     243,
+     60,
+     "attack"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 192,
+   "p": [
+    367,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     412,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "attack"
+    ],
+    [
+     "garland_swarm",
+     428,
+     245,
+     60,
+     "attack"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 198,
+   "p": [
+    367,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    1,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     412,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     416,
+     251,
+     60,
+     "attack"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 204,
+   "p": [
+    370,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "active",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     412,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     406,
+     256,
+     50,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 210,
+   "p": [
+    371,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "active",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     413,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     414,
+     255,
+     50,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 216,
+   "p": [
+    370,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     426,
+     254,
+     50,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 220,
+   "p": [
+    370,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     426,
+     253,
+     50,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 222,
+   "p": [
+    370,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "startup",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     426,
+     253,
+     50,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 228,
+   "p": [
+    363,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "active",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     426,
+     253,
+     50,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 234,
+   "p": [
+    354,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     424,
+     254,
+     50,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 240,
+   "p": [
+    354,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     420,
+     255,
+     50,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 242,
+   "p": [
+    354,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     214,
+     186,
+     70,
+     "recover"
+    ],
+    [
+     "garland_swarm",
+     419,
+     255,
+     50,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 246,
+   "p": [
+    351,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     214,
+     188,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     415,
+     256,
+     50,
+     "approach"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 248,
+   "p": [
+    345,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     213,
+     189,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     414,
+     256,
+     50,
+     "windup"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 252,
+   "p": [
+    342,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     212,
+     191,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     414,
+     256,
+     50,
+     "windup"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 258,
+   "p": [
+    342,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     210,
+     195,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     414,
+     256,
+     50,
+     "windup"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 264,
+   "p": [
+    342,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     208,
+     198,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     414,
+     256,
+     50,
+     "windup"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 265,
+   "p": [
+    342,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "windup"
+    ],
+    [
+     "halo_singer",
+     208,
+     198,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     414,
+     256,
+     50,
+     "windup"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 270,
+   "p": [
+    339,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "active",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     206,
+     201,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     414,
+     256,
+     50,
+     "attack"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 276,
+   "p": [
+    334,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     203,
+     204,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     402,
+     260,
+     50,
+     "attack"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 282,
+   "p": [
+    334,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "startup",
+    2,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     200,
+     207,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     389,
+     263,
+     50,
+     "attack"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 286,
+   "p": [
+    338,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "active",
+    3,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     199,
+     209,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     383,
+     265,
+     40,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 288,
+   "p": [
+    338,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "active",
+    3,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     199,
+     209,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     383,
+     265,
+     40,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 294,
+   "p": [
+    350,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    3,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "recover"
+    ],
+    [
+     "halo_singer",
+     198,
+     213,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     400,
+     263,
+     40,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 300,
+   "p": [
+    350,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    3,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     198,
+     217,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     403,
+     262,
+     40,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 306,
+   "p": [
+    359,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    4,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     198,
+     219,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     403,
+     262,
+     22,
+     "hurt"
+    ]
+   ]
+  },
+  {
+   "room": "terrace_garden",
+   "tick": 312,
+   "p": [
+    360,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    4,
+    0,
+    0
+   ],
+   "boss": null,
+   "e": [
+    [
+     "gilded_sentinel",
+     414,
+     288,
+     180,
+     "approach"
+    ],
+    [
+     "halo_singer",
+     199,
+     220,
+     70,
+     "approach"
+    ],
+    [
+     "garland_swarm",
+     406,
+     262,
+     22,
+     "hurt"
+    ]
+   ]
+  }
+ ]
+}

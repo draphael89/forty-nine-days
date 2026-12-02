@@ -1,0 +1,21 @@
+?scene=title&seed=49&save=0&mute=1&paused=1
+Fresh session. No cheats. 60 simulation ticks per second. Hold/release are state changes. Each event is applied AFTER the indicated tick, so its first affected tick is the next. Advance through tick 1800.
+
+tick   input
+  90   tap jump (New Journey)
+ 350   hold right
+ 450   tap jump
+ 510   tap dash
+ 600   release right
+ 655   tap interact
+ 720   hold right
+ 825   tap jump
+ 870   tap attack
+1050   tap dash
+1190   release right
+1210   tap interact
+1360   hold left
+1450   tap jump
+1550   release left
+1580   tap attack
+1630   tap dash

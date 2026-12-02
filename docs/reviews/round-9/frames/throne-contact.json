@@ -1,0 +1,59 @@
+{
+  "input": "cold-boss.json, replay events at beforeTick; 60 Hz",
+  "png": "throne-contact.png, fixed x332:454 y108:286 crops from native 640x360 extended 2x with nearest-neighbor",
+  "hits": [
+    {
+      "tick": 209,
+      "hp": 3790,
+      "move": "c1",
+      "lastStop": 3
+    },
+    {
+      "tick": 223,
+      "hp": 3780,
+      "move": "c2",
+      "lastStop": 3
+    },
+    {
+      "tick": 240,
+      "hp": 3762,
+      "move": "c3",
+      "lastStop": 7
+    },
+    {
+      "tick": 263,
+      "hp": 3752,
+      "move": "c1",
+      "lastStop": 3
+    }
+  ],
+  "realKeyControl": {
+    "method": "Same scenario and tick-indexed controls with CDP Input.dispatchKeyEvent keyDown/keyUp. Tap held for one tick. Arrow keys, Space, ShiftLeft, KeyX, KeyC.",
+    "hpHitsMatch": true
+  },
+  "whitePixels": {
+    "description": "Count of exactly (255,255,255) in x=385..447, y=130..214 inclusive in unannotated 640x360 frames. The window is inside the boss upper body and excludes the feet/contact FX. Foreground camera kick can change exact count.",
+    "byTick": {
+      "208": 0,
+      "209": 3425,
+      "210": 3425,
+      "211": 0,
+      "222": 0,
+      "223": 3425,
+      "224": 3425,
+      "225": 0,
+      "239": 0,
+      "240": 3420,
+      "241": 3424,
+      "242": 0
+    }
+  },
+  "landmarks": {
+    "tick": 209,
+    "columnX": 397,
+    "whiteBootBottomY": 233,
+    "visiblePoleTipY": 254,
+    "verticalSeparationNativePx": 21,
+    "description": "Visual landmark measurement at the tip; the cyan swept arc connects to the boot elsewhere on the same frame."
+  }
+}

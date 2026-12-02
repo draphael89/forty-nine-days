@@ -1,0 +1,1979 @@
+{
+ "query": "scene=room&day=48&option=0&seed=7&paused=1&save=0&mute=1",
+ "seed": 7,
+ "events": [
+  {
+   "beforeTick": 0,
+   "action": "right",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 48,
+   "action": "dash",
+   "op": "tap"
+  },
+  {
+   "beforeTick": 65,
+   "action": "attack",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 115,
+   "action": "right",
+   "op": "release"
+  },
+  {
+   "beforeTick": 147,
+   "action": "jump",
+   "op": "tap"
+  },
+  {
+   "beforeTick": 183,
+   "action": "right",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 195,
+   "action": "special",
+   "op": "tap"
+  },
+  {
+   "beforeTick": 214,
+   "action": "right",
+   "op": "release"
+  },
+  {
+   "beforeTick": 232,
+   "action": "up",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 244,
+   "action": "up",
+   "op": "release"
+  },
+  {
+   "beforeTick": 260,
+   "action": "left",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 270,
+   "action": "dash",
+   "op": "tap"
+  },
+  {
+   "beforeTick": 279,
+   "action": "left",
+   "op": "release"
+  },
+  {
+   "beforeTick": 288,
+   "action": "right",
+   "op": "hold"
+  },
+  {
+   "beforeTick": 306,
+   "action": "right",
+   "op": "release"
+  },
+  {
+   "beforeTick": 312,
+   "action": "attack",
+   "op": "release"
+  }
+ ],
+ "description": "At tick t, apply any event whose beforeTick is t, then advance. Capture every second tick inclusive of zero; encode at 30 fps (60 simulation ticks per second). No god mode, spawn overrides or cheats.",
+ "states": [
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 0,
+   "p": [
+    48,
+    260,
+    100,
+    "idle"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 6,
+   "p": [
+    56,
+    260,
+    100,
+    "run_start"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 12,
+   "p": [
+    70,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 18,
+   "p": [
+    84,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 24,
+   "p": [
+    98,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 30,
+   "p": [
+    112,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 36,
+   "p": [
+    126,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 42,
+   "p": [
+    140,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 48,
+   "p": [
+    154,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 54,
+   "p": [
+    197,
+    260,
+    100,
+    "dash"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 60,
+   "p": [
+    231,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 65,
+   "p": [
+    243,
+    260,
+    100,
+    "run"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 66,
+   "p": [
+    244,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 72,
+   "p": [
+    253,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "active",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 78,
+   "p": [
+    262,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 84,
+   "p": [
+    262,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 90,
+   "p": [
+    276,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 96,
+   "p": [
+    278,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 102,
+   "p": [
+    278,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 108,
+   "p": [
+    294,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 114,
+   "p": [
+    302,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 115,
+   "p": [
+    302,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": false
+    },
+    "mode": "intro"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 120,
+   "p": [
+    302,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 126,
+   "p": [
+    302,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 132,
+   "p": [
+    309,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 138,
+   "p": [
+    310,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 144,
+   "p": [
+    313,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "active",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 147,
+   "p": [
+    317,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 150,
+   "p": [
+    318,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "tell"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 156,
+   "p": [
+    318,
+    253,
+    100,
+    "air_atk"
+   ],
+   "c": [
+    "air",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "tell"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 162,
+   "p": [
+    318,
+    251,
+    100,
+    "air_atk"
+   ],
+   "c": [
+    "air",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "tell"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 168,
+   "p": [
+    318,
+    260,
+    100,
+    "air_atk"
+   ],
+   "c": [
+    "air2",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "tell"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 174,
+   "p": [
+    318,
+    260,
+    100,
+    "air_atk"
+   ],
+   "c": [
+    "",
+    "",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "tell"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 180,
+   "p": [
+    318,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 183,
+   "p": [
+    318,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 186,
+   "p": [
+    331,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 192,
+   "p": [
+    342,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 195,
+   "p": [
+    342,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 198,
+   "p": [
+    342,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 204,
+   "p": [
+    342,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    0,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3800,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 210,
+   "p": [
+    349,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "active",
+    1,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3790,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 214,
+   "p": [
+    354,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "recovery",
+    1,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3790,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 216,
+   "p": [
+    357,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "startup",
+    1,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3790,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 222,
+   "p": [
+    363,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "active",
+    1,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3790,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "recover"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 228,
+   "p": [
+    366,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    2,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3780,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 232,
+   "p": [
+    366,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    2,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3780,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 234,
+   "p": [
+    366,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    2,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3780,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 240,
+   "p": [
+    374,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    3,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3762,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 244,
+   "p": [
+    374,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    3,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3762,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 246,
+   "p": [
+    374,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    3,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3762,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 252,
+   "p": [
+    378,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    3,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3762,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 258,
+   "p": [
+    378,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    3,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3762,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 260,
+   "p": [
+    378,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "startup",
+    3,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3762,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 264,
+   "p": [
+    381,
+    260,
+    100,
+    "atk1"
+   ],
+   "c": [
+    "c1",
+    "active",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 270,
+   "p": [
+    386,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "startup",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 276,
+   "p": [
+    343,
+    260,
+    100,
+    "dash"
+   ],
+   "c": [
+    "",
+    "",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 279,
+   "p": [
+    321,
+    260,
+    100,
+    "dash"
+   ],
+   "c": [
+    "",
+    "",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 282,
+   "p": [
+    310,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "startup",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 288,
+   "p": [
+    303,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "active",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 294,
+   "p": [
+    300,
+    260,
+    100,
+    "atk2"
+   ],
+   "c": [
+    "c2",
+    "recovery",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 300,
+   "p": [
+    300,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "startup",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "idle"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 306,
+   "p": [
+    305,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "active",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "tell"
+   },
+   "e": []
+  },
+  {
+   "room": "throne_of_sweet_sleep",
+   "tick": 312,
+   "p": [
+    323,
+    260,
+    100,
+    "atk3"
+   ],
+   "c": [
+    "c3",
+    "recovery",
+    4,
+    0,
+    0
+   ],
+   "boss": {
+    "kind": "moha",
+    "alive": 1,
+    "ending": null,
+    "bar": {
+     "hp": 3752,
+     "maxHp": 3800,
+     "phase": 1,
+     "visible": true
+    },
+    "mode": "tell"
+   },
+   "e": []
+  }
+ ]
+}

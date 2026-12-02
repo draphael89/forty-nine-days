@@ -1,0 +1,47 @@
+scene=hub&seed=7&save=0&mute=1&paused=1
+60 simulation ticks/s. Tick 0 is boot. Apply after showing tick t, before stepping t+1.
+{
+  "24": [
+    [
+      "hold",
+      "right"
+    ]
+  ],
+  "58": [
+    [
+      "tap",
+      "jump"
+    ]
+  ],
+  "100": [
+    [
+      "tap",
+      "dash"
+    ]
+  ],
+  "132": [
+    [
+      "release",
+      "right"
+    ]
+  ],
+  "180": [
+    [
+      "hold",
+      "left"
+    ]
+  ],
+  "218": [
+    [
+      "tap",
+      "jump"
+    ]
+  ],
+  "260": [
+    [
+      "release",
+      "left"
+    ]
+  ]
+}
+End tick 300. 30 captured frames/s at 1x. Audio muted.
