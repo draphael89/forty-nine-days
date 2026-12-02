@@ -35,9 +35,9 @@ Dead Cells, Dunjungle and Astral Ascent. Quality bar: the Emberwick demo (`../in
 
 ## Phase checklist
 
-- [ ] P0 Skeleton, tracking files, tools plan
-- [ ] P1 Research (gameplay feel, camera/world, rendering/lighting, animation/motion, Emberwick digest)
-- [ ] P2 Design (world bible, design lock, key-art prompts)
+- [x] P0 Skeleton, tracking files, tools (capture, cdp, pixelize, find-crops, side-by-side, blind-ab)
+- [x] P1 Research (gameplay feel, rendering, animation/motion, Emberwick digests, fal models) — docs/research/
+- [x] P2 Design: FORTY-NINE DAYS locked (D7, D9) — docs/design/WORLD_BIBLE.md, DESIGN_LOCK.json, KEYART_PROMPTS.md
 - [ ] P3 References: key-art candidates → blind lock of `main-ref/PIXELGAME.jpg` → category sheets → motion videos → extracted keyframes
 - [ ] P4 Engine foundation (contracts, loop, RNG, input, debug handle, renderer skeleton, capture tool)
 - [ ] P5 Vertical slice: one Bardo room + one underworld room, full moveset, one enemy, real lighting — gated by fresh-observer and blind A/B vs Emberwick
@@ -47,7 +47,7 @@ Dead Cells, Dunjungle and Astral Ascent. Quality bar: the Emberwick demo (`../in
 
 ## Current round
 
-Round 0 — setting up. Next: Workflow 1 (research + Emberwick digest + world design + FAL tool).
+Round 2 — key art generation + blind lock (W2) running in parallel with the engine foundation (W3).
 
 ## Blockers / open questions
 
@@ -56,10 +56,11 @@ Round 0 — setting up. Next: Workflow 1 (research + Emberwick digest + world de
 ## FAL spend
 
 Ledger: `refs/fal-ledger.jsonl`. Hard cap: $75 (raise only with the user's word).
-Spent so far: $0.00
+Spent so far: $0.54 (smoke tests). `node tools/fal.mjs spend` is authoritative.
 
 ## Rounds log
 
 | Round | Date | What changed | Gates | Critic verdict | Reverts |
 |---|---|---|---|---|---|
 | 0 | 2026-12-01 | Skeleton | — | — | — |
+| 1 | 2026-12-01 | Research ×5, design panel ×3 + synthesis, fal gateway | JSON parse, design checks, fal refusal tests | n/a | — |

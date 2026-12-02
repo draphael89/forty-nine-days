@@ -1,0 +1,16 @@
+<!doctype html><meta charset="utf-8"><canvas id="c" width="640" height="360"></canvas>
+<script type="module">
+// Minimal stand-in for the debug handle, used only to test tools/capture.mjs.
+const c = document.getElementById('c'), gl = c.getContext('webgl2', { preserveDrawingBuffer: true });
+let tick = 0, x = 20; const held = new Set();
+function render() { gl.clearColor(0.1, 0.1, 0.15, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.enable(gl.SCISSOR_TEST); gl.scissor(x, 100, 20, 30); gl.clearColor(0.9, 0.6, 0.2, 1); gl.clear(gl.COLOR_BUFFER_BIT); gl.disable(gl.SCISSOR_TEST); }
+window.__game = {
+  ready: false,
+  step(n = 1) { for (let i = 0; i < n; i++) { tick++; if (held.has('right')) x += 2; if (held.has('left')) x -= 2; } render(); },
+  capture() { render(); return c.toDataURL('image/png'); },
+  input: { hold: (a) => held.add(a), release: (a) => held.delete(a), releaseAll: () => held.clear() },
+  info: () => ({ tick, x }),
+  goto: async () => {},
+};
+render(); window.__game.ready = true;
+</script>

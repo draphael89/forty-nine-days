@@ -1,0 +1,126 @@
+{
+  "_readme": "Per-endpoint cost model used by tools/fal.mjs to estimate a call BEFORE it is submitted. formula: per_output = (rate[tier] + extraRefs*perExtraRef) * input[countField]; per_second = rate[tier] * input[durationField] (durationFallback when the field is 'auto'/null) * count; per_call = flat; per_input_second needs --input-seconds. tierField is read from the input, or the schema default when the input omits it; tier keys match case-insensitively; 'default' is used for unlisted tier values. confidence: SOURCED = a published or live-API figure (see source); ESTIMATE = derived, see note. Where sources disagree the HIGHER figure is used. Prices checked 2026-12-01 via GET https://api.fal.ai/v1/models/pricing (live, free) plus the local llms files captured 2026-11-04.",
+  "checked": "2026-12-01",
+  "models": {
+    "google/nano-banana-2.1": {
+      "formula": "per_output", "unit": "image", "tierField": "resolution", "countField": "num_images",
+      "rates": { "1K": 0.049, "2K": 0.0732, "4K": 0.1435, "default": 0.1435 },
+      "confidence": "SOURCED",
+      "note": "Token-billed (image out $35.294/M tokens). Rates are fal's measured per-image bills for 16:9 short prompts with HIGH thinking (the conservative column; minimal/medium thinking is 1K $0.0396, 2K $0.0593, 4K $0.1335). Live /v1/models/pricing returns only '1 per units', so it cannot be used.",
+      "source": "~/dev docs/Fal/research/cookbooks/learn/comparisons/nano-banana-2-1-vs-gpt-image-2-5.md (table 'amounts we billed ... October 7, 2026'); https://fal.ai/models/google/nano-banana-2.1/llms.txt"
+    },
+    "google/nano-banana-2.1/edit": {
+      "formula": "per_output", "unit": "image", "tierField": "resolution", "countField": "num_images",
+      "refsField": "image_urls", "freeRefs": 1, "perExtraRef": 0.0025,
+      "rates": { "1K": 0.0493, "2K": 0.0743, "4K": 0.1468, "default": 0.1468 },
+      "confidence": "SOURCED",
+      "note": "fal's measured edit bills with ONE reference, high-thinking column (medium: 1K $0.0415). perExtraRef is an ESTIMATE: a ~1K reference is ~1,300 input image tokens x $1.764/M = ~$0.0023, rounded up.",
+      "source": "same table as google/nano-banana-2.1; https://fal.ai/models/google/nano-banana-2.1/edit/llms.txt"
+    },
+    "openai/gpt-image-2.5/flare/edit": {
+      "formula": "per_output", "unit": "image", "tierField": "quality", "countField": "num_images",
+      "refsField": "image_urls", "freeRefs": 0, "perExtraRef": 0.011,
+      "rates": { "low": 0.00615, "medium": 0.01434, "high": 0.05529, "xhigh": 0.09828, "max": 0.2211, "auto": 0.05529, "default": 0.2211 },
+      "confidence": "ESTIMATE",
+      "note": "Output rates are fal's published 2560x1440 column per quality (SOURCED; 1024x1024 high is $0.05268, 3840x2160 high $0.10008). Each input image adds input image tokens ($8/M): ~1,300 tokens for a ~1K reference = ~$0.0104, so perExtraRef $0.011 per reference (ESTIMATE). quality defaults to 'high'.",
+      "source": "~/dev docs/Fal/research/cookbooks/learn/comparisons/gpt-image-2-5-vs-gpt-image-2.md (published table, identical on Flare and Sunburst); https://fal.ai/models/openai/gpt-image-2.5/flare/edit/llms.txt"
+    },
+    "openai/gpt-image-2.5/sunburst/edit": {
+      "formula": "per_output", "unit": "image", "tierField": "quality", "countField": "num_images",
+      "refsField": "image_urls", "freeRefs": 0, "perExtraRef": 0.011,
+      "rates": { "low": 0.00615, "medium": 0.01434, "high": 0.05529, "xhigh": 0.09828, "max": 0.2211, "auto": 0.05529, "default": 0.2211 },
+      "confidence": "ESTIMATE", "note": "Same table as flare/edit (fal: 'identical on Flare and on Sunburst').",
+      "source": "as flare/edit"
+    },
+    "bytedance/seedream/v5/pro/edit": {
+      "formula": "per_output", "unit": "image", "tierField": "image_size", "countField": "num_images",
+      "refsField": "image_urls", "freeRefs": 1, "perExtraRef": 0.0045,
+      "rates": { "auto_1K": 0.0675, "auto_1.5K": 0.0675, "square": 0.0675, "landscape_4_3": 0.0675, "portrait_4_3": 0.0675, "auto_2K": 0.135, "default": 0.135 },
+      "confidence": "SOURCED",
+      "note": "TENTATIVE pricing per llms: $0.0675 per output image up to 1536x1536 area, $0.135 between 1536^2 and 2048^2, + $0.0045 per additional input image. Default image_size auto_2K is the $0.135 tier: set image_size=auto_1.5K for drafts. landscape_16_9 / square_hd pixel sizes unknown -> billed at the higher tier here. Live pricing API: 0.0675 per unit.",
+      "source": "https://fal.ai/models/bytedance/seedream/v5/pro/edit/llms.txt; live GET /v1/models/pricing 2026-12-01"
+    },
+    "fal-ai/bria/background/remove": {
+      "formula": "per_output", "unit": "image", "rates": { "default": 0.018 },
+      "conditional": [ { "field": "prompt", "rate": 0.03 } ],
+      "confidence": "SOURCED",
+      "note": "$0.018 per image, $0.03 when the optional prompt is set.",
+      "source": "https://fal.ai/models/fal-ai/bria/background/remove/llms.txt; live pricing 0.018/generations 2026-12-01"
+    },
+    "minimax/h3-max-turbo/image-to-video": {
+      "formula": "per_second", "unit": "second of output video", "tierField": "resolution", "durationField": "duration", "durationFallback": 15,
+      "rates": { "480P": 0.025, "768P": 0.04, "1080P": 0.08, "default": 0.08 },
+      "confidence": "SOURCED",
+      "note": "Standard rates from 2026-11-16 (promos ended). Live pricing API returns the 480P base rate 0.025/s. 5 s at 768P = $0.20.",
+      "source": "https://fal.ai/models/minimax/h3-max-turbo/image-to-video/llms.txt; live pricing 2026-12-01"
+    },
+    "minimax/h3-max/image-to-video": {
+      "formula": "per_second", "unit": "second of output video", "tierField": "resolution", "durationField": "duration", "durationFallback": 15,
+      "rates": { "480P": 0.05, "768P": 0.08, "1080P": 0.16, "default": 0.16 },
+      "confidence": "SOURCED",
+      "note": "Standard rates from 2026-11-16. Live pricing API base 0.05/s (480P).",
+      "source": "https://fal.ai/models/minimax/h3-max/image-to-video/llms.txt; live pricing 2026-12-01"
+    },
+    "bytedance/seedance-2.5/us/image-to-video": {
+      "formula": "per_second", "unit": "second of output video (token-billed)", "tierField": "resolution", "durationField": "duration", "durationFallback": 30,
+      "rates": { "480p": 0.2205, "720p": 0.473, "1080p": 1.164, "default": 1.164 },
+      "confidence": "SOURCED",
+      "note": "Token-billed: tokens ~= h*w*(input s + output s)*24/1024 at $0.0214/1K (480p/720p), ~$0.0234/1K (1080p); llms quotes the per-second figures used here. duration defaults to 'auto' -> estimated at the 30 s maximum; always pass --duration. Live schema (2026-12-01) also offers resolution 4k: no published rate -> needs --est.",
+      "source": "https://fal.ai/models/bytedance/seedance-2.5/us/image-to-video/llms.txt; live pricing 0.0214 per 1000 tokens"
+    },
+    "kling/v4/image-to-video": {
+      "formula": "per_second", "unit": "second of output video", "tierField": "resolution", "durationField": "duration", "durationFallback": 30,
+      "rates": { "720p": 0.157, "1080p": 0.235 },
+      "confidence": "SOURCED",
+      "note": "resolution defaults to 1080p. Live schema adds '4k' and 'hdr' (not in local docs); 4k has no published rate -> --est. Kling 4 API status was 'coming soon' on its landing page in Nov; live /v1/models says active.",
+      "source": "https://fal.ai/models/kling/v4/image-to-video/llms.txt; live pricing 0.157/s 2026-12-01"
+    },
+    "alibaba/wan-3.0/image-to-video": {
+      "formula": "per_second", "unit": "second of output video", "tierField": "resolution", "durationField": "duration", "durationFallback": 30,
+      "rates": { "480p": 0.05, "720p": 0.10, "1080p": 0.20, "default": 0.20 },
+      "confidence": "SOURCED",
+      "note": "resolution defaults to 1080p ($0.20/s) - set 480p/720p for drafts. 'Pricing is subject to change.'",
+      "source": "https://fal.ai/models/alibaba/wan-3.0/image-to-video/llms.txt; live pricing 0.05/s base 2026-12-01"
+    },
+    "blackforestlabs/flux-3-max/image-to-video": {
+      "formula": "per_second", "unit": "second of output video", "tierField": "resolution", "durationField": "duration", "durationFallback": 20,
+      "rates": { "720p": 0.17, "1080p": 0.29 },
+      "confidence": "ESTIMATE",
+      "note": "CONFLICT: llms (Nov 4) says promo $0.0425/$0.0725 until Nov 7, then $0.17 (720p) / $0.29 (1080p). Live pricing API on 2026-12-01 returns 0.05525 per second (matches neither). Using the higher post-promo list rates. Live schema adds 2K/4K resolutions with no published rate -> --est.",
+      "source": "https://fal.ai/models/blackforestlabs/flux-3-max/image-to-video/llms.txt; live pricing 2026-12-01"
+    },
+    "fal-ai/sam-3/image": {
+      "formula": "per_call", "unit": "request", "rates": { "default": 0.005 }, "confidence": "SOURCED",
+      "note": "$0.005 per request.", "source": "https://fal.ai/models/fal-ai/sam-3/image/llms.txt; live pricing 0.005 2026-12-01"
+    },
+    "fal-ai/dwpose": {
+      "formula": "per_call", "unit": "request (compute-billed)", "rates": { "default": 0.01 }, "confidence": "ESTIMATE",
+      "note": "Billed $0.0006 per compute second (SOURCED). Flat $0.01 assumes <= ~16 s of GPU per image (ESTIMATE, unmeasured).",
+      "source": "https://fal.ai/models/fal-ai/dwpose/llms.txt; live pricing 0.0006/s"
+    },
+    "veed/video-background-removal/fast": {
+      "formula": "per_input_second", "unit": "input second (billed per 30 frames)", "rates": { "default": 0.012 }, "confidence": "ESTIMATE",
+      "note": "SOURCED: $0.012 per 30 frames with refine_foreground_edges on (default), $0.008 off. Converted at 30 fps = 1 unit per second (conservative for 24 fps clips). Needs --input-seconds.",
+      "source": "https://fal.ai/models/veed/video-background-removal/fast/llms.txt; live pricing 0.008 per 30 frames (edges off)"
+    },
+    "veed/video-background-removal": {
+      "formula": "per_input_second", "unit": "input second (billed per 30 frames)", "rates": { "default": 0.015 }, "confidence": "ESTIMATE",
+      "note": "Live pricing API: $0.015 per 30 frames; converted at 30 fps. Needs --input-seconds.",
+      "source": "live GET /v1/models/pricing 2026-12-01"
+    },
+    "elevenlabs/sound-effects/v3": {
+      "formula": "per_second", "unit": "second of output audio", "durationField": "duration_seconds", "durationFallback": 30,
+      "rates": { "default": 0.002 }, "confidence": "SOURCED",
+      "note": "$0.002/s; duration_seconds null lets the model choose (max 30 s) -> estimated at 30 s.",
+      "source": "https://fal.ai/models/elevenlabs/sound-effects/v3/llms.txt; live pricing 0.002/s 2026-12-01"
+    },
+    "google/lyria-3.5": {
+      "formula": "per_call", "unit": "generation", "rates": { "default": 0.10 }, "confidence": "SOURCED",
+      "note": "$0.10 per generation.", "source": "https://fal.ai/models/google/lyria-3.5/llms.txt; live pricing 0.1 2026-12-01"
+    },
+    "fal-ai/lyria3/pro": {
+      "formula": "per_call", "unit": "audio", "rates": { "default": 0.08 }, "confidence": "SOURCED",
+      "note": "$0.08 per audio.", "source": "https://fal.ai/models/fal-ai/lyria3/pro/llms.txt; live pricing 0.08 2026-12-01"
+    }
+  }
+}

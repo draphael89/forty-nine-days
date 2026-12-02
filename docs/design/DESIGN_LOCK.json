@@ -1,0 +1,645 @@
+{
+  "title": "Forty-Nine Days",
+  "working_title": "Samsara",
+  "lock": "R1 design judge, 2026-12-01",
+  "provenance": "Every gameplay number in this file is an ESTIMATE (a starting value to tune in playtests) unless its own 'provenance' field says otherwise. Jump arcs were DERIVED by a 60 Hz semi-implicit Euler simulation of exactly these constants. Hex ramps come from the three R1 proposals (sources named per palette) and were checked against the reserved hues by script (see palette_check). WORLD_BIBLE.md is the prose companion; when the two disagree, this file wins for numbers and the bible wins for intent.",
+  "units": {
+    "distance": "px at the 640x360 internal resolution",
+    "tiles": "16 px tiles",
+    "time_f": "60 Hz simulation frames (1 f = 16.67 ms)",
+    "time_ms": "milliseconds",
+    "speed": "px/s",
+    "accel": "px/s^2",
+    "damage": "HP points; player base max HP 100"
+  },
+  "resolution": { "w": 640, "h": 360, "tile": 16, "upscale": "whole-number only (2x 1280x720, 3x 1920x1080)", "sim_hz": 60, "screen_tiles": [40, 22.5], "min_room_tiles": [40, 23] },
+  "renderer_limits": {
+    "analytic_lights_in_view": 32,
+    "shadow_casting_lights": 16,
+    "directional_keys_per_room": 1,
+    "palette_colours_per_realm_row_max": 96,
+    "bloom": "half-res dual-Kawase on emissive, added before the OKLab snap (rendering.md 5.4)",
+    "bloom_k_default": 0.35,
+    "dither": "4x4 Bayer anchored per layer to world pixels, with a dead zone",
+    "lamp_flames": "hundreds of 1-2 px emissive flames are painted pixels; they feed light only through a few aggregated area lights, never one light each",
+    "provenance": "rendering.md sections 3.3, 4.5, 5.4, 6.1"
+  },
+  "reserved_hues": {
+    "soul_cyan": { "hex": "#2fd3e0", "owner": "hero, hero effects, the Mirror's reflection of the hero, the Echo's eyes", "rule": "no environment colour within 35 deg OKLab hue of soul cyan may have chroma above 0.06" },
+    "wrath": { "hex": "#ff2bd6", "owner": "enemy wind-ups (rim pulse) and active hitboxes; magenta floor lines/decals mean 'jump or leave', a magenta body rim means 'dash through or away'", "rule": "no environment colour within 35 deg OKLab hue of wrath may have chroma above 0.16" },
+    "pure_white": { "hex": "#ffffff", "owner": "2 f hit flash and the clear light at the ending only" }
+  },
+  "palettes": {
+    "hub": {
+      "source": "visual.md HUB ramps + forge ramp added by the judge",
+      "ramps": {
+        "night_indigo": ["#0b0c1a", "#141832", "#22284a", "#363f6b", "#556394"],
+        "mist_silver": ["#2a3040", "#434c5e", "#66708a", "#939cb2", "#c4cad8"],
+        "wet_stone": ["#121214", "#1f1e24", "#302e36", "#47434d", "#645e68"],
+        "butter_lamp": ["#3a1d08", "#7a3c0c", "#c46f17", "#f0a93a", "#ffe08a"],
+        "mirror_water": ["#05080f", "#0a1220", "#121e33", "#1c2d4a", "#2a4266"],
+        "faded_maroon": ["#1e0d12", "#3a1820", "#5c2a33", "#85414a", "#b0636a"],
+        "forge_ember": ["#2a0c04", "#6a1c08", "#b83c10", "#f07020", "#ffb060"]
+      },
+      "light": {
+        "ambient": { "color": "#22284a", "intensity": 0.14 },
+        "key": { "type": "directional", "color": "#c4cad8", "intensity": 0.55, "angle_deg": 200, "note": "low silver-indigo moon behind the broken Wheel; spoke shadows across the water" },
+        "accent": [
+          { "name": "lamp_cloister", "color": "#f0a93a", "radius": 160, "intensity": 0.8, "note": "aggregated area light for the 49 lamp niches" },
+          { "name": "kaal_forge", "color": "#f07020", "radius": 160, "intensity": 1.0, "flicker": true },
+          { "name": "wen_lamp_crown", "color": "#ffe08a", "radius": 56, "intensity": 0.6, "moving": true }
+        ]
+      },
+      "fog": { "color": "#22284a", "far": 0.7, "back": 0.45, "mid": 0.2, "height_mist_tiles": 1.5 }
+    },
+    "preta": {
+      "source": "visual.md R1 (Hungry Lanterns) + judge's mirage ramp",
+      "ramps": {
+        "soot": ["#0e0b0a", "#1b1513", "#2b211d", "#3d2f28", "#524036"],
+        "bone_ochre": ["#3b2f20", "#5e4b31", "#8a7148", "#b79e6c", "#e0cfa0"],
+        "lantern_vermilion": ["#3d0a08", "#7a1610", "#c0321a", "#f2662b", "#ffb070"],
+        "incense_smoke": ["#1a2326", "#2b3a3d", "#455a5b", "#6b827f", "#9fb3ab"],
+        "rust_copper": ["#2a140c", "#4f2616", "#7d4124", "#a8643a", "#d29458"],
+        "grave_moss": ["#141a10", "#222c18", "#344223", "#4c5e30", "#6d7f43"],
+        "mirage_silver": ["#161c28", "#26304a", "#3e4c6e", "#66749a", "#a2acc8"]
+      },
+      "light": {
+        "ambient": { "color": "#2b3a3d", "intensity": 0.1 },
+        "key": { "type": "directional", "color": "#9fb3ab", "intensity": 0.45, "angle_deg": 250, "note": "cold blue-grey god-ray wedges from street grates far above, dust and incense inside the beams" },
+        "accent": [
+          { "name": "paper_lantern", "color": "#f2662b", "radius": 56, "intensity": 0.9, "swing": true, "casts_shadow": true },
+          { "name": "skull_niche_lamps", "color": "#ffb070", "radius": 96, "intensity": 0.5, "note": "aggregated" }
+        ]
+      },
+      "fog": { "color": "#2b3a3d", "far": 0.7, "back": 0.45, "mid": 0.2 }
+    },
+    "naraka": {
+      "source": "mythic.md iron/molten/ash (hot half) + visual.md R2 (cold half; Warden Ember dropped in favour of molten)",
+      "ramps": {
+        "iron": ["#0a0909", "#1a1716", "#2e2826", "#48403b", "#6b5f57"],
+        "molten": ["#2a0602", "#6a1204", "#b42a06", "#ea5a10", "#ff9a2a", "#ffe07a"],
+        "ash": ["#151313", "#2a2625", "#423c3a", "#605856", "#8a807c"],
+        "abyss_ink": ["#07070f", "#0e0e1e", "#17172e", "#232342", "#33335a"],
+        "lotus_ice": ["#1c2050", "#2c3478", "#4250a4", "#6474c8", "#98a6e6"],
+        "frost_lavender": ["#4a4868", "#6e6c90", "#9796b6", "#c2c2da", "#eceaf6"],
+        "bloodlotus_coral": ["#2e0c18", "#5a1830", "#8c2a46", "#c0485e", "#ec7c84"],
+        "moon_steel": ["#1a1c24", "#2a2e3a", "#40465a", "#5e667e", "#8890a8"]
+      },
+      "light": {
+        "ambient": { "color": "#1a1716", "intensity": 0.05 },
+        "key": { "type": "emissive_area", "color": "#ea5a10", "intensity": 1.0, "note": "hot half: slag rivers light from below, foundry mouths cast hard shadows upward" },
+        "accent": [
+          { "name": "foundry_mouth", "color": "#ff9a2a", "radius": 128, "intensity": 1.0, "casts_shadow": true },
+          { "name": "brazier", "color": "#ff9a2a", "radius": 96, "intensity": 0.9, "casts_shadow": true, "note": "cold half's only warm light; safe ground from Frost" }
+        ],
+        "cold_half": {
+          "ambient": { "color": "#17172e", "intensity": 0.08 },
+          "key": { "type": "directional", "color": "#c2c2da", "intensity": 0.5, "angle_deg": 265, "note": "moonlight through a translucent ice ceiling with a scrolling caustic cookie" }
+        }
+      },
+      "fog": { "color": "#2a2625", "cold_half_color": "#17172e", "far": 0.7, "back": 0.45, "mid": 0.2 }
+    },
+    "deva": {
+      "source": "visual.md R3 (Gilded Wilt)",
+      "ramps": {
+        "marble_ivory": ["#3a332e", "#6a5f55", "#a0958a", "#d2c8bb", "#f4ede2"],
+        "antique_gold": ["#2e2008", "#5e4210", "#9a7018", "#d4a62e", "#ffe27a"],
+        "dusk_rose": ["#2a1424", "#4e2440", "#7e3a5a", "#b45a78", "#e898a6"],
+        "wilt_lilac": ["#241a36", "#3c2c58", "#5c4682", "#8468ac", "#b49ad4"],
+        "decay_umber": ["#140e0a", "#241812", "#3a281c", "#54402c", "#6e5a40"],
+        "celestial_jade": ["#0e1e18", "#1a3428", "#2a5040", "#3e705a", "#5c9478"]
+      },
+      "light": {
+        "ambient": { "color": "#3c2c58", "intensity": 0.18 },
+        "key": { "type": "directional", "color": "#ffe27a", "intensity": 0.9, "angle_deg": 190, "note": "huge low sun behind the far plane: golden backlit rims; shadows are Wilt Lilac" },
+        "accent": [
+          { "name": "sky_pool_uplight", "color": "#8468ac", "radius": 160, "intensity": 0.4 },
+          { "name": "halo", "color": "#ffe27a", "radius": 48, "intensity": 0.6, "pulse": true }
+        ]
+      },
+      "fog": { "color": "#b49ad4", "far": 0.65, "back": 0.4, "mid": 0.15 },
+      "bloom_k": 0.5
+    },
+    "wheel": {
+      "source": "judge: hub ramps + lacquer/spoke ramps for the final arena",
+      "ramps": {
+        "night_indigo": ["#0b0c1a", "#141832", "#22284a", "#363f6b", "#556394"],
+        "mirror_water": ["#05080f", "#0a1220", "#121e33", "#1c2d4a", "#2a4266"],
+        "butter_lamp": ["#3a1d08", "#7a3c0c", "#c46f17", "#f0a93a", "#ffe08a"],
+        "wheel_lacquer": ["#0e080a", "#1c1014", "#2e1a20", "#44262e"],
+        "spoke_vermilion": ["#4a1208", "#8a2410", "#c8301a", "#e86a3a"],
+        "antique_gold": ["#2e2008", "#5e4210", "#9a7018", "#d4a62e", "#ffe27a"]
+      },
+      "light": {
+        "ambient": { "color": "#141832", "intensity": 0.1 },
+        "key": { "type": "directional", "color": "#c4cad8", "intensity": 0.7, "angle_deg": 270, "note": "one cold beam from above, hard shadows down across the turning floor" },
+        "accent": [
+          { "name": "rim_lamps", "color": "#f0a93a", "radius": 160, "intensity": 0.7, "note": "every lamp the player lit in the hub burns at once" },
+          { "name": "dull_doors", "color": "#c46f17", "radius": 64, "intensity": 0.5, "count": 6 }
+        ]
+      },
+      "fog": { "color": "#141832", "far": 0.7, "back": 0.45, "mid": 0.2 }
+    },
+    "hero": {
+      "source": "visual.md UNI ramps + judge's implement ramps",
+      "ramps": {
+        "hero_ink": ["#0d0b14", "#1a1626", "#2a2438", "#3e3650"],
+        "hero_bone": ["#8a8070", "#c4b89e", "#e9e0c9", "#fffaf0"],
+        "soul_cyan": ["#0a5a66", "#14a0b0", "#2fd3e0", "#7ff6ff", "#e6ffff"],
+        "ferry_wood": ["#24160e", "#43291a", "#6a4528", "#946a42"],
+        "implement_iron": ["#22242c", "#3e424e", "#646a78", "#9aa0ac"]
+      },
+      "outline": "#0d0b14",
+      "heart_light": { "color": "#2fd3e0", "radius_full_hp": 72, "radius_10pct_hp": 32, "intensity": 0.6 }
+    },
+    "ui": {
+      "source": "visual.md UNI (wrath, pickups) + prayer-flag light colours (SOURCED: https://en.wikipedia.org/wiki/Prayer_flag)",
+      "ramps": {
+        "wrath": ["#5c0a4e", "#a8128e", "#ff2bd6", "#ffa6f2"],
+        "hit_flash": ["#ffffff"],
+        "pickup_pearl": ["#d8c8a0", "#fff6e0"],
+        "panel_ink": ["#0b0a12", "#16141f", "#24212f", "#383447"],
+        "panel_text": ["#8a8496", "#c9c3d4", "#efeaf5"],
+        "light_sky_blue": ["#1c2a66", "#3a52b0", "#7a94e6"],
+        "light_wind_white": ["#8c8a84", "#d8d4c8", "#f4f1e8"],
+        "light_fire_red": ["#6a1a0c", "#c8401c", "#f2864a"],
+        "light_water_green": ["#14482c", "#2e8a50", "#7ad08e"],
+        "light_earth_yellow": ["#5a420c", "#c09a28", "#f0d070"],
+        "hp_red": ["#4a1418", "#a8323a", "#e06a6a"],
+        "fading_grey": ["#4a4650", "#8a8494"]
+      },
+      "font": "3x5 and 5x7 pixel fonts painted in code; damage numbers 3x5 white, crits in wrath"
+    }
+  },
+  "palette_check": {
+    "script": "scratchpad check.mjs (R1 judge), OKLab hue/chroma test over every environment ramp in this file",
+    "result": "see CHANGELOG R1 design-judge entry"
+  },
+  "player": {
+    "name": "the Nameless (the Ember-Hearted)",
+    "size_px": { "w": 14, "h": 32, "scarf_trail": [18, 30] },
+    "collision_box_px": { "w": 12, "h": 28 },
+    "hurtbox_px": { "w": 8, "h": 24 },
+    "proportions": { "head_px": 8, "leg_px": 15, "heads_tall": 4 },
+    "provenance": "32 px locked by the judge (proposals said 32/36/36; Emberwick hero measured ~19 px). Movement re-derived for a 2-tile hero; 60 Hz sim in scratchpad sim.mjs.",
+    "tuning": {
+      "max_hp": { "value": 100, "unit": "HP" },
+      "run_speed": { "value": 140, "unit": "px/s", "note": "8.75 tiles/s; crosses a screen in 4.6 s" },
+      "ground_accel": { "value": 1400, "unit": "px/s^2", "note": "0 to max in 6 f" },
+      "ground_decel": { "value": 2100, "unit": "px/s^2", "note": "max to 0 in 4 f" },
+      "air_control_mult": { "value": 0.65, "unit": "x ground accel/decel" },
+      "jump_v0": { "value": 390, "unit": "px/s" },
+      "gravity_rise": { "value": 1070, "unit": "px/s^2" },
+      "gravity_fall": { "value": 1700, "unit": "px/s^2" },
+      "full_jump_height": { "value": 68, "unit": "px", "note": "4.24 tiles, apex f21, lands f39 (DERIVED)" },
+      "jump_cut_mult": { "value": 0.4, "unit": "x vy on release while rising", "note": "release at f1 0.63 t, f3 1.27 t, f6 2.11 t, f10 3.02 t (DERIVED)" },
+      "flat_jump_distance": { "value": 91, "unit": "px", "note": "5.7 tiles at run speed (DERIVED); gaps up to 5 tiles are single jumps" },
+      "double_jump_v0": { "value": 320, "unit": "px/s", "note": "+45 px = +2.82 tiles from apex (DERIVED); total reach about 7 tiles" },
+      "max_fall_speed": { "value": 420, "unit": "px/s" },
+      "fast_fall_speed": { "value": 560, "unit": "px/s", "note": "hold down" },
+      "coyote_time": { "value": 6, "unit": "f" },
+      "jump_buffer": { "value": 6, "unit": "f" },
+      "corner_correction": { "value": 6, "unit": "px" },
+      "auto_mantle": { "value": 6, "unit": "px", "note": "silent step onto a ledge whose top is within 6 px of the feet while rising; no ledge-hang" },
+      "wall_slide_speed": { "value": 70, "unit": "px/s" },
+      "wall_stick": { "value": 6, "unit": "f" },
+      "wall_jump": { "value": [240, 360], "unit": "px/s [vx away, vy up]", "lock_f": 9 },
+      "dash_distance": { "value": 72, "unit": "px", "note": "4.5 tiles" },
+      "dash_duration": { "value": 10, "unit": "f" },
+      "dash_iframes": { "value": [1, 8], "unit": "f range" },
+      "dash_cooldown": { "value": 24, "unit": "f after the dash ends" },
+      "dash_exit_speed_keep": { "value": 0.4, "unit": "x" },
+      "air_dashes": { "value": 1, "unit": "per airtime", "note": "refilled on landing and on landing a hit" },
+      "dash_through_enemies": { "value": true },
+      "drop_through": { "value": 12, "unit": "f one-way platforms ignored after down+jump" },
+      "plunge": { "hover_f": 6, "speed": 600, "shockwave_radius_tiles": 1.5, "bonus_if_fall_over_tiles": 6, "bonus_mult": 1.5, "landing_recovery_f": 14, "bounce_on_hit_px": 40 },
+      "air_stall_on_hit": { "value": true, "note": "vy = max(vy, 0) once per airtime" },
+      "hurt_iframes": { "value": 54, "unit": "f", "blink_every_f": 4 },
+      "hurt_input_lock": { "value": 14, "unit": "f" },
+      "hurt_knockback": { "value": [140, 120], "unit": "px/s [horizontal, up]" },
+      "anti_stunlock": { "value": "3 hits within 60 f force an eject plus i-frames" },
+      "fading_health": { "convert_pct": 80, "drain_delay_f": 30, "drain_hp_per_s": 10, "restore_pct_of_damage_dealt": 15, "note": "Dead Cells-style recovery bar" },
+      "bardo_breath": { "per_run": 1, "slowmo_f": 150, "time_scale": 0.25, "revive_hp_pct": 30, "note": "at 0 HP the world slows and turns to the Bardo grade; land any hit inside the window to revive" },
+      "stillness": { "hold_down_f": 30, "max_speed_px_s": 10, "reveal_radius_px": [0, 96], "reveal_grow_f": 60, "ire_drain_per_s": 40, "drowsiness_drain_per_s": 40, "heart_light_mult": 0.3, "note": "baseline verb; also the true-ending verb" },
+      "let_go": { "input": "down + interact", "joss_per_s": 10 },
+      "ember": { "max": 3, "regen_f": 240, "note": "weapon specials cost 1 Ember" },
+      "mask_swap_cooldown": { "value": 300, "unit": "f" },
+      "swap_strike": { "damage": 25, "iframes_f": 12, "hitstop_f": 6 },
+      "crit": { "base_chance": 0.05, "mult": 2.0 },
+      "hitstop_f": { "light": 3, "finisher": 6, "heavy_or_plunge": 8, "crit_parry_elite_kill": 10, "player_hurt": 8, "boss_phase_break": 20 },
+      "shake_trauma": { "max_offset_px": 8, "decay_per_s": 1.6, "light": 0, "finisher": 0.5, "heavy": 0.65, "player_hurt": 0.7, "boss_slam": 0.9 },
+      "hit_flash": { "enemy_white_f": 2, "enemy_tint_fade_f": 6, "player_red_rim_f": 4 },
+      "combo_window": { "buffer_from": "first active frame", "allow_until_recovery_f": 12, "reset_idle_f": 20 },
+      "cancels": "dash cancels any recovery frame and startup frames 1-2; jump cancels recovery on non-finisher hits; a dash keeps the combo index",
+      "camera": { "lookahead_px": 48, "flip_after_px": 24, "lerp_x": 0.12, "deadzone_px": 16, "ground_offset_px": -40, "vertical_window_px": [-48, 64], "lerp_y": 0.08, "lerp_y_landing": 0.15, "look_hold_f": 30, "look_shift_px": 64, "boss_follow_px": 32, "zoom": "never" },
+      "provenance": "movement and combat feel adapted from research/gameplay-feel.md section 8; body-relative numbers re-derived for 32 px"
+    },
+    "animations": [
+      { "id": "idle", "frames": 4, "ticks": [10, 10, 10, 10], "loop": true },
+      { "id": "idle_fidget", "frames": 6, "ticks_total": 60, "loop": false },
+      { "id": "stillness", "frames": 6, "ticks": [8, 8, 8, 8, 8, 8], "loop": true, "note": "cloak settles, scarf floats, heart pulses" },
+      { "id": "run_start", "frames": 2, "ticks": [3, 3] },
+      { "id": "run", "frames": 10, "ticks": [2, 2, 2, 2, 2, 2, 2, 2, 2, 2], "loop": true, "note": "20-tick cycle: stride 23 px <= 1.6 x 15 px leg at 140 px/s; footstep events on 0 and 5" },
+      { "id": "run_stop", "frames": 3, "ticks": [3, 4, 5] },
+      { "id": "turn", "frames": 2, "ticks": [2, 2] },
+      { "id": "jump_takeoff", "frames": 1, "ticks": [3] },
+      { "id": "jump_rise", "frames": 2, "ticks": [4, 4], "loop": true },
+      { "id": "jump_apex", "frames": 2, "ticks": [4, 4] },
+      { "id": "jump_fall", "frames": 2, "ticks": [5, 5], "loop": true },
+      { "id": "double_jump", "frames": 5, "ticks": [2, 2, 3, 3, 3], "note": "flip + cyan ring burst" },
+      { "id": "land", "frames": 3, "ticks": [4, 3, 3] },
+      { "id": "land_heavy", "frames": 4, "ticks": [4, 4, 4, 6] },
+      { "id": "dash", "frames": 3, "ticks": [2, "hold", 6], "note": "3 cyan afterimages every 3 ticks, fade over 12 f" },
+      { "id": "wall_slide", "frames": 2, "ticks": [6, 6], "loop": true },
+      { "id": "wall_jump", "frames": 2, "ticks": [3, 4] },
+      { "id": "air_attack", "frames": 4, "ticks": [4, 2, 2, 8] },
+      { "id": "plunge", "frames": 4, "ticks": [6, "loop 4", "hold", 14] },
+      { "id": "weapon_combo", "frames_per_hit": [4, 6], "note": "per weapon, timing in weapons[].combo" },
+      { "id": "weapon_special", "frames": [6, 8], "note": "per weapon" },
+      { "id": "mask_skill", "frames": 6, "ticks": [4, 3, 3, 3, 3, 16] },
+      { "id": "swap_strike", "frames": 6, "ticks": [2, 2, 3, 3, 4, 6] },
+      { "id": "let_go", "frames": 4, "ticks": [6, 6, 6, 6], "loop": true },
+      { "id": "hurt", "frames": 2, "ticks": [3, 8] },
+      { "id": "knockdown_getup", "frames": 6, "ticks": [4, 4, 6, 8, 6, 6] },
+      { "id": "bardo_breath", "frames": 4, "ticks": [8, 8, 8, 8], "loop": true },
+      { "id": "death", "frames": 9, "ticks": [4, 4, 6, 6, 8, 8, 10, 12, 30], "note": "kneel, heart gutters, dissolve to cyan motes" },
+      { "id": "resurface", "frames": 8, "ticks_total": 60, "note": "rises out of its own reflection in the Shore pool" },
+      { "id": "interact", "frames": 4, "ticks": [4, 4, 4, 4] },
+      { "id": "well_dive", "frames": 6, "ticks": [4, 4, 4, 4, 6, 8] }
+    ]
+  },
+  "run": {
+    "days": 49,
+    "day_is": "one room",
+    "structure": [
+      { "days": [1, 1], "place": "wheel_well", "note": "the dive; clear-light flash 120 f; no combat" },
+      { "days": [2, 16], "realm": "preta", "boss_day": 16 },
+      { "days": [17, 32], "realm": "naraka", "transition_day": 24, "boss_day": 32 },
+      { "days": [33, 48], "realm": "deva", "boss_day": 48 },
+      { "days": [49, 49], "place": "hub_of_the_wheel", "boss": "the_knot" }
+    ],
+    "fixed_anchors_per_realm": { "realm_day_1_is": "the realm's first day (preta 2, naraka 17, deva 33)", "light_shrine": "realm day 2 (free boon, guaranteed)", "mask_hall": "realm day 6 (preta 7, naraka 22 hot half, deva 38)", "shop": "boss day - 2 (preta 14, naraka 30 cold half, deva 46)", "antechamber": "boss day - 1", "rule": "no anchor may fall on naraka's transition day 24; Naraka's hot half has no rest or shop template, so its Dull rest rewards are a heal shrine pickup" },
+    "forks": "about 50% of exits offer 2 doors",
+    "room_seconds": { "combat": [40, 60], "traversal": [30, 50], "reward_shop_rest": [10, 20], "boss": [120, 180] },
+    "target_minutes": { "full_clear": [28, 35], "early_death": [8, 15] },
+    "door_lights": {
+      "bright": { "rewards": ["boon", "elite", "union_boon_or_merit", "bead_chance"], "extra_waves": 1, "look": "dazzling HDR emissive doorway with an edge flare" },
+      "dull": { "rewards": ["heal", "joss", "shop", "rest", "incense_offering"], "pull_per_room": 1, "look": "soft low-saturation glow" },
+      "pull_effect": "each Pull point makes the Knot's rebirth doors pull 3% harder"
+    },
+    "echo": { "spawn": "the room and day where the soul last died", "hp_pct_of_last_max": 60, "boons_carried": 2, "reward": "50% of the Joss lost at that death as Merit, plus pick 1 of its 2 boons" },
+    "realm_afflictions": {
+      "preta_craving": { "false_joss_pct": 25, "false_joss_tell": "6 f vermilion flicker every 60 f", "false_joss_damage": 6, "mirage_flip_radius_px": 64, "mirage_damage_per_half_s": 8, "true_water_pct": 50, "true_water_heal": 5, "greed_threshold_joss": 300, "greed_enemy_speed_mult": 1.2 },
+      "naraka_ire": { "live_in": ["naraka", "the_knot fight"], "per_hit_taken": 12, "max": 100, "threshold": 50, "damage_mult_at_threshold": 1.3, "revive_after_f": 240, "revive_hp_pct": 50, "wind_tell_f": 60, "decay_per_s_when_not_attacking": 10, "decay_delay_f": 60, "stillness_decay_per_s": 40 },
+      "naraka_frost": { "half": "cold", "build_per_s_still_outside_warm_light": 10, "frozen_at": 100, "frozen_f": 60, "decay_per_s_moving": 20, "decay_per_s_in_warm_light": 50 },
+      "deva_drowsiness": { "per_pollen_touch": 20, "max": 100, "asleep_f": 90, "asleep_damage_taken_mult": 1.5, "decay_per_s": 8, "stillness_decay_per_s": 40, "lamp_light_blocks": true }
+    }
+  },
+  "hub": {
+    "id": "ford_of_lamps",
+    "name": "The Ford of Lamps",
+    "size_tiles": [120, 34],
+    "zones": [
+      { "id": "shore_of_waking", "x_tiles": [0, 18], "contents": ["resurfacing pool", "the Mirror (Yid)", "Bo on the pool rim"] },
+      { "id": "lamp_cloister", "x_tiles": [18, 46], "storeys": 2, "contents": ["Wen", "49 lamp niches (Lamps)", "rope lift to the Rim Walk"] },
+      { "id": "wheel_court", "x_tiles": [46, 78], "contents": ["the broken Wheel, 30 tiles across, moon behind it", "Tsel's reed boat (Vows)", "the three freed animals perch on the Wheel's hub"] },
+      { "id": "rim_walk", "x_tiles": [20, 96], "y_tiles": [2, 10], "contents": ["12 alcoves, one per Link; each diorama lights when its link is cut"] },
+      { "id": "smithy_under_stair", "x_tiles": [78, 100], "sunk_tiles": 3, "contents": ["Kaal's forge", "weapon rack", "mask wall", "training pit 6x4 tiles"] },
+      { "id": "descent_gate", "x_tiles": [100, 120], "contents": ["waterfall pouring down into the floor; stepping through starts day 1"] }
+    ],
+    "lamps_lit_at_start": 7,
+    "lights": ["moon_key", "lamp_cloister_area", "niche_lamps (one per purchased lamp rank)", "kaal_forge", "wen_lamp_crown", "mirror_glint"]
+  },
+  "realms": [
+    {
+      "id": "preta",
+      "name": "The Hungry Lanterns",
+      "basis": "Preta realm (hungry ghosts); poison: craving; animal: rooster",
+      "days": [2, 16],
+      "rooms": [
+        { "id": "lantern_street", "kind": "combat", "tiles": [64, 23] },
+        { "id": "ossuary_stack", "kind": "vertical", "tiles": [26, 46] },
+        { "id": "grate_well", "kind": "combat", "tiles": [40, 34] },
+        { "id": "ash_stair", "kind": "traversal", "tiles": [80, 30] },
+        { "id": "mouth_market", "kind": "gauntlet", "tiles": [96, 23] },
+        { "id": "mirage_fountain_court", "kind": "combat", "tiles": [48, 23] },
+        { "id": "bell_cistern", "kind": "combat_puzzle", "tiles": [44, 28] },
+        { "id": "offering_hall", "kind": "elite", "tiles": [44, 23] },
+        { "id": "pawn_shop_of_bones", "kind": "shop", "tiles": [32, 23] },
+        { "id": "incense_garden", "kind": "rest", "tiles": [32, 23] },
+        { "id": "mothers_larder", "kind": "boss", "tiles": [40, 23] }
+      ],
+      "enemies": ["needle_neck", "lantern_moth", "bone_broker"],
+      "boss": "mother_of_hunger",
+      "lights": [
+        { "id": "grate_shaft", "type": "directional_wedge", "color": "#9fb3ab", "intensity": 0.45 },
+        { "id": "paper_lantern", "type": "point", "color": "#f2662b", "radius": 56, "swing": true, "casts_shadow": true },
+        { "id": "skull_niche_cluster", "type": "area", "color": "#ffb070", "radius": 96 },
+        { "id": "lantern_moth", "type": "point_moving", "color": "#f2662b", "radius": 40 },
+        { "id": "mother_belly", "type": "area_breathing", "color": "#ea5a10", "radius": 240 }
+      ]
+    },
+    {
+      "id": "naraka",
+      "name": "The Burning and the Freezing",
+      "basis": "Naraka (hells): hot half Sanjiva/Kalasutta foundries, cold half Utpala ice; poison: aversion; animal: snake",
+      "days": [17, 32],
+      "rooms": [
+        { "id": "foundry_floor", "kind": "combat", "half": "hot", "tiles": [56, 23] },
+        { "id": "crucible_chain", "kind": "vertical", "half": "hot", "tiles": [28, 46] },
+        { "id": "line_hall", "kind": "combat", "half": "hot", "tiles": [48, 23] },
+        { "id": "slag_run", "kind": "traversal", "half": "hot", "tiles": [100, 23] },
+        { "id": "breaking_floor", "kind": "transition", "half": "both", "tiles": [40, 46] },
+        { "id": "ice_plain", "kind": "combat", "half": "cold", "tiles": [60, 23] },
+        { "id": "frozen_falls", "kind": "vertical", "half": "cold", "tiles": [28, 46] },
+        { "id": "brazier_gate", "kind": "elite", "half": "cold", "tiles": [44, 23] },
+        { "id": "wardens_kitchen", "kind": "shop", "half": "cold", "tiles": [32, 23] },
+        { "id": "hot_spring_under_ice", "kind": "rest", "half": "cold", "tiles": [32, 23] },
+        { "id": "coil_chamber", "kind": "boss", "half": "both", "tiles": [40, 23] }
+      ],
+      "enemies": ["ox_skull_warden", "linewright", "lotus_penitent"],
+      "boss": "divided_coil",
+      "lights": [
+        { "id": "slag_river", "type": "emissive_area", "color": "#ea5a10", "radius": 128, "uplight": true },
+        { "id": "foundry_mouth", "type": "point", "color": "#ff9a2a", "radius": 128, "casts_shadow": true, "pulse_s": 2 },
+        { "id": "ice_ceiling_moon", "type": "directional_caustic", "color": "#c2c2da", "intensity": 0.5 },
+        { "id": "brazier", "type": "point", "color": "#ff9a2a", "radius": 96, "casts_shadow": true },
+        { "id": "coral_cracks", "type": "emissive_pixels", "color": "#ec7c84" }
+      ]
+    },
+    {
+      "id": "deva",
+      "name": "The Gilded Wilt",
+      "basis": "Deva realm (gods) at the end of its time; poison: ignorance; animal: pig",
+      "days": [33, 48],
+      "rooms": [
+        { "id": "terrace_garden", "kind": "combat", "tiles": [56, 23] },
+        { "id": "sinking_isles", "kind": "traversal", "tiles": [80, 30] },
+        { "id": "bell_tower", "kind": "vertical", "tiles": [28, 46] },
+        { "id": "hall_of_halos", "kind": "combat", "tiles": [48, 23] },
+        { "id": "sky_pool", "kind": "combat", "tiles": [60, 23] },
+        { "id": "gate_of_dusk", "kind": "gauntlet", "tiles": [100, 23] },
+        { "id": "banquet_of_sleepers", "kind": "elite", "tiles": [44, 23] },
+        { "id": "bazaar_of_nectar", "kind": "shop", "tiles": [32, 23] },
+        { "id": "sleeping_chamber", "kind": "rest", "tiles": [32, 23] },
+        { "id": "withered_orchard", "kind": "treasure", "tiles": [40, 23] },
+        { "id": "throne_of_sweet_sleep", "kind": "boss", "tiles": [40, 23] }
+      ],
+      "enemies": ["gilded_sentinel", "halo_singer", "garland_swarm"],
+      "boss": "moha_sleeping_sovereign",
+      "lights": [
+        { "id": "low_sun", "type": "directional", "color": "#ffe27a", "intensity": 0.9, "sets_in": ["gate_of_dusk", "throne_of_sweet_sleep"] },
+        { "id": "sky_pool_uplight", "type": "area", "color": "#8468ac", "radius": 160 },
+        { "id": "halo", "type": "point", "color": "#ffe27a", "radius": 48, "pulse": true },
+        { "id": "sunbeam_line", "type": "emissive_wedge", "color": "#ffe27a", "damage_per_half_s": 4 }
+      ]
+    }
+  ],
+  "shared_rooms": [
+    { "id": "wheel_well", "kind": "intro_fall", "tiles": [30, 90] },
+    { "id": "light_shrine", "kind": "boon", "tiles": [30, 23], "palette": "per realm" },
+    { "id": "mask_hall", "kind": "mask", "tiles": [32, 23], "palette": "per realm" },
+    { "id": "antechamber", "kind": "rest_corridor", "tiles": [48, 23], "palette": "per realm" },
+    { "id": "hub_of_the_wheel", "kind": "final_boss", "tiles": [40, 23], "palette": "wheel" }
+  ],
+  "enemies": {
+    "needle_neck": { "realm": "preta", "size_px": [24, 38], "hp": 60, "damage": 10, "speed": 50, "poise": 0, "verb": "Lunge-Bite: the neck shoots 64 px; a hit steals 10 Joss, or deals 10 damage if the player carries under 10", "telegraph_ms": 400, "telegraph": "neck coils into an S, mouth rim pulses wrath", "ai": "approach the richest target (dropped Joss first, then the player); bite from 2-4 tiles; after a miss the neck sticks 40 f and takes x2", "weakness": "Let Go: it stops to eat dropped Joss for 120 f" },
+    "lantern_moth": { "realm": "preta", "size_px": [20, 16], "hp": 20, "damage": 8, "speed": 70, "dive_speed": 260, "poise": 0, "flyer": true, "verb": "Ignite Dive: straight-line dive that leaves burning paper for 90 f (4 per 0.5 s)", "telegraph_ms": 333, "telegraph": "wings fold, its own light doubles, wrath rim", "ai": "sine hover above; dives when lined up with the nearest light, the hero's heart included", "weakness": "one hit kills it while hovering; it is a moving light (radius 40), so the room darkens when it dies" },
+    "bone_broker": { "realm": "preta", "size_px": [30, 42], "hp": 90, "damage": 9, "speed": 40, "poise": 30, "verb": "Toll: throws 3 coins that ricochet once", "telegraph_ms": 500, "telegraph": "abacus rattles, beads light wrath", "ai": "keeps 96 px away; frontal abacus shield blocks hits", "weakness": "hit from behind, or a plunge splits the abacus (shield gone)" },
+    "ox_skull_warden": { "realm": "naraka", "size_px": [44, 40], "hp": 160, "damage": 18, "speed": 45, "charge_speed": 300, "poise": 60, "verb": "Charge: runs to the wall and cannot turn mid-charge", "telegraph_ms": 600, "telegraph": "paws the ground, nostrils glow wrath", "ai": "patrols; charges on line of sight", "weakness": "hitting a wall stuns it 120 f and it takes x1.5" },
+    "linewright": { "realm": "naraka", "size_px": [28, 42], "hp": 110, "damage": 22, "speed": 55, "poise": 30, "verb": "Measure and Cut: snaps a black line across the room at any angle, then cuts along it", "telegraph_ms": 750, "telegraph": "the black line is drawn over 45 f; it turns wrath for its last 10 f (the line is the telegraph: jump or leave)", "ai": "keeps 120 px away; lays 1-3 lines then cuts", "weakness": "cut its cord reel from behind: it can no longer lay lines and flails in melee" },
+    "lotus_penitent": { "realm": "naraka", "size_px": [30, 40], "hp": 70, "damage": 12, "speed": 25, "poise": 0, "half": "cold", "verb": "Bloom: a ring of 8 ice petals", "telegraph_ms": 600, "telegraph": "coral cracks brighten and spread, audible creak", "ai": "shambles toward the player; blooms at 3 tiles or on death", "weakness": "inside warm light it thaws: x2 damage taken and it cannot bloom" },
+    "gilded_sentinel": { "realm": "deva", "size_px": [40, 56], "hp": 200, "damage": 20, "speed": 35, "poise": 100, "verb": "Parry: counters frontal hits with a 20-damage slash", "telegraph_ms": 333, "telegraph": "a 6 f halo glint, then the guard is held 50 f; counter slash is rimmed wrath", "ai": "advances, guards, punishes", "weakness": "hit from behind or in its 30 f recovery after a counter; below 50% HP its gold has peeled and it takes x1.5" },
+    "halo_singer": { "realm": "deva", "size_px": [24, 28], "hp": 70, "damage": 12, "speed": 40, "poise": 0, "flyer": true, "verb": "Song Ring: an expanding ring (2 px/f) with a gap on the side facing away from the singer", "telegraph_ms": 600, "telegraph": "a 1 px wrath ring outline grows while the halo is raised", "ai": "hovers 160 px away; rings stack", "weakness": "dash through the gap; a plunge Grounds it" },
+    "garland_swarm": { "realm": "deva", "size_px": [40, 24], "hp": 60, "damage": 4, "speed": 60, "poise": 0, "count": 12, "verb": "Lull: contact adds 20 drowsiness", "telegraph_ms": 300, "telegraph": "every petal turns toward the player", "ai": "drifts and hunts as a flock", "weakness": "dashing through scatters it for 2 s and kills 3 flowers; Burn deals x2" }
+  },
+  "elites": { "hp_mult": 2.5, "look": "1 px emissive halo outline", "traits": ["shielded", "splits_on_death", "swift", "hazard_trail"], "pick": "seeded, one per elite" },
+  "bosses": {
+    "mother_of_hunger": {
+      "realm": "preta", "day": 16, "arena": "mothers_larder", "arena_tiles": [40, 23], "camera": "locked",
+      "size_px": { "head": [120, 100], "hands": [64, 80], "belly": "far-plane set piece, lit from inside" },
+      "hp": 1800,
+      "phases": [
+        { "hp_pct": [100, 66], "attacks": [
+          { "name": "Hand Slam", "telegraph_ms": 667, "damage": 22, "tell": "the hand's shadow grows on the floor" },
+          { "name": "Gulp Vortex", "telegraph_ms": 500, "damage": 0, "effect": "pulls 60 px/s for 90 f; every Joss mote swallowed heals her 1%", "tell": "mouth glows" },
+          { "name": "Coin Rain", "telegraph_ms": 500, "damage": 8, "count": 12, "tell": "ceiling shimmer above each landing spot" } ] },
+        { "hp_pct": [66, 33], "attacks": [
+          { "name": "Bell Drop", "telegraph_ms": 750, "damage": 20, "tell": "bell shadow, then a ground wave: jump it" },
+          { "name": "Furnace Arc", "telegraph_ms": 750, "damage": 16, "tell": "belly glows wrath, embers sweep the room" },
+          { "name": "Gorge", "telegraph_ms": 1000, "damage": 0, "effect": "swallows a lantern; the room drops to the heart-light for 8 s" } ] },
+        { "hp_pct": [33, 0], "attacks": [
+          { "name": "Starving Bites", "telegraph_ms": 500, "damage": 24, "tell": "floor bulge where a jaw will rise" },
+          { "name": "Endless Gulp", "telegraph_ms": 0, "damage": 0, "effect": "constant pull 40 px/s" } ],
+          "counter": "Let Go 50 Joss (or all you carry if less): she stops for 2 s and her hands slump (x1.5 damage)" }
+      ],
+      "phase_transition_f": 90,
+      "defeat": "a brass rooster (craving) flies out of her belly to the hub Wheel; she shrinks to a small preta that eats one offered grain and fades as light",
+      "drops": { "merit": 40, "beads": 1, "incense": 1, "first_kill_memory": true }
+    },
+    "divided_coil": {
+      "realm": "naraka", "day": 32, "arena": "coil_chamber", "arena_tiles": [40, 23], "camera": "locked",
+      "size_px": { "head": [40, 32], "body_length": 320, "segment": 16, "note": "most of the body moves behind translucent ice walls; only the head and some coils break through" },
+      "hp": 2800,
+      "arena_note": "left half hot foundry, right half black ice; braziers on two ledges",
+      "phases": [
+        { "hp_pct": [100, 66], "attacks": [
+          { "name": "Breach Strike", "telegraph_ms": 400, "damage": 24, "tell": "a crack-line in the ice, head draws back, eye rim pulses wrath; a hot-side strike leaves burning ground 3 s, a cold-side strike leaves an ice slick" },
+          { "name": "Tail Sweep", "telegraph_ms": 600, "damage": 20, "tell": "frost spreads along the ledge it will sweep" } ] },
+        { "hp_pct": [66, 33], "attacks": [
+          { "name": "Grudge", "telegraph_ms": 1000, "damage": 16, "tell": "every hit you landed in the last 10 s is replayed as a black line at the same spot" },
+          { "name": "Ice Spit", "telegraph_ms": 400, "damage": 10, "count": 5, "tell": "jaw glow" } ],
+          "rule": "the walls close in 2 tiles; broken scale segments re-attach if the hero's Ire is 50+" },
+        { "hp_pct": [33, 0], "attacks": [
+          { "name": "Bite Its Own Tail", "telegraph_ms": 667, "damage": 26, "tell": "the tail rises toward the mouth; the ring rolls across the arena; pass through its centre in a 12 f dash window" },
+          { "name": "Shed Skin", "telegraph_ms": 1000, "damage": 0, "effect": "the hollow skin repeats every attack 1000 ms later" } ] }
+      ],
+      "phase_transition_f": 90,
+      "defeat": "it lets go of its tail and uncoils into a thin line of light; the snake (aversion) goes to the hub Wheel",
+      "drops": { "merit": 60, "beads": 1, "incense": 1, "first_kill_memory": true }
+    },
+    "moha_sleeping_sovereign": {
+      "realm": "deva", "day": 48, "arena": "throne_of_sweet_sleep", "arena_tiles": [40, 23], "camera": "locked",
+      "size_px": { "seated": [96, 160], "standing_boar": [120, 96] },
+      "hp": 3800,
+      "phases": [
+        { "hp_pct": [100, 66], "attacks": [
+          { "name": "Dreams", "telegraph_ms": 1000, "damage": 0, "effect": "3 translucent dream-copies of earlier enemies; each dream killed deals 6% of his max HP" },
+          { "name": "Snore", "telegraph_ms": 667, "damage": 0, "effect": "inhale swells the belly, the exhale is a fog wave: +40 drowsiness unless in Stillness" },
+          { "name": "Golden Orb", "telegraph_ms": 500, "damage": 14, "tell": "a glint, then a slow orb that grows" } ] },
+        { "hp_pct": [66, 33], "attacks": [
+          { "name": "Waking Charge", "telegraph_ms": 750, "damage": 28, "tell": "the golden mask cracks to a boar; hoof scrape, full-room charge" } ],
+          "rule": "the sun sets in real time: key light lerps gold to lilac over 60 s" },
+        { "hp_pct": [33, 0], "attacks": [
+          { "name": "Hunt", "telegraph_ms": 333, "damage": 30, "tell": "ear twitch and head drop; charges at the hero's heart-light, or at the last noise" } ],
+          "rule": "darkness; he is lit only by his fading halo; Stillness dims the heart-light to 30% radius so he loses the hero; hits from Stillness deal x2" }
+      ],
+      "phase_transition_f": 90,
+      "defeat": "he sighs and shrinks to a sleeping piglet of light; the pig (ignorance) goes to the hub Wheel",
+      "drops": { "merit": 80, "beads": 1, "incense": 1, "first_kill_memory": true }
+    },
+    "the_knot": {
+      "realm": "wheel", "day": 49, "arena": "hub_of_the_wheel", "arena_tiles": [40, 23], "camera": "locked",
+      "size_px": { "poison_forms": [56, 56], "ring_beast": [160, 160] },
+      "hp": 5400,
+      "arena_note": "the disc floor turns (conveyor 30 px/s); six dull rebirth doors at its edge; the twelve Rim alcoves glow in parallax behind; only the Wheel-Holder's vast fingers are ever seen",
+      "phases": [
+        { "hp_pct": [100, 66], "attacks": [
+          { "name": "Three Poisons", "telegraph_ms": 500, "damage": 18, "tell": "rooster, snake and pig (reduced forms) chase each other's tails round the ring, reusing their realm-boss telegraphs; damaging one speeds the one behind it 10%" } ] },
+        { "hp_pct": [66, 33], "attacks": [
+          { "name": "Spoke Slam", "telegraph_ms": 500, "damage": 26, "tell": "the 12 spokes light in sequence as wrath lines" },
+          { "name": "The Pull", "telegraph_ms": 1000, "damage": 0, "effect": "one dull door brightens and pulls 60 px/s (+3% per Pull); entering it ends the run as a rebirth" },
+          { "name": "Mirror of Karma", "telegraph_ms": 1000, "damage": 0, "effect": "summons 2 Echoes of the soul's own previous deaths" } ] },
+        { "hp_pct": [33, 0], "attacks": [
+          { "name": "Unknotting", "telegraph_ms": 0, "damage": 0, "effect": "the disc stops turning; attacks no longer hurt it; each segment lets go only to its answer: Stillness 2 s beside the pig; hold Let Go 3 s beside the rooster (drops up to 30 Joss; holding it with an empty purse still counts); 5 s without attacking with Ire at 0 beside the snake (Ire is live in this fight); all six doors pull 40 px/s; spokes keep sweeping" } ],
+          "rule": "Stillness and the ending hold test the hero's own input-driven velocity; motion from door pull or the floor is ignored" }
+      ],
+      "ending": {
+        "clear_light": "full-screen #ffffff for 120 f, the only pure white in the game",
+        "reflection": "the hero's own negative (cyan on ink) rises and strikes; its blows pass through",
+        "ordinary_ending": "any input other than Stillness: rebirth, credits, the cycle holds",
+        "true_ending": { "requires": "all 12 Links cut", "verb": "hold Stillness 420 f pressing nothing else", "note": "the doors stop pulling when the clear light dawns" }
+      },
+      "drops": { "merit": 150, "beads": 2, "incense": 2 }
+    }
+  },
+  "status_effects": {
+    "burn": { "light": "fire", "damage": 2, "tick_f": 30, "duration_f": 180, "max_stacks": 5 },
+    "chill": { "light": "water", "slow_pct_per_stack": 10, "max_stacks": 5, "frozen_f": 120, "shatter_mult": 2.5, "shatter_trigger": "finisher, heavy, plunge or swap strike on a Frozen enemy" },
+    "resonance": { "light": "wind", "per_hit": 1, "chime_at": 6, "chime_damage": 15, "chime_targets": 3, "chime_radius_px": 64 },
+    "mark": { "light": "sky", "crit_chance_bonus": 0.5, "jumps_on_death_radius_px": 128 },
+    "weight": { "light": "earth", "poise_damage_bonus_per_stack": 0.25, "max_stacks": 4, "grounded": "at 4 stacks flyers crash and are stunned 90 f, walkers are knocked down 60 f; then 240 f immunity" }
+  },
+  "boons": [
+    { "id": "kindling_strike", "source": "fire", "slot": "attack", "rarity": ["common", "rare", "radiant"], "effect": "attacks apply Burn", "numbers": { "burn_stacks_per_hit": [1, 1, 2], "burn_damage_mult": [1, 1.5, 2] } },
+    { "id": "pyre_step", "source": "fire", "slot": "dash", "rarity": ["common", "rare", "radiant"], "effect": "the dash leaves a fire trail for 120 f that applies Burn", "numbers": { "burn_per_half_s": [1, 2, 3] } },
+    { "id": "ember_vault", "source": "fire", "slot": "special", "rarity": ["common", "rare", "radiant"], "effect": "the weapon special applies Burn to everything it hits", "numbers": { "burn_stacks": [3, 4, 5] } },
+    { "id": "lamp_oil", "source": "fire", "slot": "passive", "rarity": ["common", "rare", "radiant"], "effect": "an enemy that dies Burning explodes", "numbers": { "damage": [20, 30, 40], "radius_px": 48 } },
+    { "id": "frostbite_edge", "source": "water", "slot": "attack", "rarity": ["common", "rare", "radiant"], "effect": "attacks apply Chill", "numbers": { "chill_per_hit": [1, 1, 2], "frozen_f": [120, 150, 180] } },
+    { "id": "hail_swap", "source": "water", "slot": "swap", "rarity": ["common", "rare", "radiant"], "effect": "the swap strike Freezes what it hits", "numbers": { "frozen_f": [90, 120, 150] } },
+    { "id": "rime_skin", "source": "water", "slot": "passive", "rarity": ["common", "rare", "radiant"], "effect": "when hit: Chill the attacker and take less damage briefly", "numbers": { "chill_on_attacker": [2, 3, 4], "damage_reduction_pct": [20, 30, 40], "duration_f": 120 } },
+    { "id": "glacier_heart", "source": "water", "slot": "passive", "rarity": ["common", "rare", "radiant"], "effect": "Shatter deals more", "numbers": { "shatter_mult": [3.5, 4.25, 5] } },
+    { "id": "temple_chime", "source": "wind", "slot": "attack", "rarity": ["common", "rare", "radiant"], "effect": "hits add extra Resonance", "numbers": { "resonance_per_hit": [2, 2, 3], "chime_damage_mult": [1, 1.5, 2] } },
+    { "id": "flag_step", "source": "wind", "slot": "dash", "rarity": ["common", "rare", "radiant"], "effect": "the first attack after a dash deals more and adds Resonance", "numbers": { "damage_bonus_pct": [50, 75, 100], "resonance": 2 } },
+    { "id": "ringing_vault", "source": "wind", "slot": "special", "rarity": ["common", "rare", "radiant"], "effect": "the weapon special triggers a chime on everything it hits", "numbers": { "chime_damage": [15, 22, 30] } },
+    { "id": "echo_toll", "source": "wind", "slot": "skill", "rarity": ["common", "rare", "radiant"], "effect": "mask skills add Resonance to everything they hit", "numbers": { "resonance": [6, 6, 6], "skill_damage_mult": [1, 1.25, 1.5] } },
+    { "id": "open_sky", "source": "sky", "slot": "dash", "rarity": ["common", "rare", "radiant"], "effect": "the dash damages and Marks everything passed through", "numbers": { "damage": [12, 18, 24] } },
+    { "id": "empty_hand", "source": "sky", "slot": "attack", "rarity": ["common", "rare", "radiant"], "effect": "every 4th hit Marks; crits deal more", "numbers": { "crit_mult": [2.5, 2.75, 3] } },
+    { "id": "last_rites", "source": "sky", "slot": "special", "rarity": ["common", "rare", "radiant"], "effect": "the special deals bonus damage to enemies below 30% HP", "numbers": { "damage_mult": [2, 2.5, 3] } },
+    { "id": "vast_mind", "source": "sky", "slot": "passive", "rarity": ["common", "rare", "radiant"], "effect": "Ember regenerates faster", "numbers": { "ember_regen_f": [180, 150, 120] } },
+    { "id": "stone_fist", "source": "earth", "slot": "attack", "rarity": ["common", "rare", "radiant"], "effect": "finishers and heavy hits deal more and add Weight", "numbers": { "damage_bonus_pct": [60, 90, 120], "weight_stacks": 2 } },
+    { "id": "landslide_swap", "source": "earth", "slot": "swap", "rarity": ["common", "rare", "radiant"], "effect": "the swap strike pulls enemies in and adds Weight", "numbers": { "pull_px": 64, "weight_stacks": [2, 3, 4] } },
+    { "id": "grounding", "source": "earth", "slot": "passive", "rarity": ["common", "rare", "radiant"], "effect": "plunge landings quake", "numbers": { "damage": [24, 36, 48], "radius_px": 64, "weight_stacks": 1 } },
+    { "id": "mountain_seat", "source": "earth", "slot": "passive", "rarity": ["common", "rare", "radiant"], "effect": "take less damage while standing still or in Stillness", "numbers": { "damage_reduction_pct": [20, 30, 40] } },
+    { "id": "steam_wake", "source": "fire+water", "slot": "union", "rarity": ["union"], "effect": "Burn on a Chilled enemy makes a steam cloud that blocks projectiles", "numbers": { "damage_per_half_s": 5, "duration_f": 180, "radius_px": 40 } },
+    { "id": "funeral_sky", "source": "fire+sky", "slot": "union", "rarity": ["union"], "effect": "crits ignite; Burning enemies take more crit damage", "numbers": { "burn_stacks_on_crit": 2, "crit_damage_bonus_pct": 25 } },
+    { "id": "thunder_of_bells", "source": "wind+sky", "slot": "union", "rarity": ["union"], "effect": "chimes always crit on Marked enemies", "numbers": { "chime_crit": true } },
+    { "id": "monsoon_field", "source": "water+earth", "slot": "union", "rarity": ["union"], "effect": "each second of standing still adds a shield", "numbers": { "shield_per_s": 10, "shield_max": 30 } }
+  ],
+  "boon_rules": { "offer": "choose 1 of 3 from one Light", "rarity_odds_pct": { "common": 70, "rare": 25, "radiant": 5 }, "rarity_scale": [1, 1.5, 2], "slots_exclusive": ["attack", "special", "dash", "skill", "swap"], "passives": "stack", "union_requires": "one boon from each parent Light", "picks_per_full_run": [12, 16] },
+  "weapons": [
+    { "id": "ferry_pole", "name": "Ferry Pole", "default": true, "reach_px": 44, "combo": { "damage": [10, 10, 18], "startup_f": [5, 6, 9], "active_f": [3, 3, 5], "recovery_f": [10, 12, 22] }, "special": { "name": "Vault", "ember": 1, "effect": "plant the pole and vault 5 tiles up and forward, 20 damage below on the plant" }, "aspects": ["of the Ford (vault twice)", "of the Drowned (finisher pulls enemies 32 px)", "of the Fare (kills drop +1 Joss)"] },
+    { "id": "sickle_moons", "name": "Twin Sickle-Moons", "unlock": { "beads": 1, "merit": 100 }, "reach_px": 26, "combo": { "damage": [6, 6, 6, 6, 10], "startup_f": [3, 3, 3, 3, 6], "active_f": [2, 2, 2, 2, 3], "recovery_f": [6, 6, 6, 6, 16] }, "special": { "name": "Crescent Throw", "ember": 1, "effect": "both blades boomerang 112 px, 14 damage per pass" }, "aspects": ["of the Waxing (+1 hit per string)", "of the New Moon (crescents Mark)", "of the Tide (throw returns to the hero's position)"] },
+    { "id": "millstone", "name": "Millstone", "unlock": { "beads": 1, "merit": 150 }, "reach_px": 40, "armour_poise": 40, "combo": { "damage": [24, 36], "startup_f": [12, 16], "active_f": [5, 6], "recovery_f": [22, 30] }, "special": { "name": "Grind Down", "ember": 1, "effect": "ground slam, 4-tile shockwave, 40 damage" }, "aspects": ["of the Quern (slam adds 2 Weight)", "of the Mill-Race (second hit launches)", "of Patience (charged hits +50% after 0.5 s still)"] },
+    { "id": "kite_line", "name": "Kite-Line", "status": "cut-first", "reach_px": 112, "combo": { "damage": [8, 8, 14], "startup_f": [6, 6, 10], "active_f": [4, 4, 6], "recovery_f": [10, 12, 20] }, "special": { "name": "Kite", "ember": 1, "effect": "a hovering kite lashes for 6 damage every 0.5 s for 6 s" }, "aspects": [] }
+  ],
+  "masks": [
+    { "id": "ox", "name": "Mask of the Ox", "unlock": "default", "skill": "gore" },
+    { "id": "lamp", "name": "Mask of the Lamp-Bearer", "unlock": "default", "skill": "wayside_lamp" },
+    { "id": "monkey", "name": "Mask of the Monkey", "unlock": "Link 3", "skill": "mimic" },
+    { "id": "hawk", "name": "Mask of the Hawk", "unlock": "first Divided Coil kill", "skill": "stoop" },
+    { "id": "lotus", "name": "Mask of the Closed Lotus", "unlock": "reach the Gilded Wilt", "skill": "closed_lotus" },
+    { "id": "fisher", "name": "Mask of the Fisher", "unlock": "Tsel relationship 5", "skill": "gaff" }
+  ],
+  "skills": [
+    { "id": "gore", "mask": "ox", "cooldown_f": 480, "effect": "charge 96 px over 18 f with super armour", "damage": 28 },
+    { "id": "wayside_lamp", "mask": "lamp", "cooldown_f": 720, "effect": "place a real light (radius 80 px) for 480 f; enemies inside take damage; drowsiness cannot build in it; it counts as warm light for Frost; it attracts Lantern Moths", "damage_per_half_s": 3 },
+    { "id": "mimic", "mask": "monkey", "cooldown_f": 600, "effect": "a clone copies the next 3 attacks at 60% damage" },
+    { "id": "stoop", "mask": "hawk", "cooldown_f": 540, "effect": "leap 3 tiles up, then dive-kick; adds 1 Weight", "damage": 36 },
+    { "id": "closed_lotus", "mask": "lotus", "cooldown_f": 960, "effect": "120 f invulnerable and rooted; heals 4; opening pushes enemies 32 px" },
+    { "id": "gaff", "mask": "fisher", "cooldown_f": 360, "effect": "a hook to 128 px pulls light enemies in or the hero to heavy ones", "damage": 12 }
+  ],
+  "mask_rules": { "carried": 2, "start": "one mask chosen at the hub", "second": "found at the realm's Mask Hall (a past life's remains)", "swap": "swap strike on change, 300 f cooldown" },
+  "currencies": [
+    { "id": "joss", "name": "Joss", "scope": "run (lost on death)", "earn": "kills 1-3, Joss rooms 60-100, Echo", "spend": "shops: boon 120-180, heal 60, mask skill reroll 40" },
+    { "id": "merit", "name": "Merit", "scope": "persistent", "earn": "3 per room cleared, elites 5, bosses 40/60/80/150, Echo payback, new-Weight bonus 20 x Weight", "spend": "Wen's Lamps, Kaal's weapons and Aspects, Link cuts" },
+    { "id": "beads", "name": "Beads", "scope": "persistent, rare", "earn": "realm bosses 1 each, the Knot 2, NPC relationship 5 and 10 (1 each), elites 10%", "spend": "Link cuts (1 each), weapon unlocks" },
+    { "id": "incense", "name": "Incense", "scope": "persistent", "earn": "1 per realm boss, 2 for the Knot, Dull offering rooms 1", "spend": "gifts to NPCs; each gift also unlocks the next keepsake on Bo's shelf" }
+  ],
+  "meta_upgrades": [
+    { "id": "steady_flame", "station": "wen_lamps", "per_rank": "+10 max HP", "ranks": 5, "cost_merit": [20, 40, 80, 120, 160] },
+    { "id": "second_breath", "station": "wen_lamps", "per_rank": "+1 Bardo Breath per run", "ranks": 2, "cost_merit": [120, 240] },
+    { "id": "swift_wick", "station": "wen_lamps", "per_rank": "+1 air dash", "ranks": 1, "cost_merit": [150] },
+    { "id": "fortune", "station": "wen_lamps", "per_rank": "+25 starting Joss", "ranks": 4, "cost_merit": [20, 40, 60, 80] },
+    { "id": "clear_sight", "station": "wen_lamps", "per_rank": "+1 boon reroll per run", "ranks": 3, "cost_merit": [60, 120, 180] },
+    { "id": "resolve", "station": "wen_lamps", "per_rank": "+5% damage while above 80% HP", "ranks": 4, "cost_merit": [30, 60, 90, 120] },
+    { "id": "long_wick", "station": "wen_lamps", "per_rank": "+15% heart-light radius", "ranks": 2, "cost_merit": [60, 120] },
+    { "id": "kinship", "station": "wen_lamps", "per_rank": "the Echo returns +25% more", "ranks": 2, "cost_merit": [50, 100] },
+    { "id": "link_01_ignorance", "station": "rim_walk", "image": "a blind person", "effect": "Stillness reveal radius and speed +50%", "cost": { "beads": 1, "merit": 40 } },
+    { "id": "link_02_formations", "station": "rim_walk", "image": "a potter", "effect": "Kaal can forge Aspects", "cost": { "beads": 1, "merit": 60 } },
+    { "id": "link_03_consciousness", "station": "rim_walk", "image": "a monkey in a tree", "effect": "Mask of the Monkey joins the pool", "cost": { "beads": 1, "merit": 80 } },
+    { "id": "link_04_name_and_form", "station": "rim_walk", "image": "people in a boat", "effect": "+20 max HP", "cost": { "beads": 1, "merit": 100 } },
+    { "id": "link_05_six_senses", "station": "rim_walk", "image": "a house with six windows", "effect": "door lights also show the room after next", "cost": { "beads": 1, "merit": 130 } },
+    { "id": "link_06_contact", "station": "rim_walk", "image": "an embracing couple", "effect": "Union boons can be offered", "cost": { "beads": 1, "merit": 160 } },
+    { "id": "link_07_feeling", "station": "rim_walk", "image": "an arrow in the eye", "effect": "+4 f hurt i-frames; Fading converts 90% instead of 80%", "cost": { "beads": 1, "merit": 200 } },
+    { "id": "link_08_craving", "station": "rim_walk", "image": "a drinker", "effect": "Let Go refunds 20% as Merit; mirages flicker visibly at 96 px", "cost": { "beads": 1, "merit": 240 } },
+    { "id": "link_09_grasping", "station": "rim_walk", "image": "a fruit-picker", "effect": "Mask Halls offer 2 masks to choose from", "cost": { "beads": 1, "merit": 280 } },
+    { "id": "link_10_becoming", "station": "rim_walk", "image": "a pregnant woman", "effect": "+1 Bardo Breath per run", "cost": { "beads": 1, "merit": 320 } },
+    { "id": "link_11_birth", "station": "rim_walk", "image": "a birth", "effect": "start each run with a random Common boon", "cost": { "beads": 1, "merit": 360 } },
+    { "id": "link_12_old_age_and_death", "station": "rim_walk", "image": "a corpse being carried", "effect": "the twelfth memory (the soul's name); unlocks the true ending's Stillness hold", "cost": { "beads": 1, "merit": 400 } }
+  ],
+  "meta_rules": { "lamps_relight": "Wen's Lamps can be refunded and re-spent for free", "each_lamp_rank_lights_a_hub_niche": true, "each_link_lights_its_alcove_and_returns_one_memory": true },
+  "vows": [
+    { "id": "hunger", "effect": "enemy HP +15% per rank", "ranks": 3, "weight_per_rank": 1 },
+    { "id": "haste", "effect": "enemy attack speed +10% per rank", "ranks": 2, "weight_per_rank": 1 },
+    { "id": "many", "effect": "+1 enemy per wave per rank", "ranks": 2, "weight_per_rank": 2 },
+    { "id": "darkness", "effect": "every light radius -25%, the heart-light included", "ranks": 1, "weight_per_rank": 2 },
+    { "id": "sharp_lines", "effect": "telegraphs 15% shorter", "ranks": 2, "weight_per_rank": 2 },
+    { "id": "thin_throat", "effect": "Joss income -20% per rank", "ranks": 2, "weight_per_rank": 1 },
+    { "id": "no_breath", "effect": "no Bardo Breath", "ranks": 1, "weight_per_rank": 2 },
+    { "id": "pull", "effect": "start each run with 5 Pull", "ranks": 1, "weight_per_rank": 1 },
+    { "id": "haunted", "effect": "an Echo waits in every realm", "ranks": 1, "weight_per_rank": 1 },
+    { "id": "judged", "effect": "each boss gains one extra move", "ranks": 1, "weight_per_rank": 3 }
+  ],
+  "vow_rules": { "station": "Tsel's boat", "unlock": "after the first clear", "max_weight": 24, "reward": "first clear at a new highest Weight pays 20 x Weight Merit" },
+  "keepsakes": [
+    { "id": "cracked_bowl", "effect": "+25 max HP" },
+    { "id": "paper_boat", "effect": "the Light Shrine in each realm offers Rare or better" },
+    { "id": "salt_knot", "effect": "heal 50% on entering a boss arena" },
+    { "id": "red_thread", "effect": "the first boon offer is from Fire" },
+    { "id": "green_pebble", "effect": "the first boon offer is from Water" },
+    { "id": "white_feather", "effect": "the first boon offer is from Wind" },
+    { "id": "blue_bead", "effect": "the first boon offer is from Sky" },
+    { "id": "yellow_clay", "effect": "the first boon offer is from Earth" },
+    { "id": "bos_counting_stone", "effect": "+1 Joss per kill" },
+    { "id": "wen_wick_end", "effect": "+30% heart-light radius; Lantern Moths prefer the hero" }
+  ],
+  "npcs": [
+    { "id": "wen", "name": "Wen the Lampwright", "station": "lamp_cloister", "gives": "Lamps (meta upgrades)", "size_px": [18, 30], "look": "hunched old woman in faded maroon robes, a crown of seven lit lamps (a moving light)", "personality": "dry, kind, counts everything; reads the hearing to new arrivals; stayed because she is afraid to go", "arc_memory": "link_01_ignorance" },
+    { "id": "kaal", "name": "Kaal the Smith", "station": "smithy_under_stair", "gives": "weapons, Aspects, mask fitting", "size_px": [40, 56], "look": "four-armed asura, one arm of stone, leather apron, lit from below by the forge", "personality": "laconic and ashamed: he forged the spokes that bind the Wheel", "arc_memory": "link_02_formations" },
+    { "id": "tsel", "name": "Tsel the Ferryman", "station": "wheel_court", "gives": "Vows (wagers), the Fisher mask", "size_px": [20, 38], "look": "straw hat, a small lantern where his face should be, poling a reed boat that ripples the reflections", "personality": "sly, bets on everything; the rival the soul let drown in its last life", "arc_memory": "link_04_name_and_form" },
+    { "id": "bo", "name": "Bo, the Counting Child", "station": "shore_of_waking", "gives": "keepsakes, the death count", "size_px": [14, 20], "look": "small, a too-big bone mask, a string of 108 counting beads longer than its body", "personality": "always hungry, always polite, asks questions; it is the soul's next life waiting to be born", "arc_memory": "link_11_birth" },
+    { "id": "yid", "name": "Yid, the Mirror", "station": "shore_of_waking", "kind": "station", "gives": "codex, the run ledger, memories", "size_px": [48, 64], "look": "tall bronze-framed obsidian mirror; the reflection lags two frames", "personality": "calm, speaks in the second person, quotes the ledger" }
+  ],
+  "npc_rules": { "relationship_max": 10, "gift": "1 Incense = +1 relationship (one gift per NPC per run)", "bead_at": [5, 10], "dialogue_key": ["deaths", "last_killer", "last_realm", "last_day", "relationship", "links_cut", "flags"], "departure": "at the true ending, each NPC walks into the light in turn and their lamps go out" },
+  "audio": {
+    "engine": "WebAudio synthesis written in this project; no shipped samples (generated audio is reference only, like images)",
+    "realms": {
+      "hub": { "bpm": 0, "palette": "singing-bowl drone, water drips, lamp crackle, Wen's counting murmur" },
+      "preta": { "bpm": 72, "palette": "dry plucked string, wooden clappers, unintelligible market murmur; combat adds frame drum and a double-reed line; phrases stop one note short" },
+      "naraka_hot": { "bpm": 120, "palette": "synthesised anvils on the downbeat, growling brass drone" },
+      "naraka_cold": { "bpm": 60, "palette": "near silence, wind, ice creak, a struck bell decaying 10 s, throat drone in combat" },
+      "deva": { "bpm": 84, "palette": "bright bells, celesta plucks, birdsong; everything detunes and slows the longer the player stays" },
+      "wheel": { "bpm": 96, "palette": "all three realm motifs in counterpoint, collapsing to one held tone at the clear light" }
+    },
+    "rules": ["every telegraph has a sound on its first frame", "freed enemies resolve their death sound to a major interval", "heart-light dimming lowers a heartbeat layer's pitch", "the score crossfades stems; it never hard-cuts"]
+  },
+  "respect_rules": [
+    "No Buddha, none of the 100 peaceful and wrathful deities, and not Yama is ever fought, killed, mocked or shown as a monster. Yama is architecture: the hub sits inside a wheel held by hands too large to see whole.",
+    "The deities become lights: the Five Lights are abstract coloured radiances, never figures.",
+    "Enemies are original beings: embodiments of afflictions, suffering beings, impersonal machinery. Hungry ghosts and hell-beings are shown suffering, and many are freed rather than destroyed.",
+    "No real mantra, scripture or ritual object as a weapon or skill: no vajra, phurba, kapala, prayer wheel, khatvanga or ritual bell in the player's hands. Wall glyphs are invented.",
+    "No monk caricatures; hub NPCs are fellow dead souls.",
+    "The pig, rooster and snake are teaching symbols, not deities, so they may be bosses."
+  ]
+}

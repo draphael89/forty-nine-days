@@ -1,0 +1,9 @@
+#!/bin/sh
+# Run a project Python tool in isolated mode (-I), so no module from the current folder or a
+# downloaded-files folder can be imported by accident. Needs numpy + Pillow: uses the first
+# interpreter that has them under -I. Usage: tools/py tools/pixelize.py <args>
+for P in "${SAMSARA_PY:-}" "/Users/davidraphael/dev docs/Samsara/study/games/.venv/bin/python" python3.13 python3.12 python3.11; do
+  [ -n "$P" ] || continue
+  if "$P" -I -c "import numpy, PIL" >/dev/null 2>&1; then exec "$P" -I "$@"; fi
+done
+echo "tools/py: no Python with numpy+Pillow usable under -I; set SAMSARA_PY" >&2; exit 2
