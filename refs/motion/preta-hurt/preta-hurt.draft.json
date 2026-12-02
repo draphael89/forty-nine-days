@@ -1,0 +1,111 @@
+{
+ "id": "enemy.needle_neck.hurt",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "draft": true,
+ "poses": {
+  "k0": {
+   "root": [
+    0.93,
+    -10.55
+   ],
+   "rot": {
+    "spine": 10.08,
+    "shoulder_n": -56.13,
+    "elbow_n": -55.39,
+    "shoulder_f": -74.4,
+    "elbow_f": -58.19,
+    "hip_n": -9.68,
+    "knee_n": 65.4,
+    "hip_f": 22.45,
+    "knee_f": -39.69,
+    "neck": 23.6
+   },
+   "chain": {
+    "neck": {
+     "len": 4.73,
+     "rot": [
+      23.6,
+      20.7,
+      29.2,
+      6.4
+     ],
+     "head_world": -74.3
+    }
+   },
+   "note": "recoil (white flash 2 f)"
+  },
+  "k1": {
+   "root": [
+    0.61,
+    -10.6
+   ],
+   "rot": {
+    "spine": 13.85,
+    "shoulder_n": -43.72,
+    "elbow_n": -53.31,
+    "shoulder_f": -44.05,
+    "elbow_f": -57.54,
+    "hip_n": -1.35,
+    "knee_n": 49.15,
+    "hip_f": 18.55,
+    "knee_f": -33.38,
+    "neck": 18.1
+   },
+   "chain": {
+    "neck": {
+     "len": 4.57,
+     "rot": [
+      18.1,
+      58.6,
+      6.6,
+      29.7
+     ],
+     "head_world": -41.4
+    }
+   },
+   "note": "recovering"
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 11,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "flash",
+   "white_f": 2,
+   "tint_fade_f": 6
+  }
+ ],
+ "source": {
+  "video": "refs/video/preta-hurt/flux3max-kf-mq-s101-0.mp4",
+  "keypoints": "refs/motion/preta-hurt/flux3max-kf-mq-s101/keypoints.json",
+  "frames": [
+   13,
+   19
+  ],
+  "fps": 24,
+  "cleaned": false,
+  "interpolated_joints": {},
+  "scale_rig_px_per_video_px": 0.06586,
+  "ground_video_px": 647.2
+ },
+ "meta": {
+  "enemy": "needle_neck",
+  "design_lock": "enemies.needle_neck (size 24x38, telegraph 400 ms, neck shoots 64 px, miss-stick 40 f); player.tuning hit_flash enemy_white_f 2 / tint 6; enemy hitstun 14 f (gameplay-feel.md)",
+  "route": "FLUX 3 Max keyframes-to-video, colour-coded mannequin (green neck class), seed 101",
+  "status": "DRAFT: angles retargeted onto humanoid.v1; chain.neck is a proposed rig extension",
+  "timing": "2 frames [3, 11] = 14 ticks enemy hitstun (player hurt row is [3, 8])",
+  "warning": "the recoil still is drawn ~20% larger than idle (edit drift), so the hurt key root sits higher than true"
+ }
+}

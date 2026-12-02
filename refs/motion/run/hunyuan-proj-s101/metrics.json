@@ -1,0 +1,207 @@
+{
+ "route": "hunyuan-proj-s101",
+ "frames": 120,
+ "camera": {
+  "border_luma_drift_max": 0.0,
+  "figure_height_px": {
+   "min": 420.0,
+   "max": 472.0,
+   "range": 52.0,
+   "std": 11.97
+  },
+  "head_top_px": {
+   "min": 180.0,
+   "max": 248.0,
+   "range": 68.0,
+   "std": 15.98
+  },
+  "lowest_row_px": {
+   "min": 628.0,
+   "max": 676.0,
+   "range": 48.0,
+   "std": 12.76
+  },
+  "centroid_x_px": {
+   "min": 688.88,
+   "max": 712.08,
+   "range": 23.2,
+   "std": 5.47
+  },
+  "centroid_y_px": {
+   "min": 397.84,
+   "max": 445.0,
+   "range": 47.16,
+   "std": 11.19
+  },
+  "frame_h": 768
+ },
+ "colour": {
+  "classes": {
+   "near_arm": {
+    "median": 3849,
+    "min": 3307,
+    "max": 4390,
+    "cv": 0.068,
+    "dropout_frames": []
+   },
+   "near_leg": {
+    "median": 9954,
+    "min": 9093,
+    "max": 10227,
+    "cv": 0.027,
+    "dropout_frames": []
+   },
+   "far_arm": {
+    "median": 1921,
+    "min": 0,
+    "max": 3193,
+    "cv": 0.505,
+    "dropout_frames": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     25,
+     26,
+     27,
+     28,
+     35,
+     36,
+     48,
+     49,
+     50,
+     59,
+     60,
+     71,
+     72,
+     73,
+     81,
+     83,
+     94,
+     95,
+     96,
+     97,
+     105,
+     106,
+     119,
+     120
+    ]
+   },
+   "far_leg": {
+    "median": 7878,
+    "min": 915,
+    "max": 9384,
+    "cv": 0.287,
+    "dropout_frames": [
+     1,
+     2,
+     3,
+     4,
+     5,
+     6,
+     7,
+     8,
+     9,
+     10,
+     11,
+     12
+    ]
+   },
+   "torso": {
+    "median": 10352,
+    "min": 8938,
+    "max": 12887,
+    "cv": 0.112,
+    "dropout_frames": []
+   },
+   "head": {
+    "median": 3844,
+    "min": 3506,
+    "max": 3844,
+    "cv": 0.027,
+    "dropout_frames": []
+   }
+  },
+  "unmatched_fg_share": {
+   "median": 0.019,
+   "max": 0.0244
+  }
+ },
+ "loop_class_aware": {
+  "top_lags": [
+   {
+    "lag": 23,
+    "mean_iou": 0.3421
+   },
+   {
+    "lag": 24,
+    "mean_iou": 0.3184
+   },
+   {
+    "lag": 22,
+    "mean_iou": 0.2307
+   },
+   {
+    "lag": 25,
+    "mean_iou": 0.2228
+   },
+   {
+    "lag": 26,
+    "mean_iou": 0.1649
+   }
+  ],
+  "best_lag": 23,
+  "iou_at_half_lag": 0.0658,
+  "best_windows": [
+   {
+    "a": 55,
+    "b": 78,
+    "iou": 0.6583
+   },
+   {
+    "a": 61,
+    "b": 84,
+    "iou": 0.6471
+   },
+   {
+    "a": 62,
+    "b": 85,
+    "iou": 0.646
+   },
+   {
+    "a": 63,
+    "b": 86,
+    "iou": 0.6359
+   },
+   {
+    "a": 54,
+    "b": 77,
+    "iou": 0.6224
+   }
+  ],
+  "adjacent": 0.484
+ },
+ "limb_area_per_h2": {
+  "near_leg": {
+   "min": 44.6,
+   "max": 56.69,
+   "range": 12.09,
+   "std": 2.67
+  },
+  "near_arm": {
+   "min": 16.37,
+   "max": 24.65,
+   "range": 8.29,
+   "std": 1.72
+  },
+  "far_leg": {
+   "min": 4.02,
+   "max": 48.78,
+   "range": 44.76,
+   "std": 11.66
+  }
+ }
+}

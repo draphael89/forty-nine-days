@@ -1,0 +1,288 @@
+{
+ "id": "player.run",
+ "rig": "humanoid.v1",
+ "loop": true,
+ "poses": {
+  "k0": {
+   "root": [
+    0,
+    -14.25
+   ],
+   "rot": {
+    "spine": 22.03,
+    "shoulder_n": -80.34,
+    "elbow_n": -58.04,
+    "shoulder_f": 76.16,
+    "elbow_f": 50.6,
+    "hip_n": 35.06,
+    "knee_n": 27.5,
+    "hip_f": -39.08,
+    "knee_f": 43.35
+   }
+  },
+  "k1": {
+   "root": [
+    0,
+    -13.28
+   ],
+   "rot": {
+    "spine": 20.67,
+    "shoulder_n": -52.88,
+    "elbow_n": -76.98,
+    "shoulder_f": 49.94,
+    "elbow_f": 75.21,
+    "hip_n": 13.74,
+    "knee_n": 95.33,
+    "hip_f": -34.7,
+    "knee_f": 51.89
+   }
+  },
+  "k2": {
+   "root": [
+    0,
+    -12.41
+   ],
+   "rot": {
+    "spine": 21.2,
+    "shoulder_n": 127.16,
+    "elbow_n": 105.86,
+    "shoulder_f": -18.65,
+    "elbow_f": -111.45,
+    "hip_n": -129.59,
+    "knee_n": 142.43,
+    "hip_f": -22.63,
+    "knee_f": 64.52
+   }
+  },
+  "k3": {
+   "root": [
+    0,
+    -13.26
+   ],
+   "rot": {
+    "spine": 21.99,
+    "shoulder_n": 118.42,
+    "elbow_n": 116.53,
+    "shoulder_f": -62.7,
+    "elbow_f": -87.22,
+    "hip_n": -37.56,
+    "knee_n": 127.32,
+    "hip_f": 3.6,
+    "knee_f": 36.81
+   }
+  },
+  "k4": {
+   "root": [
+    0,
+    -14.46
+   ],
+   "rot": {
+    "spine": 23.36,
+    "shoulder_n": 146.5,
+    "elbow_n": -115.69,
+    "shoulder_f": -158.75,
+    "elbow_f": 77.26,
+    "hip_n": -45.68,
+    "knee_n": 87.12,
+    "hip_f": 28.73,
+    "knee_f": 0.02
+   }
+  },
+  "k5": {
+   "root": [
+    0,
+    -15.15
+   ],
+   "rot": {
+    "spine": 25.73,
+    "shoulder_n": 32.28,
+    "elbow_n": 114.77,
+    "shoulder_f": -71.38,
+    "elbow_f": -86.57,
+    "hip_n": -26.35,
+    "knee_n": 15.29,
+    "hip_f": 25.27,
+    "knee_f": 38.47
+   }
+  },
+  "k6": {
+   "root": [
+    0,
+    -13.9
+   ],
+   "rot": {
+    "spine": 26.47,
+    "shoulder_n": 42.9,
+    "elbow_n": -122.98,
+    "shoulder_f": -42.09,
+    "elbow_f": -106.11,
+    "hip_n": -33.96,
+    "knee_n": 42.65,
+    "hip_f": 6.42,
+    "knee_f": 104.01
+   }
+  },
+  "k7": {
+   "root": [
+    0,
+    -13.01
+   ],
+   "rot": {
+    "spine": 28.65,
+    "shoulder_n": -14.27,
+    "elbow_n": -107.71,
+    "shoulder_f": -13.29,
+    "elbow_f": -139.82,
+    "hip_n": -27.04,
+    "knee_n": 49.53,
+    "hip_f": -9.8,
+    "knee_f": 140.59
+   }
+  },
+  "k8": {
+   "root": [
+    0,
+    -13.28
+   ],
+   "rot": {
+    "spine": 29.34,
+    "shoulder_n": -56.48,
+    "elbow_n": -83.83,
+    "shoulder_f": 45.41,
+    "elbow_f": 115.86,
+    "hip_n": -10.46,
+    "knee_n": 43.89,
+    "hip_f": -41.76,
+    "knee_f": 137.57
+   }
+  },
+  "k9": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 25.93,
+    "shoulder_n": -84.19,
+    "elbow_n": -55.52,
+    "shoulder_f": 129.35,
+    "elbow_f": -76.37,
+    "hip_n": 30.16,
+    "knee_n": 0.02,
+    "hip_f": -58.79,
+    "knee_f": 87.11
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k5",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k6",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k7",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k8",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k9",
+   "ticks": 2,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 2,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 4,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 8,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 10,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 12,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 16,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 18,
+   "type": "footstep",
+   "foot": "n"
+  }
+ ],
+ "source": {
+  "keypoints": "refs/motion/run/hunyuan-proj-s101/keypoints.json",
+  "keypoints_sha256": "312adab71dc5bf7bd64db5b232d8e370866db5ef5dae096b90752c45a695afce",
+  "frames": [
+   55,
+   57,
+   60,
+   62,
+   64,
+   67,
+   69,
+   71,
+   73,
+   76
+  ],
+  "cleaned": false
+ }
+}

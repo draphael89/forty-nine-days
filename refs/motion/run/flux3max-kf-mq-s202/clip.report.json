@@ -1,0 +1,50 @@
+{
+ "keys": 10,
+ "ticks": 20,
+ "ground": 568.0,
+ "scale": 0.0774,
+ "bone_flags": [
+  {
+   "i": 92,
+   "bone": "elbow_n",
+   "len": 95.0,
+   "median": 70.3
+  },
+  {
+   "i": 93,
+   "bone": "elbow_n",
+   "len": 106.9,
+   "median": 70.3
+  },
+  {
+   "i": 94,
+   "bone": "elbow_n",
+   "len": 111.3,
+   "median": 70.3
+  },
+  {
+   "i": 95,
+   "bone": "elbow_n",
+   "len": 109.9,
+   "median": 70.3
+  },
+  {
+   "i": 96,
+   "bone": "elbow_n",
+   "len": 101.5,
+   "median": 70.3
+  },
+  {
+   "i": 97,
+   "bone": "elbow_n",
+   "len": 88.8,
+   "median": 70.3
+  }
+ ],
+ "n_bone_flags": 6,
+ "stride": {
+  "v*T/2": 23.33,
+  "leg*1.6": 24.0,
+  "ok": true
+ }
+}

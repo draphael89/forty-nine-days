@@ -1,0 +1,286 @@
+{
+ "id": "player.run",
+ "rig": "humanoid.v1",
+ "loop": true,
+ "poses": {
+  "k0": {
+   "root": [
+    0,
+    -9.24
+   ],
+   "rot": {
+    "spine": 14.41,
+    "shoulder_n": 55.23,
+    "elbow_n": -5.87,
+    "shoulder_f": -81.54,
+    "elbow_f": -0.03,
+    "hip_n": -85.97,
+    "knee_n": 90.3,
+    "hip_f": 16.46,
+    "knee_f": 102.01
+   }
+  },
+  "k1": {
+   "root": [
+    0,
+    -9.22
+   ],
+   "rot": {
+    "spine": 15.08,
+    "shoulder_n": 60.75,
+    "elbow_n": -57.51,
+    "shoulder_f": -43.03,
+    "elbow_f": -30.57,
+    "hip_n": -79.77,
+    "knee_n": 103.52,
+    "hip_f": -5.12,
+    "knee_f": 134.07
+   }
+  },
+  "k2": {
+   "root": [
+    0,
+    -9.22
+   ],
+   "rot": {
+    "spine": 15.67,
+    "shoulder_n": 22.3,
+    "elbow_n": -89.43,
+    "hip_n": -54.41,
+    "knee_n": 113.68,
+    "hip_f": -57.64,
+    "knee_f": 146.87
+   }
+  },
+  "k3": {
+   "root": [
+    0,
+    -6.83
+   ],
+   "rot": {
+    "spine": 19.26,
+    "shoulder_n": -89.65,
+    "elbow_n": -54.6,
+    "shoulder_f": 81.16,
+    "elbow_f": -111.0,
+    "hip_n": -33.01,
+    "knee_n": 125.68,
+    "hip_f": -105.84,
+    "knee_f": 123.37
+   }
+  },
+  "k4": {
+   "root": [
+    0,
+    -7.43
+   ],
+   "rot": {
+    "spine": 21.46,
+    "shoulder_n": -123.53,
+    "elbow_n": 0.02,
+    "shoulder_f": 83.87,
+    "elbow_f": -85.67,
+    "hip_n": 1.93,
+    "knee_n": 123.85,
+    "hip_f": -92.55,
+    "knee_f": 79.81
+   }
+  },
+  "k5": {
+   "root": [
+    0,
+    -7.1
+   ],
+   "rot": {
+    "spine": 21.84,
+    "shoulder_n": -117.82,
+    "elbow_n": 0.02,
+    "shoulder_f": 85.11,
+    "elbow_f": -93.24,
+    "hip_n": 3.3,
+    "knee_n": 137.24,
+    "hip_f": -96.87,
+    "knee_f": 82.25
+   }
+  },
+  "k6": {
+   "root": [
+    0,
+    -9.24
+   ],
+   "rot": {
+    "spine": 15.86,
+    "shoulder_n": -16.88,
+    "elbow_n": -86.23,
+    "shoulder_f": 85.8,
+    "elbow_f": -111.6,
+    "hip_n": -14.41,
+    "knee_n": 133.5,
+    "hip_f": -78.16,
+    "knee_f": 108.59
+   }
+  },
+  "k7": {
+   "root": [
+    0,
+    -8.63
+   ],
+   "rot": {
+    "spine": 13.85,
+    "shoulder_n": 54.8,
+    "elbow_n": -96.64,
+    "shoulder_f": 9.15,
+    "elbow_f": -79.69,
+    "hip_n": -62.24,
+    "knee_n": 144.99,
+    "hip_f": -33.03,
+    "knee_f": 111.93
+   }
+  },
+  "k8": {
+   "root": [
+    0,
+    -9.32
+   ],
+   "rot": {
+    "spine": 13.67,
+    "shoulder_n": 66.01,
+    "elbow_n": -56.21,
+    "shoulder_f": -55.84,
+    "elbow_f": -27.25,
+    "hip_n": -80.72,
+    "knee_n": 109.63,
+    "hip_f": 0.44,
+    "knee_f": 89.62
+   }
+  },
+  "k9": {
+   "root": [
+    0,
+    -9.24
+   ],
+   "rot": {
+    "spine": 14.4,
+    "shoulder_n": 55.42,
+    "elbow_n": -6.25,
+    "shoulder_f": -86.05,
+    "elbow_f": -0.03,
+    "hip_n": -85.97,
+    "knee_n": 90.3,
+    "hip_f": 14.94,
+    "knee_f": 94.79
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k5",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k6",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k7",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k8",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k9",
+   "ticks": 2,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 2,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 6,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 8,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 10,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 14,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 16,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 18,
+   "type": "footstep",
+   "foot": "n"
+  }
+ ],
+ "source": {
+  "keypoints": "refs/motion/run/flux3max-kf-mq-s101/keypoints.json",
+  "keypoints_sha256": "6c578ee56d920efcc435133867189facfc133b6652375d3290a83b1f8d1f4148",
+  "frames": [
+   23,
+   25,
+   27,
+   29,
+   31,
+   33,
+   35,
+   37,
+   39,
+   41
+  ],
+  "cleaned": false
+ }
+}

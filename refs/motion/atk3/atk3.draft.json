@@ -1,0 +1,274 @@
+{
+ "id": "player.atk3",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "poses": {
+  "k0": {
+   "root": [
+    0,
+    -10.33
+   ],
+   "rot": {
+    "spine": 11.29,
+    "shoulder_n": 82.55,
+    "elbow_n": -118.67,
+    "shoulder_f": -131.64,
+    "elbow_f": 68.84,
+    "hip_n": -59.19,
+    "knee_n": 47.67,
+    "hip_f": 41.99,
+    "knee_f": 14.91,
+    "weapon": 89.73
+   }
+  },
+  "k1": {
+   "root": [
+    0,
+    -9.74
+   ],
+   "rot": {
+    "spine": 15.47,
+    "shoulder_n": 108.35,
+    "elbow_n": -86.74,
+    "shoulder_f": -26.19,
+    "elbow_f": -131.03,
+    "hip_n": -59.86,
+    "knee_n": 75.58,
+    "hip_f": 45.21,
+    "knee_f": 25.61,
+    "weapon": 31.52
+   }
+  },
+  "k2": {
+   "root": [
+    0,
+    -8.03
+   ],
+   "rot": {
+    "spine": 21.83,
+    "shoulder_n": 108.57,
+    "elbow_n": -94.92,
+    "shoulder_f": -66.9,
+    "elbow_f": -24.09,
+    "hip_n": -57.26,
+    "knee_n": 90.03,
+    "hip_f": 63.89,
+    "knee_f": 12.28,
+    "weapon": 42.72
+   }
+  },
+  "k3": {
+   "root": [
+    0,
+    -9.67
+   ],
+   "rot": {
+    "spine": 20.25,
+    "shoulder_n": 172.53,
+    "elbow_n": 83.78,
+    "shoulder_f": -139.61,
+    "elbow_f": 25.4,
+    "hip_n": -61.33,
+    "knee_n": 79.23,
+    "hip_f": 78.97,
+    "knee_f": -21.91,
+    "weapon": -6.56
+   }
+  },
+  "k4": {
+   "root": [
+    0,
+    -9.62
+   ],
+   "rot": {
+    "spine": 8.38,
+    "shoulder_n": 134.57,
+    "elbow_n": -116.62,
+    "shoulder_f": -148.48,
+    "elbow_f": 66.84,
+    "hip_n": -57.67,
+    "knee_n": 54.33,
+    "hip_f": 71.31,
+    "knee_f": -21.13,
+    "weapon": -123.33
+   }
+  },
+  "k5": {
+   "root": [
+    0,
+    -9.96
+   ],
+   "rot": {
+    "spine": 10.18,
+    "shoulder_n": 89.45,
+    "elbow_n": -138.63,
+    "shoulder_f": -134.42,
+    "elbow_f": 64.23,
+    "hip_n": -51.95,
+    "knee_n": 34.45,
+    "hip_f": 68.69,
+    "knee_f": -24.25,
+    "weapon": -72.0
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 3,
+   "ease": "step",
+   "smear": true
+  },
+  {
+   "pose": "k3",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "k5",
+   "ticks": 12,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "sfx",
+   "id": "swing_heavy"
+  },
+  {
+   "tick": 9,
+   "type": "hitbox_on",
+   "box": [
+    6,
+    -22,
+    42,
+    10
+   ],
+   "id": "h1"
+  },
+  {
+   "tick": 14,
+   "type": "hitbox_off",
+   "id": "h1"
+  },
+  {
+   "tick": 14,
+   "type": "cancel_window_open",
+   "into": [
+    "dash",
+    "jump"
+   ]
+  },
+  {
+   "tick": 9,
+   "type": "hitstop",
+   "ticks": 8,
+   "note": "on hit only"
+  },
+  {
+   "tick": 9,
+   "type": "camera_shake",
+   "on": "hit"
+  }
+ ],
+ "ik": {
+  "foot_n": [
+   [
+    0,
+    36
+   ]
+  ],
+  "foot_f": [
+   [
+    0,
+    36
+   ]
+  ]
+ },
+ "rootMotion": [
+  [
+   0,
+   0
+  ],
+  [
+   7,
+   1
+  ],
+  [
+   9,
+   6
+  ],
+  [
+   36,
+   6
+  ]
+ ],
+ "source": {
+  "video": "refs/video/atk/flux3max-kf-mq-s101-0.mp4",
+  "frames": [
+   74,
+   78,
+   86,
+   88,
+   88,
+   100,
+   105
+  ],
+  "frame_roles": [
+   "crouch (pole lowering)",
+   "coil (deep crouch, tip trailing low)",
+   "launch",
+   "contact (lunge thrust)",
+   "hold (contact)",
+   "recovery (pole drawn back)",
+   "settle"
+  ],
+  "keypoints": "refs/motion/atk/flux3max-kf-mq-s101/keypoints3.json (pose2.py geodesic pass + fixgrip.py)",
+  "pole": "refs/motion/atk/flux3max-kf-mq-s101/pole.json",
+  "retarget_raw": "refs/motion/atk3/atk3.retarget.json",
+  "timing": "DESIGN_LOCK weapons.ferry_pole startup/active/recovery = 9/5/22 ticks",
+  "weapon": "rot.weapon = pole butt->tip world angle minus hand_n world angle (rig FK, unquantised); tip = capped striking end",
+  "hip_dx_rigpx": [
+   0.0,
+   1.8,
+   5.8,
+   2.8,
+   2.8,
+   0.9,
+   0.3
+  ],
+  "cleaned": false,
+  "draft": true,
+  "pole_grip_from_butt": [
+   0.65,
+   0.39,
+   0.51,
+   0.24,
+   0.24,
+   -0.02,
+   0.26
+  ],
+  "pole_len_rigpx": 48.7
+ }
+}

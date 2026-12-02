@@ -1,0 +1,426 @@
+{
+ "id": "enemy.needle_neck.lunge_bite",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "draft": true,
+ "poses": {
+  "k0": {
+   "root": [
+    1.4,
+    -10.66
+   ],
+   "rot": {
+    "spine": 14.38,
+    "shoulder_n": 13.71,
+    "elbow_n": -38.62,
+    "shoulder_f": -24.82,
+    "elbow_f": 18.2,
+    "hip_n": 5.32,
+    "knee_n": 43.12,
+    "hip_f": -31.82,
+    "knee_f": 48.95,
+    "neck": -20.3
+   },
+   "chain": {
+    "neck": {
+     "len": 4.84,
+     "rot": [
+      -20.3,
+      81.1,
+      27.3,
+      -5.4
+     ],
+     "head_world": -46.7
+    }
+   },
+   "note": "stand, telegraph starts"
+  },
+  "k1": {
+   "root": [
+    1.52,
+    -10.9
+   ],
+   "rot": {
+    "spine": 1.71,
+    "shoulder_n": 22.32,
+    "elbow_n": -41.14,
+    "shoulder_f": -17.08,
+    "elbow_f": 32.08,
+    "hip_n": 15.92,
+    "knee_n": 35.2,
+    "hip_f": -35.77,
+    "knee_f": 54.0,
+    "neck": -48.5
+   },
+   "chain": {
+    "neck": {
+     "len": 13.86,
+     "rot": [
+      -48.5,
+      94.7,
+      82.9,
+      -0.9
+     ],
+     "head_world": -36.6
+    }
+   },
+   "note": "neck lifts"
+  },
+  "k2": {
+   "root": [
+    1.49,
+    -10.95
+   ],
+   "rot": {
+    "spine": -12.31,
+    "shoulder_n": 23.46,
+    "elbow_n": -29.0,
+    "shoulder_f": -4.97,
+    "elbow_f": -17.71,
+    "hip_n": 24.52,
+    "knee_n": 28.55,
+    "hip_f": -39.94,
+    "knee_f": 57.67,
+    "neck": -6.7
+   },
+   "chain": {
+    "neck": {
+     "len": 22.37,
+     "rot": [
+      -6.7,
+      74.9,
+      76.7,
+      -1.3
+     ],
+     "head_world": -36.8
+    }
+   },
+   "note": "S-coil"
+  },
+  "k3": {
+   "root": [
+    1.66,
+    -10.96
+   ],
+   "rot": {
+    "spine": -9.39,
+    "shoulder_n": 23.33,
+    "elbow_n": -26.1,
+    "shoulder_f": -5.23,
+    "elbow_f": -22.25,
+    "hip_n": 24.17,
+    "knee_n": 29.91,
+    "hip_f": -40.32,
+    "knee_f": 59.59,
+    "neck": -1.2
+   },
+   "chain": {
+    "neck": {
+     "len": 21.35,
+     "rot": [
+      -1.2,
+      76.4,
+      66.2,
+      -0.6
+     ],
+     "head_world": -36.2
+    }
+   },
+   "note": "coil held, mouth rim wrath"
+  },
+  "k4": {
+   "root": [
+    2.42,
+    -12.15
+   ],
+   "rot": {
+    "spine": 17.89,
+    "shoulder_n": 46.31,
+    "elbow_n": -66.54,
+    "shoulder_f": 18.58,
+    "elbow_f": -48.82,
+    "hip_n": 24.87,
+    "knee_n": 32.73,
+    "hip_f": -41.8,
+    "knee_f": 61.25,
+    "neck": 29.0
+   },
+   "chain": {
+    "neck": {
+     "len": 14.99,
+     "rot": [
+      29.0,
+      61.4,
+      -1.2,
+      9.5
+     ],
+     "head_world": -40.6
+    }
+   },
+   "note": "strike (smear frame)"
+  },
+  "k5": {
+   "root": [
+    2.12,
+    -11.64
+   ],
+   "rot": {
+    "spine": 23.63,
+    "shoulder_n": 49.35,
+    "elbow_n": -66.52,
+    "shoulder_f": 15.15,
+    "elbow_f": -46.9,
+    "hip_n": 25.36,
+    "knee_n": 31.75,
+    "hip_f": -43.59,
+    "knee_f": 62.65,
+    "neck": 64.5
+   },
+   "chain": {
+    "neck": {
+     "len": 16.51,
+     "rot": [
+      64.5,
+      5.5,
+      0.2,
+      11.9
+     ],
+     "head_world": -49.5
+    }
+   },
+   "note": "full extension: contact"
+  },
+  "k6": {
+   "root": [
+    2.11,
+    -11.63
+   ],
+   "rot": {
+    "spine": 23.65,
+    "shoulder_n": 56.88,
+    "elbow_n": -45.46,
+    "shoulder_f": 19.3,
+    "elbow_f": -61.39,
+    "hip_n": 25.36,
+    "knee_n": 31.34,
+    "hip_f": -44.06,
+    "knee_f": 63.12,
+    "neck": 64.4
+   },
+   "chain": {
+    "neck": {
+     "len": 16.51,
+     "rot": [
+      64.4,
+      5.5,
+      0.2,
+      11.9
+     ],
+     "head_world": -49.6
+    }
+   },
+   "note": "extension held (40 f on a miss, gameplay)"
+  },
+  "k7": {
+   "root": [
+    -0.1,
+    -10.11
+   ],
+   "rot": {
+    "spine": 16.11,
+    "shoulder_n": 11.16,
+    "elbow_n": -31.78,
+    "shoulder_f": -25.26,
+    "elbow_f": 15.49,
+    "hip_n": -3.37,
+    "knee_n": 38.53,
+    "hip_f": 17.92,
+    "knee_f": -43.53,
+    "neck": 63.9
+   },
+   "chain": {
+    "neck": {
+     "len": 18.58,
+     "rot": [
+      63.9,
+      8.4,
+      -1.8,
+      12.8
+     ],
+     "head_world": -43.4
+    }
+   },
+   "note": "retract"
+  },
+  "k8": {
+   "root": [
+    -0.04,
+    -10.24
+   ],
+   "rot": {
+    "spine": 16.04,
+    "shoulder_n": 11.45,
+    "elbow_n": -32.27,
+    "shoulder_f": -25.04,
+    "elbow_f": 15.34,
+    "hip_n": -4.88,
+    "knee_n": 40.54,
+    "hip_f": 17.97,
+    "knee_f": -43.57,
+    "neck": 57.3
+   },
+   "chain": {
+    "neck": {
+     "len": 11.28,
+     "rot": [
+      57.3,
+      11.5,
+      -0.5,
+      18.5
+     ],
+     "head_world": -51.5
+    }
+   },
+   "note": "retract"
+  },
+  "k9": {
+   "root": [
+    0.02,
+    -10.21
+   ],
+   "rot": {
+    "spine": 15.52,
+    "shoulder_n": 12.92,
+    "elbow_n": -33.37,
+    "shoulder_f": -24.67,
+    "elbow_f": 13.91,
+    "hip_n": -5.19,
+    "knee_n": 41.66,
+    "hip_f": 18.18,
+    "knee_f": -43.78,
+    "neck": -47.5
+   },
+   "chain": {
+    "neck": {
+     "len": 4.41,
+     "rot": [
+      -47.5,
+      96.5,
+      31.1,
+      14.9
+     ],
+     "head_world": -65.9
+    }
+   },
+   "note": "stand"
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 6,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 8,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k5",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k6",
+   "ticks": 12,
+   "ease": "step"
+  },
+  {
+   "pose": "k7",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k8",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "k9",
+   "ticks": 6,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "telegraph_on",
+   "rim": "wrath",
+   "part": "mouth"
+  },
+  {
+   "tick": 24,
+   "type": "telegraph_off"
+  },
+  {
+   "tick": 24,
+   "type": "hitbox_on",
+   "id": "bite",
+   "note": "neck tip; reach 64 px per DESIGN_LOCK, the rig stretches chain.neck"
+  },
+  {
+   "tick": 30,
+   "type": "hitbox_off",
+   "id": "bite"
+  },
+  {
+   "tick": 30,
+   "type": "hold_point",
+   "note": "gameplay extends this pose to 40 f after a miss"
+  }
+ ],
+ "source": {
+  "video": "refs/video/preta-lunge/flux3max-kf-mq-s101-0.mp4",
+  "keypoints": "refs/motion/preta-lunge/flux3max-kf-mq-s101/keypoints.json",
+  "frames": [
+   14,
+   17,
+   19,
+   36,
+   40,
+   42,
+   55,
+   86,
+   88,
+   91
+  ],
+  "fps": 24,
+  "cleaned": false,
+  "interpolated_joints": {},
+  "scale_rig_px_per_video_px": 0.06585,
+  "ground_video_px": 647.2
+ },
+ "meta": {
+  "enemy": "needle_neck",
+  "design_lock": "enemies.needle_neck (size 24x38, telegraph 400 ms, neck shoots 64 px, miss-stick 40 f); player.tuning hit_flash enemy_white_f 2 / tint 6; enemy hitstun 14 f (gameplay-feel.md)",
+  "route": "FLUX 3 Max keyframes-to-video, colour-coded mannequin (green neck class), seed 101",
+  "status": "DRAFT: angles retargeted onto humanoid.v1; chain.neck is a proposed rig extension",
+  "timing": "wind-up 24 ticks = telegraph 400 ms; strike 2+4; hold 12; retract 14; total 56"
+ }
+}

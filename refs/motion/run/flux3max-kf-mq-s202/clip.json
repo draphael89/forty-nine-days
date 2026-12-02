@@ -1,0 +1,293 @@
+{
+ "id": "player.run",
+ "rig": "humanoid.v1",
+ "loop": true,
+ "poses": {
+  "k0": {
+   "root": [
+    0,
+    -9.06
+   ],
+   "rot": {
+    "spine": 14.38,
+    "shoulder_n": 58.25,
+    "elbow_n": -16.11,
+    "shoulder_f": -84.44,
+    "elbow_f": -0.03,
+    "hip_n": -85.48,
+    "knee_n": 87.29,
+    "hip_f": 23.49,
+    "knee_f": 94.26
+   }
+  },
+  "k1": {
+   "root": [
+    0,
+    -9.04
+   ],
+   "rot": {
+    "spine": 14.73,
+    "shoulder_n": 68.19,
+    "elbow_n": -46.32,
+    "shoulder_f": -86.09,
+    "elbow_f": -0.02,
+    "hip_n": -79.2,
+    "knee_n": 96.8,
+    "hip_f": -0.73,
+    "knee_f": 124.39
+   }
+  },
+  "k2": {
+   "root": [
+    0,
+    -8.4
+   ],
+   "rot": {
+    "spine": 14.39,
+    "shoulder_n": 61.86,
+    "elbow_n": -101.31,
+    "shoulder_f": -72.29,
+    "elbow_f": -34.49,
+    "hip_n": -74.94,
+    "knee_n": 115.42,
+    "hip_f": -43.87,
+    "knee_f": 156.82
+   }
+  },
+  "k3": {
+   "root": [
+    0,
+    -8.71
+   ],
+   "rot": {
+    "spine": 15.56,
+    "shoulder_n": -16.43,
+    "elbow_n": -83.01,
+    "shoulder_f": -2.43,
+    "elbow_f": -92.07,
+    "hip_n": -45.37,
+    "knee_n": 114.62,
+    "hip_f": -147.64,
+    "knee_f": 153.71
+   }
+  },
+  "k4": {
+   "root": [
+    0,
+    -6.69
+   ],
+   "rot": {
+    "spine": 19.84,
+    "shoulder_n": -114.42,
+    "elbow_n": 0.02,
+    "shoulder_f": 92.51,
+    "elbow_f": 114.5,
+    "hip_n": -12.05,
+    "knee_n": 116.91,
+    "hip_f": -101.56,
+    "knee_f": 103.45
+   }
+  },
+  "k5": {
+   "root": [
+    0,
+    -7.2
+   ],
+   "rot": {
+    "spine": 21.76,
+    "shoulder_n": -126.2,
+    "elbow_n": 0.02,
+    "shoulder_f": 84.47,
+    "elbow_f": -80.12,
+    "hip_n": 6.26,
+    "knee_n": 124.51,
+    "hip_f": -91.16,
+    "knee_f": 73.16
+   }
+  },
+  "k6": {
+   "root": [
+    0,
+    -6.87
+   ],
+   "rot": {
+    "spine": 20.75,
+    "shoulder_n": -121.56,
+    "elbow_n": 0.02,
+    "shoulder_f": 83.73,
+    "elbow_f": -98.04,
+    "hip_n": 2.1,
+    "knee_n": 135.33,
+    "hip_f": -94.46,
+    "knee_f": 91.86
+   }
+  },
+  "k7": {
+   "root": [
+    0,
+    -9.04
+   ],
+   "rot": {
+    "spine": 15.6,
+    "shoulder_n": -45.52,
+    "elbow_n": -74.99,
+    "shoulder_f": 102.02,
+    "elbow_f": -124.26,
+    "hip_n": -21.57,
+    "knee_n": 138.16,
+    "hip_f": -60.83,
+    "knee_f": 115.38
+   }
+  },
+  "k8": {
+   "root": [
+    0,
+    -9.07
+   ],
+   "rot": {
+    "spine": 14.84,
+    "shoulder_n": 33.89,
+    "elbow_n": -101.35,
+    "shoulder_f": -15.03,
+    "elbow_f": -69.66,
+    "hip_n": -69.11,
+    "knee_n": 140.21,
+    "hip_f": -22.34,
+    "knee_f": 102.87
+   }
+  },
+  "k9": {
+   "root": [
+    0,
+    -9.13
+   ],
+   "rot": {
+    "spine": 13.85,
+    "shoulder_n": 66.88,
+    "elbow_n": -45.53,
+    "shoulder_f": -80.16,
+    "elbow_f": -0.03,
+    "hip_n": -85.65,
+    "knee_n": 112.06,
+    "hip_f": 22.16,
+    "knee_f": 80.62
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k4",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k5",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k6",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k7",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k8",
+   "ticks": 2,
+   "ease": "step"
+  },
+  {
+   "pose": "k9",
+   "ticks": 2,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 4,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 6,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 8,
+   "type": "footstep",
+   "foot": "n"
+  },
+  {
+   "tick": 8,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 10,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 12,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 14,
+   "type": "footstep",
+   "foot": "f"
+  },
+  {
+   "tick": 18,
+   "type": "footstep",
+   "foot": "n"
+  }
+ ],
+ "source": {
+  "keypoints": "refs/motion/run/flux3max-kf-mq-s202/keypoints.json",
+  "keypoints_sha256": "726eb318a9d9caaad3996e6d87e819336619ae21d19d83e759a4422647d4709f",
+  "frames": [
+   84,
+   86,
+   88,
+   90,
+   92,
+   94,
+   96,
+   98,
+   100,
+   102
+  ],
+  "cleaned": false
+ }
+}

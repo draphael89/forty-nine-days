@@ -1,0 +1,20 @@
+{
+ "keys": 10,
+ "ticks": 20,
+ "ground": 648.0,
+ "scale": 0.0686,
+ "bone_flags": [
+  {
+   "i": 112,
+   "bone": "elbow_n",
+   "len": 94.8,
+   "median": 77.6
+  }
+ ],
+ "n_bone_flags": 1,
+ "stride": {
+  "v*T/2": 23.33,
+  "leg*1.6": 24.0,
+  "ok": true
+ }
+}

@@ -1,0 +1,687 @@
+{
+ "id": "player.jump",
+ "rig": "humanoid.v1",
+ "loop": false,
+ "poses": {
+  "jump_takeoff_0": {
+   "root": [
+    0,
+    -12.51
+   ],
+   "rot": {
+    "spine": 21.21,
+    "shoulder_n": -51.84,
+    "elbow_n": -71.29,
+    "shoulder_f": 40.18,
+    "elbow_f": -20.1,
+    "hip_n": -42.11,
+    "knee_n": 75.95,
+    "hip_f": -65.78,
+    "knee_f": 78.77
+   }
+  },
+  "jump_rise_0": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 0.8,
+    "shoulder_n": -124.53,
+    "elbow_n": -31.5,
+    "shoulder_f": 47.59,
+    "elbow_f": -26.15,
+    "hip_n": 17.48,
+    "knee_n": -1.34,
+    "hip_f": -9.27,
+    "knee_f": 24.79
+   }
+  },
+  "jump_rise_1": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 1.72,
+    "shoulder_n": -119.28,
+    "elbow_n": -39.24,
+    "shoulder_f": 45.74,
+    "elbow_f": -24.43,
+    "hip_n": 11.54,
+    "knee_n": 15.03,
+    "hip_f": -10.06,
+    "knee_f": 31.86
+   }
+  },
+  "jump_apex_0": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 20.96,
+    "shoulder_n": 49.03,
+    "elbow_n": -30.82,
+    "shoulder_f": 23.9,
+    "elbow_f": -21.43,
+    "hip_n": -71.44,
+    "knee_n": 102.67,
+    "hip_f": -65.09,
+    "knee_f": -89.35
+   }
+  },
+  "jump_apex_1": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 23.68,
+    "shoulder_n": 49.83,
+    "elbow_n": -26.22,
+    "shoulder_f": 21.93,
+    "elbow_f": -25.48,
+    "hip_n": -76.1,
+    "knee_n": 99.3,
+    "hip_f": -72.68,
+    "knee_f": -79.28
+   }
+  },
+  "jump_fall_0": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 6.38,
+    "shoulder_n": -125.44,
+    "elbow_n": -34.37,
+    "shoulder_f": 108.95,
+    "elbow_f": 19.67,
+    "hip_n": -34.46,
+    "knee_n": 25.72,
+    "hip_f": 25.24,
+    "knee_f": 42.01
+   }
+  },
+  "jump_fall_1": {
+   "root": [
+    0,
+    -14.5
+   ],
+   "rot": {
+    "spine": 3.09,
+    "shoulder_n": -125.21,
+    "elbow_n": -38.44,
+    "shoulder_f": 116.25,
+    "elbow_f": 31.36,
+    "hip_n": -31.0,
+    "knee_n": 14.3,
+    "hip_f": 36.25,
+    "knee_f": 38.94
+   }
+  },
+  "land_0": {
+   "root": [
+    0,
+    -13.18
+   ],
+   "rot": {
+    "spine": 16.01,
+    "shoulder_n": -88.89,
+    "elbow_n": -29.46,
+    "shoulder_f": 66.59,
+    "elbow_f": 19.29,
+    "hip_n": -42.83,
+    "knee_n": 69.4,
+    "hip_f": -16.1,
+    "knee_f": 61.1
+   }
+  },
+  "land_1": {
+   "root": [
+    0,
+    -14.44
+   ],
+   "rot": {
+    "spine": 16.46,
+    "shoulder_n": -56.32,
+    "elbow_n": -28.77,
+    "shoulder_f": 33.81,
+    "elbow_f": -35.14,
+    "hip_n": -44.22,
+    "knee_n": 74.47,
+    "hip_f": -9.98,
+    "knee_f": 40.24
+   }
+  },
+  "land_2": {
+   "root": [
+    0,
+    -15.5
+   ],
+   "rot": {
+    "spine": 18.15,
+    "shoulder_n": -26.01,
+    "elbow_n": -4.67,
+    "hip_n": -39.51,
+    "knee_n": 70.47
+   }
+  }
+ },
+ "frames": [
+  {
+   "pose": "jump_takeoff_0",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "jump_rise_0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "jump_rise_1",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "jump_apex_0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "jump_apex_1",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "jump_fall_0",
+   "ticks": 5,
+   "ease": "step"
+  },
+  {
+   "pose": "jump_fall_1",
+   "ticks": 5,
+   "ease": "step"
+  },
+  {
+   "pose": "land_0",
+   "ticks": 4,
+   "ease": "step"
+  },
+  {
+   "pose": "land_1",
+   "ticks": 3,
+   "ease": "step"
+  },
+  {
+   "pose": "land_2",
+   "ticks": 3,
+   "ease": "step"
+  }
+ ],
+ "events": [
+  {
+   "tick": 0,
+   "type": "jump_takeoff"
+  },
+  {
+   "tick": 0,
+   "type": "phase",
+   "phase": "jump_takeoff"
+  },
+  {
+   "tick": 3,
+   "type": "phase",
+   "phase": "jump_rise"
+  },
+  {
+   "tick": 11,
+   "type": "phase",
+   "phase": "jump_apex"
+  },
+  {
+   "tick": 19,
+   "type": "phase",
+   "phase": "jump_fall"
+  },
+  {
+   "tick": 29,
+   "type": "land"
+  },
+  {
+   "tick": 29,
+   "type": "phase",
+   "phase": "land"
+  }
+ ],
+ "source": {
+  "video": "refs/video/jump/flux3max-kf-mq-s101-0.mp4",
+  "keypoints": "refs/motion/jump/flux3max-kf-mq-s101/keypoints3.json",
+  "frames": [
+   12,
+   19,
+   22,
+   27,
+   31,
+   40,
+   43,
+   116,
+   118,
+   121
+  ],
+  "cleaned": false,
+  "draft": true,
+  "speed": 0,
+  "route": "blackforestlabs/flux-3-max/keyframes-to-video, mannequin, pose3.py, tools/motion retarget per key",
+  "timing": "DESIGN_LOCK player.animations",
+  "root": "grounded keys: root set by rig FK so the lowest ankle sits at -1.5 (video limb ratios differ from the rig, so the video hip height is only recorded); airborne keys: rig rest -14.5 (physics owns the arc)",
+  "scale_px_per_rig_px": 13.25,
+  "ground_px": 576,
+  "keys": {
+   "jump_takeoff_0": {
+    "src_frame": 12,
+    "flags": [],
+    "notes": [
+     "planted: root set so the lowest rig ankle is at -1.5 (video hip height -8.34)"
+    ]
+   },
+   "jump_rise_0": {
+    "src_frame": 19,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   },
+   "jump_rise_1": {
+    "src_frame": 22,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   },
+   "jump_apex_0": {
+    "src_frame": 27,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   },
+   "jump_apex_1": {
+    "src_frame": 31,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   },
+   "jump_fall_0": {
+    "src_frame": 40,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   },
+   "jump_fall_1": {
+    "src_frame": 43,
+    "flags": [],
+    "notes": [
+     "airborne: root kept at rest"
+    ]
+   },
+   "land_0": {
+    "src_frame": 116,
+    "flags": [],
+    "notes": [
+     "planted: root set so the lowest rig ankle is at -1.5 (video hip height -10.06)"
+    ]
+   },
+   "land_1": {
+    "src_frame": 118,
+    "flags": [],
+    "notes": [
+     "planted: root set so the lowest rig ankle is at -1.5 (video hip height -9.60)"
+    ]
+   },
+   "land_2": {
+    "src_frame": 121,
+    "flags": [
+     "arm-f-hidden",
+     "leg-f-hidden"
+    ],
+    "notes": [
+     "planted: root set so the lowest rig ankle is at -1.5 (video hip height -9.57)"
+    ]
+   }
+  }
+ },
+ "subclips": {
+  "jump_takeoff": {
+   "id": "player.jump_takeoff",
+   "rig": "humanoid.v1",
+   "loop": false,
+   "poses": {
+    "jump_takeoff_0": {
+     "root": [
+      0,
+      -12.51
+     ],
+     "rot": {
+      "spine": 21.21,
+      "shoulder_n": -51.84,
+      "elbow_n": -71.29,
+      "shoulder_f": 40.18,
+      "elbow_f": -20.1,
+      "hip_n": -42.11,
+      "knee_n": 75.95,
+      "hip_f": -65.78,
+      "knee_f": 78.77
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "jump_takeoff_0",
+     "ticks": 3,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "jump_takeoff"
+    }
+   ],
+   "source": {
+    "video": "refs/video/jump/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/jump/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     12
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  },
+  "jump_rise": {
+   "id": "player.jump_rise",
+   "rig": "humanoid.v1",
+   "loop": true,
+   "poses": {
+    "jump_rise_0": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 0.8,
+      "shoulder_n": -124.53,
+      "elbow_n": -31.5,
+      "shoulder_f": 47.59,
+      "elbow_f": -26.15,
+      "hip_n": 17.48,
+      "knee_n": -1.34,
+      "hip_f": -9.27,
+      "knee_f": 24.79
+     }
+    },
+    "jump_rise_1": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 1.72,
+      "shoulder_n": -119.28,
+      "elbow_n": -39.24,
+      "shoulder_f": 45.74,
+      "elbow_f": -24.43,
+      "hip_n": 11.54,
+      "knee_n": 15.03,
+      "hip_f": -10.06,
+      "knee_f": 31.86
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "jump_rise_0",
+     "ticks": 4,
+     "ease": "step"
+    },
+    {
+     "pose": "jump_rise_1",
+     "ticks": 4,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "source": {
+    "video": "refs/video/jump/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/jump/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     19,
+     22
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  },
+  "jump_apex": {
+   "id": "player.jump_apex",
+   "rig": "humanoid.v1",
+   "loop": false,
+   "poses": {
+    "jump_apex_0": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 20.96,
+      "shoulder_n": 49.03,
+      "elbow_n": -30.82,
+      "shoulder_f": 23.9,
+      "elbow_f": -21.43,
+      "hip_n": -71.44,
+      "knee_n": 102.67,
+      "hip_f": -65.09,
+      "knee_f": -89.35
+     }
+    },
+    "jump_apex_1": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 23.68,
+      "shoulder_n": 49.83,
+      "elbow_n": -26.22,
+      "shoulder_f": 21.93,
+      "elbow_f": -25.48,
+      "hip_n": -76.1,
+      "knee_n": 99.3,
+      "hip_f": -72.68,
+      "knee_f": -79.28
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "jump_apex_0",
+     "ticks": 4,
+     "ease": "step"
+    },
+    {
+     "pose": "jump_apex_1",
+     "ticks": 4,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "source": {
+    "video": "refs/video/jump/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/jump/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     27,
+     31
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  },
+  "jump_fall": {
+   "id": "player.jump_fall",
+   "rig": "humanoid.v1",
+   "loop": true,
+   "poses": {
+    "jump_fall_0": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 6.38,
+      "shoulder_n": -125.44,
+      "elbow_n": -34.37,
+      "shoulder_f": 108.95,
+      "elbow_f": 19.67,
+      "hip_n": -34.46,
+      "knee_n": 25.72,
+      "hip_f": 25.24,
+      "knee_f": 42.01
+     }
+    },
+    "jump_fall_1": {
+     "root": [
+      0,
+      -14.5
+     ],
+     "rot": {
+      "spine": 3.09,
+      "shoulder_n": -125.21,
+      "elbow_n": -38.44,
+      "shoulder_f": 116.25,
+      "elbow_f": 31.36,
+      "hip_n": -31.0,
+      "knee_n": 14.3,
+      "hip_f": 36.25,
+      "knee_f": 38.94
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "jump_fall_0",
+     "ticks": 5,
+     "ease": "step"
+    },
+    {
+     "pose": "jump_fall_1",
+     "ticks": 5,
+     "ease": "step"
+    }
+   ],
+   "events": [],
+   "source": {
+    "video": "refs/video/jump/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/jump/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     40,
+     43
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  },
+  "land": {
+   "id": "player.land",
+   "rig": "humanoid.v1",
+   "loop": false,
+   "poses": {
+    "land_0": {
+     "root": [
+      0,
+      -13.18
+     ],
+     "rot": {
+      "spine": 16.01,
+      "shoulder_n": -88.89,
+      "elbow_n": -29.46,
+      "shoulder_f": 66.59,
+      "elbow_f": 19.29,
+      "hip_n": -42.83,
+      "knee_n": 69.4,
+      "hip_f": -16.1,
+      "knee_f": 61.1
+     }
+    },
+    "land_1": {
+     "root": [
+      0,
+      -14.44
+     ],
+     "rot": {
+      "spine": 16.46,
+      "shoulder_n": -56.32,
+      "elbow_n": -28.77,
+      "shoulder_f": 33.81,
+      "elbow_f": -35.14,
+      "hip_n": -44.22,
+      "knee_n": 74.47,
+      "hip_f": -9.98,
+      "knee_f": 40.24
+     }
+    },
+    "land_2": {
+     "root": [
+      0,
+      -15.5
+     ],
+     "rot": {
+      "spine": 18.15,
+      "shoulder_n": -26.01,
+      "elbow_n": -4.67,
+      "hip_n": -39.51,
+      "knee_n": 70.47
+     }
+    }
+   },
+   "frames": [
+    {
+     "pose": "land_0",
+     "ticks": 4,
+     "ease": "step"
+    },
+    {
+     "pose": "land_1",
+     "ticks": 3,
+     "ease": "step"
+    },
+    {
+     "pose": "land_2",
+     "ticks": 3,
+     "ease": "step"
+    }
+   ],
+   "events": [
+    {
+     "tick": 0,
+     "type": "land"
+    }
+   ],
+   "source": {
+    "video": "refs/video/jump/flux3max-kf-mq-s101-0.mp4",
+    "keypoints": "refs/motion/jump/flux3max-kf-mq-s101/keypoints3.json",
+    "frames": [
+     116,
+     118,
+     121
+    ],
+    "cleaned": false,
+    "draft": true
+   }
+  }
+ }
+}

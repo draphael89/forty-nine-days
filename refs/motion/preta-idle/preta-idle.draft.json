@@ -1,0 +1,188 @@
+{
+ "id": "enemy.needle_neck.idle",
+ "rig": "humanoid.v1",
+ "loop": true,
+ "draft": true,
+ "poses": {
+  "k0": {
+   "root": [
+    0.0,
+    -10.46
+   ],
+   "rot": {
+    "spine": 14.97,
+    "shoulder_n": 11.0,
+    "elbow_n": -42.13,
+    "shoulder_f": -25.06,
+    "elbow_f": 13.1,
+    "hip_n": -1.52,
+    "knee_n": 42.12,
+    "hip_f": 17.71,
+    "knee_f": -43.31,
+    "neck": -15.0
+   },
+   "chain": {
+    "neck": {
+     "len": 4.87,
+     "rot": [
+      -15.0,
+      82.9,
+      27.7,
+      -13.4
+     ],
+     "head_world": -62.3
+    }
+   },
+   "note": "sway back (A)"
+  },
+  "k1": {
+   "root": [
+    -0.64,
+    -8.53
+   ],
+   "rot": {
+    "spine": 20.65,
+    "shoulder_n": -5.14,
+    "elbow_n": -37.67,
+    "shoulder_f": 8.7,
+    "elbow_f": -36.95,
+    "hip_n": -0.62,
+    "knee_n": 42.76,
+    "hip_f": 18.03,
+    "knee_f": -38.25,
+    "neck": 69.3
+   },
+   "chain": {
+    "neck": {
+     "len": 4.66,
+     "rot": [
+      69.3,
+      0.0,
+      11.3,
+      15.3
+     ],
+     "head_world": -52.8
+    }
+   },
+   "note": "mid"
+  },
+  "k2": {
+   "root": [
+    0.15,
+    -10.54
+   ],
+   "rot": {
+    "spine": 29.55,
+    "shoulder_n": 8.32,
+    "elbow_n": -51.31,
+    "shoulder_f": 11.87,
+    "elbow_f": -43.91,
+    "hip_n": -2.79,
+    "knee_n": 52.15,
+    "hip_f": 18.35,
+    "knee_f": -33.18,
+    "neck": 35.4
+   },
+   "chain": {
+    "neck": {
+     "len": 4.93,
+     "rot": [
+      35.4,
+      45.3,
+      6.3,
+      0.0
+     ],
+     "head_world": -44.8
+    }
+   },
+   "note": "sway forward (B)"
+  },
+  "k3": {
+   "root": [
+    0.1,
+    -10.64
+   ],
+   "rot": {
+    "spine": 24.99,
+    "shoulder_n": 22.5,
+    "elbow_n": -44.48,
+    "shoulder_f": -11.6,
+    "elbow_f": -31.83,
+    "hip_n": -0.89,
+    "knee_n": 44.42,
+    "hip_f": 17.92,
+    "knee_f": -43.53,
+    "neck": 1.6
+   },
+   "chain": {
+    "neck": {
+     "len": 4.83,
+     "rot": [
+      1.6,
+      72.7,
+      12.6,
+      -1.2
+     ],
+     "head_world": -51.1
+    }
+   },
+   "note": "mid"
+  }
+ },
+ "frames": [
+  {
+   "pose": "k0",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "k1",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "k2",
+   "ticks": 10,
+   "ease": "step"
+  },
+  {
+   "pose": "k3",
+   "ticks": 10,
+   "ease": "step"
+  }
+ ],
+ "events": [],
+ "source": {
+  "video": "refs/video/preta-idle/flux3max-kf-mq-s101-0.mp4",
+  "keypoints": "refs/motion/preta-idle/flux3max-kf-mq-s101/keypoints.json",
+  "frames": [
+   2,
+   12,
+   22,
+   32
+  ],
+  "fps": 24,
+  "cleaned": true,
+  "interpolated_joints": {
+   "k1": [
+    "hip_f",
+    "knee_f"
+   ]
+  },
+  "scale_rig_px_per_video_px": 0.06624,
+  "ground_video_px": 647.2
+ },
+ "meta": {
+  "enemy": "needle_neck",
+  "design_lock": "enemies.needle_neck (size 24x38, telegraph 400 ms, neck shoots 64 px, miss-stick 40 f); player.tuning hit_flash enemy_white_f 2 / tint 6; enemy hitstun 14 f (gameplay-feel.md)",
+  "route": "FLUX 3 Max keyframes-to-video, colour-coded mannequin (green neck class), seed 101",
+  "status": "DRAFT: angles retargeted onto humanoid.v1; chain.neck is a proposed rig extension",
+  "occlusion": "k1 far leg hidden behind the near hand in the video: interpolated from k0/k2",
+  "timing": "4 frames x 10 ticks = 40 (player idle row of the clip table; no enemy table exists)",
+  "loop_window": [
+   2,
+   41
+  ],
+  "loop_class_aware_iou": 0.96
+ }
+}
