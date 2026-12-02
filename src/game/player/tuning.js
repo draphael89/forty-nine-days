@@ -11,9 +11,9 @@ export const TUNING = Object.freeze({
   maxHp: 100,
   runSpeed: 140, groundAccel: 1400, groundDecel: 2100, airControl: 0.65,
   jumpV0: 390, gravityRise: 1070, gravityFall: 1700,
-  fullJumpHeight: 68,          // DERIVED: apex f21, lands f39
+  fullJumpHeight: 68,          // DERIVED: apex f23, lands f43 (R7 apex hang)
   jumpCut: 0.4,
-  flatJumpDistance: 91,        // DERIVED
+  flatJumpDistance: 100,       // DERIVED (R7 apex hang)
   doubleJumpV0: 320,
   maxFall: 420, fastFall: 560,
   coyote: 6, buffer: 6,
@@ -37,8 +37,8 @@ export const TUNING = Object.freeze({
   maskSwapCooldown: 300,
   swapStrike: Object.freeze({ damage: 25, iframesF: 12, hitstopF: 6 }),
   crit: Object.freeze({ baseChance: 0.05, mult: 2 }),
-  hitstop: Object.freeze({ light: 3, finisher: 6, heavyOrPlunge: 8, critParryEliteKill: 10, playerHurt: 8, bossPhaseBreak: 20 }),
-  shake: Object.freeze({ maxOffset: 8, decayPerS: 1.6, light: 0, finisher: 0.6, heavy: 0.65, playerHurt: 0.7, bossSlam: 0.9 }),
+  hitstop: Object.freeze({ light: 3, finisher: 7, heavyOrPlunge: 8, critParryEliteKill: 10, playerHurt: 8, bossPhaseBreak: 20 }),
+  shake: Object.freeze({ maxOffset: 8, decayPerS: 1.6, light: 0.18, finisher: 0.6, heavy: 0.65, playerHurt: 0.7, bossSlam: 0.9 }),
   hitFlash: Object.freeze({ enemyWhiteF: 2, enemyTintFadeF: 6, playerRedRimF: 4 }),
   combo: Object.freeze({ allowUntilRecoveryF: 12, resetIdleF: 20 }),
   camera: Object.freeze({ lookahead: 48, flipAfter: 24, lerpX: 0.12, deadzone: 16, groundOffset: -40, vBand: Object.freeze([-48, 64]), lerpY: 0.08, lerpYLanding: 0.15, lookHoldF: 30, lookShift: 64, bossFollow: 32 }),
@@ -91,10 +91,10 @@ export const TUNING = Object.freeze({
      *  the hit LANDED (dealt damage): hit 1 plays recovery f1-3 and its f4 is hit 2's startup f1; hit 2 plays
      *  f1-4. A whiff or a blocked hit plays the whole recovery (10 / 12). The finisher never chains.
      *  Measured in Lantern Street, mashing every 5 ticks: contacts k6 / k27 / k56 -> k6 / k20 / k41. */
-    chainFromRecoveryF: Object.freeze([4, 5]),
+    chainFromRecoveryF: Object.freeze([2, 3]),
     /** combat-feel F6: camera push in px on a hit that dealt damage, along the blow (camera.kick decays at 14/s).
      *  One kick per tick (the largest). hurt: away from the blow that hit the hero. */
-    kick: Object.freeze({ light: 2, finisher: 4, plunge: 3, hurt: 3 }),
+    kick: Object.freeze({ light: 3, finisher: 7, plunge: 4, hurt: 3 }),
     /** combat-feel F15: the blow that takes the hero to 0 HP. Longer stop, harder shake, and the corpse keeps
      *  only this share of the hurt knockback (it slid 23 px). Source: gameplay-feel / digest "player death: hitstop 12+". */
     lethal: Object.freeze({ hitstopF: 20, trauma: 0.9, knockKeep: 0.35 }),
@@ -106,8 +106,46 @@ export const TUNING = Object.freeze({
     /** combat-feel F5: a dash pressed while an attack forbids it (noDash) is HELD, not aged, and fires on the
      *  first frame the dash is allowed again; from then it lives this many more ticks (cooldown, no air dash left) */
     dashHoldF: 6,
+
+    // ---- R7 (lead, the user's "raise the bar" feel pass). None of this is in DESIGN_LOCK. Measured before / after
+    // with out/r7/feel-measure.mjs; the targets and results are in docs/reviews/round-7/FEEL.md.
+    fluid: Object.freeze({
+      /** a press during an attack's STARTUP is kept too (it used to be dropped until the first active frame) */
+      bufferStartup: true,
+      /** holding attack (mouse held down) re-queues the next swing once the button has been down this long */
+      holdRepeatF: 9,
+      /** a WHIFFED hit 1 / 2 with a kept press chains from this recovery frame (a landed one: chainFromRecoveryF) */
+      whiffChainF: Object.freeze([7, 8]),
+      /** the finisher loops back into hit 1 with a kept press: from this recovery frame when it landed / whiffed */
+      finisherLoopHitF: 9, finisherLoopWhiffF: 15,
+      /** a finisher that LANDED may be jump-cancelled from this recovery frame (a whiffed one never) */
+      finisherJumpF: 5,
+      /** holding toward the facing on the first active frame multiplies the step (chase a knocked-back target) */
+      lungeForward: 2,
+      /** air attack: swings per airtime (a jump, double jump, wall jump, vault or pogo gives them back), chain frames */
+      airSwings: 3, airChainHitF: 2, airChainWhiffF: 5,
+      /** each air hit that lands lifts the body: vy = -airHitHop (px/s) */
+      airHitHop: 150,
+    }),
+    /** R7: the pole special in the AIR (right click while airborne): 1 Ember, once per airtime (a hit with its kick
+     *  gives it back), a short hang, then a flip up and forward; the kick below the feet hits. */
+    airVault: Object.freeze({ heightPx: 58, forwardPx: 64, perAirtime: 1, hangKeepVx: 0.8 }),
+  }),
+
+  // ---- R7 (lead) jump feel, not in DESIGN_LOCK
+  jumpFeel: Object.freeze({
+    /** apex hang (Celeste): while jump is held and |vy| is under hangV, gravity is multiplied by hangMult */
+    hangV: 45, hangMult: 0.5,
+    /** dash-jump: a jump pressed during a GROUND dash (from its 2nd frame) ends the dash and keeps this share of its speed */
+    dashJumpKeep: 0.9, dashJumpFromF: 2,
+    /** in the air, speed above run speed in the held direction bleeds off at this rate (px/s^2) instead of ground decel */
+    airOverDecel: 150,
   }),
 });
+
+/** The R6 rule set (no fluid strings, no air vault, no jump-feel extras) with today's numbers. The frame-data checks
+ *  measure the LOCKED startup / active / recovery on it; play uses TUNING. */
+export const CLASSIC_TUNING = Object.freeze({ ...TUNING, jumpFeel: undefined, combat: Object.freeze({ ...TUNING.combat, fluid: undefined, airVault: undefined }) });
 
 /**
  * JSON path (under player.tuning) -> TUNING path. The phys check fails if a JSON number, boolean

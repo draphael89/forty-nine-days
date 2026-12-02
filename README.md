@@ -11,3 +11,6 @@ painted in code and lit in real time.
 
 Controls: arrows/WASD move, Space/Z jump, left click (or X/J) attack, right click (or C/I) special,
 Shift/L or a mouse side button dash, E interact, Esc pause. Gamepads work too.
+
+Hold attack to keep swinging. Attack up to three times in the air. Right click in the air for a flip kick
+(1 Ember). Jump out of a ground dash to carry its speed.

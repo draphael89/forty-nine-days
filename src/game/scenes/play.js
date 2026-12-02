@@ -287,6 +287,10 @@ export function createPlayScene(kind, sh) {
     events.on('x:recover', () => events.emit('sfx', 'lamp_light'));
     events.on('projectile:spawn', (id, what, x, y) => events.emit('sfx', what === 'coin' ? 'coin_ricochet' : 'paper_burn', x, y));
     events.on('room:clear', () => events.emit('sfx', 'bell'));
+    // R7 (lead): the blow that empties a room lands harder (a long stop and a shake), and a heavy landing thumps the camera
+    events.on('room:clear', () => { if (lastWave >= 0) { events.emit('hitstop', 12); events.emit('shake', 0.5); } });
+    events.on('player:land', (x, y, vy) => { if ((vy ?? 0) > 380) events.emit('kick', 0, 3); });
+    events.on('x:dash-jump', (x, y) => events.emit('sfx', 'jump', x, y));
   }
   // INTEGRATOR R5 (DEVA environment request): the Gilded Wilt's room hazards reach the body through the kit, like tile hazards.
   // Each play scene subscribes once; only the scene on screen with a live body takes them.

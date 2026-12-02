@@ -91,7 +91,7 @@ export const CLONE_ID = 8192;
 
 const FIELDS = Object.freeze({
   cmb: true, id: PLAYER_ID, atk: 0, atkT: 0, atkPhase: 0, atkFrame: 0, swing: 0, atkSerial: 0, atkQueued: false, atkHit: false, atkBlocked: false,
-  comboNext: 0, comboIdle: 999, lastAtk: 0, lastEnd: 0, swings: 0, atkHold: false, atkIndex: -1,
+  comboNext: 0, comboIdle: 999, lastAtk: 0, lastEnd: 0, swings: 0, atkHold: false, atkIndex: -1, airSwings: 0, airVaults: 0,
   ember: 3, emberT: 0, fading: 0, fadeDelay: 0, joss: 0,
   deadTicks: 0, hurtTick: -9999, hurtT0: -9999, hurtT1: -9999, lastSimTick: -1,
   plungePrev: 0, plungeSerial: 0, shockSerial: 0, shockLive: false, plungeFall: 0,
@@ -111,6 +111,9 @@ const FIELDS = Object.freeze({
 export function createPlayerCombat(o) {
   const { controller, events, hits } = o;
   const T = controller.T, C = T.combat;
+  /** R7 fluid-string rules (tuning.js combat.fluid); a tuning without them behaves as R6 */
+  const F = C.fluid ?? { bufferStartup: false, holdRepeatF: 1e9, whiffChainF: [999, 999], finisherLoopHitF: 999, finisherLoopWhiffF: 999, finisherJumpF: 999, lungeForward: 1, airSwings: 1e9, airChainHitF: 999, airChainWhiffF: 999, airHitHop: 0 };
+  const AVT = C.airVault ?? null;
   /** @type {(hitstop: number, trauma: number, kickX?: number, kickY?: number) => void} */
   const feel = o.feel ?? (() => {});
   const god = o.god ?? (() => false);
@@ -135,9 +138,10 @@ export function createPlayerCombat(o) {
 
   /** the current weapon and its tables */
   let W = o.weapon ?? FERRY_POLE, DEFS = defsOf(W), chain = W === FERRY_POLE ? C.chainFromRecoveryF : W.chainFrom;
-  let lungeV = (W.lungePx ?? C.lungePx).map(stepV);
+  let lungeV = (W.lungePx ?? C.lungePx).map(stepV), lungeVF = (W.lungePx ?? C.lungePx).map((px) => stepV(px * F.lungeForward));
   function setWeapon(w) {
     W = w; DEFS = defsOf(w); chain = w === FERRY_POLE ? C.chainFromRecoveryF : w.chainFrom; lungeV = (w.lungePx ?? C.lungePx).map(stepV);
+    lungeVF = (w.lungePx ?? C.lungePx).map((px) => stepV(px * F.lungeForward));
     pc.weapon = W; pc.defs = DEFS;
   }
 
@@ -178,12 +182,16 @@ export function createPlayerCombat(o) {
     p.atkFrame = p.atkPhase === 1 ? t : p.atkPhase === 2 ? t - def.startup : rf;
     p.swing = p.atkPhase === 1 ? 0 : p.atkPhase === 2 ? (t - def.startup) / def.active : 1;
     p.noTurn = true; p.noPlunge = true; p.noMove = def.ground;
-    if (def.kind === ATK.VAULT && def.special === 'vault') { p.noDash = true; p.noJump = true; }
+    if (def.kind === ATK.VAULT && def.special === 'vault') { p.noDash = true; p.noJump = true; if (def.air) p.noMove = true; }
     else if (def.kind === ATK.SWAP || def.kind === ATK.SKILL) { p.noDash = p.atkPhase !== 3; p.noJump = true; p.noMove = true; }
     else {
       const cancelF = def.last ? (C.dashCancelFinisherStartupF ?? C.dashCancelStartupF) : C.dashCancelStartupF;
-      p.noDash = !(p.atkPhase === 3 || t <= cancelF);
-      p.noJump = def.last ? true : def.kind === ATK.AIR ? p.atkPhase !== 3 : !(p.atkPhase === 3 && rf > def.recovery * C.jumpCancelFrom);
+      // R7: a swing that LANDED may be dash-cancelled from its active frames and jump-cancelled from any recovery
+      // frame (the finisher from F.finisherJumpF); a whiff keeps the R4 rules
+      p.noDash = !(p.atkPhase === 3 || t <= cancelF || (p.atkHit && p.atkPhase === 2 && F.bufferStartup));
+      p.noJump = def.last ? !(p.atkHit && p.atkPhase === 3 && rf >= F.finisherJumpF)
+        : def.kind === ATK.AIR ? p.atkPhase !== 3
+        : !(p.atkPhase === 3 && ((p.atkHit && F.bufferStartup) || rf > def.recovery * C.jumpCancelFrom));
     }
     p.atkState = def.state;
   }
@@ -271,6 +279,9 @@ export function createPlayerCombat(o) {
       const atkPress = input.pressed('attack') || (gap > 0 && input.buffered('attack', gap));
       const spcPress = input.pressed('special') || (gap > 0 && input.buffered('special', gap));
       const wasGrounded = p.grounded, downHeld = input.down('down');
+      // R7: a held attack button repeats (mouse held down); the air budget comes back on the ground and on any jump
+      const atkHeld = input.down('attack') && input.age('attack') >= F.holdRepeatF;
+      if (wasGrounded) { p.airSwings = 0; p.airVaults = 0; }
 
       // 1. advance the running attack; a press inside the window is kept; the attack is over after its
       //    last recovery tick, or (a non-last string hit that landed, with a press kept) from its chain frame
@@ -278,23 +289,33 @@ export function createPlayerCombat(o) {
       if (def) {
         if (!(p.atkHold && p.atkT > def.startup)) p.atkT++;
         const rf = p.atkT - def.startup - def.active;
-        if (atkPress && def.kind !== ATK.SWAP && def.kind !== ATK.SKILL && p.atkT > def.startup && rf <= T.combo.allowUntilRecoveryF) p.atkQueued = true;
+        if ((atkPress || atkHeld) && def.kind !== ATK.SWAP && def.kind !== ATK.SKILL && (F.bufferStartup ? (p.atkT > 1 || atkHeld) : p.atkT > def.startup && rf <= T.combo.allowUntilRecoveryF)) p.atkQueued = true;
         if (p.atkT > def.total) { end(p, END.DONE); def = null; }
-        else if (p.atkQueued && p.atkHit && def.index >= 0 && !def.last && rf >= chain[def.index]) { end(p, END.DONE); def = null; }
+        else if (p.atkQueued && def.index >= 0 && !p.atkBlocked || (p.atkQueued && def.kind === ATK.AIR)) {
+          // chain: a landed hit from chainFrom, a whiff from F.whiffChainF; the finisher loops into hit 1; the air swing chains too
+          const from = def.kind === ATK.AIR ? (p.airSwings < F.airSwings ? (p.atkHit ? F.airChainHitF : F.airChainWhiffF) : 999)
+            : def.last ? (p.atkHit ? F.finisherLoopHitF : F.finisherLoopWhiffF)
+            : p.atkHit ? chain[def.index] : (F.whiffChainF[def.index] ?? 999);
+          if (rf >= from) { end(p, END.DONE); def = null; p.atkQueued = true; }
+        }
       }
       // 2. idle ticks since the last attack (a dash keeps the index: it does not count)
       if (!def && p.dashTicks === 0 && p.comboIdle < 999) p.comboIdle++;
       // 3. start now: the kept press, or a fresh one (not while the sickles are out of the hands, not while driven)
       if (!def && p.hurtLock === 0 && p.dashTicks === 0 && p.plungePhase === 0 && !(p.sysLock > 0) && !(p.driveT > 0)) {
         const S = W.special;
-        if (spcPress && !p.throwLive && (S.ground === false || wasGrounded) && p.ember >= W.specialEmber) {
-          p.ember -= W.specialEmber; start(p, S, input);
+        const airS = !wasGrounded && W.airSpecial && AVT && p.airVaults < AVT.perAirtime ? W.airSpecial : null;
+        if (spcPress && !p.throwLive && (S.ground === false || wasGrounded || airS) && p.ember >= W.specialEmber) {
+          const SD = airS ?? S;
+          if (W.airSpecial) DEFS[ATK.VAULT] = SD;           // the pole's special has a ground and an air form
+          if (airS) p.airVaults++;
+          p.ember -= W.specialEmber; start(p, SD, input);
           events.emit('x:special', S.special, p.x + 6, p.y + 28, p.facing);
-        } else if ((p.atkQueued || atkPress) && !p.throwLive) {
+        } else if ((p.atkQueued || atkPress || atkHeld) && !p.throwLive) {
           if (wasGrounded) {
             if (p.comboIdle > T.combo.resetIdleF || p.comboNext >= W.combo.length) p.comboNext = 0;
             start(p, W.combo[p.comboNext], input);
-          } else if (!(atkPress && downHeld)) start(p, W.air, input);   // down + attack is the controller's plunge
+          } else if (!(atkPress && downHeld) && p.airSwings < F.airSwings) { start(p, W.air, input); p.airSwings++; }   // down + attack is the controller's plunge
         }
       }
       if (p.atk === 0) p.atkQueued = false;
@@ -306,16 +327,20 @@ export function createPlayerCombat(o) {
         const fx = p.x + 6, fy = p.y + 28;
         if (def.special === 'vault') {
           p.vaultX = fx; p.vaultY = fy; p.vaultDir = p.facing;
-          controller.vault(p, p.facing);
+          controller.vault(p, p.facing, !!def.air);
+          if (def.air) { p.airSwings = 0; events.emit('player:double-jump', p.x, p.y); }
           events.emit('x:vault', fx, fy, p.facing);
         } else if (def.special === 'throw') throwStart(p);
         else if (def.special === 'slam') events.emit('x:slam', fx, fy, p.facing, W.slam ? W.slam.radiusPx : 64);
-        else if (def.ground && wasGrounded && def.index >= 0) p.vx = p.facing * (lungeV[def.index] ?? 0);
+        else if (def.ground && wasGrounded && def.index >= 0) p.vx = p.facing * ((input.axisX() === p.facing ? lungeVF : lungeV)[def.index] ?? 0);
         events.emit('x:swing', def.kind, fx, fy, p.facing, W.id);
       }
       if (p.mimicT > 0 && --p.mimicT === 0) p.mimicLeft = 0;
+      // R7 air vault: the body hangs for the short startup
+      if (def && def.air && def.special === 'vault' && p.atkPhase === 1) { p.vy = 0; p.vx *= AVT.hangKeepVx; }
 
       controller.update(p, input, map, dt, events);
+      if (p.didJump) p.airSwings = 0;
       throwStep(p);
 
       // cancels the controller just performed
@@ -396,6 +421,11 @@ export function createPlayerCombat(o) {
     onDealt(p, hit) {
       if (hit.attackId === p.atkSerial || hit.attackId === p.atkSerial + CLONE_ID) p.atkHit = true;
       controller.hitLanded(p);
+      // R7: an air hit lifts the body (air strings float); the air vault's kick gives the vault back (bounce between targets)
+      if (!p.grounded && (hit.flags & HITX.AIR) && F.airHitHop > 0 && p.plungePhase === 0) {
+        if (hit.flags & HITX.SPECIAL) p.airVaults = 0;
+        else if (p.vy > -F.airHitHop) p.vy = -F.airHitHop;
+      }
       const r = restoreOnDealt(p, hit.damage, FH);
       if (r > 0) events.emit('x:recover', r);
       if ((hit.flags & HITX.PLUNGE) && !(hit.flags & HITX.SHOCK) && p.plungePhase === 2) controller.plungeBounce(p);
