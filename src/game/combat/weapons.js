@@ -114,19 +114,19 @@ export const FERRY_POLE = Object.freeze({
   id: 'ferry_pole', name: 'Ferry Pole',
   reach: REACH,
   /** DESIGN_LOCK player.tuning.combo_window.chain_from_recovery_f (mirrored in TUNING.combat.chainFromRecoveryF, which wins for the pole) */
-  chainFrom: Object.freeze([4, 5]), armourPoise: 0,
+  chainFrom: Object.freeze([2, 3]), armourPoise: 0,
   aspects: Object.freeze(['of the Ford (vault twice)', 'of the Drowned (finisher pulls enemies 32 px)', 'of the Fare (kills drop +1 Joss)']),
   combo: Object.freeze([
     // hit 1: a short overhead chop down in front. LOCKED damage 10, 5 / 3 / 10
-    attack({ kind: ATK.C1, id: 'c1', state: 'atk1', index: 0, startup: 5, active: 3, recovery: 10, damage: 10,
+    attack({ kind: ATK.C1, id: 'c1', state: 'atk1', index: 0, startup: 5, active: 3, recovery: 10, damage: 10, knock: [85, 0],
       arc: { a0: -100, a1: 30, tip: TIP, inner: ARC_INNER, thick: 7 } }),
     // hit 2: the return, sweeping low to high. LOCKED damage 10, 6 / 3 / 12
-    attack({ kind: ATK.C2, id: 'c2', state: 'atk2', index: 1, startup: 6, active: 3, recovery: 12, damage: 10,
+    attack({ kind: ATK.C2, id: 'c2', state: 'atk2', index: 1, startup: 6, active: 3, recovery: 12, damage: 10, knock: [85, 40],
       arc: { a0: 42, a1: -78, tip: TIP, inner: ARC_INNER, thick: 7 } }),
     // hit 3, the finisher: a full overhead slam from behind the shoulder to the floor. LOCKED damage 18, 9 / 5 / 22
     // NOT LOCKED: knock 180 / 80, hitstun 24, poise x3 (gameplay-feel §8.2 "Finisher knockback")
     attack({ kind: ATK.C3, id: 'c3', state: 'atk3', index: 2, last: true, startup: 9, active: 5, recovery: 22, damage: 18,
-      flags: HITF.FINISHER, hitstop: 'finisher', shake: 'finisher', knock: [180, 80], hitstun: 24, poiseMult: 3,
+      flags: HITF.FINISHER, hitstop: 'finisher', shake: 'finisher', knock: [250, 150], hitstun: 26, poiseMult: 3,
       arc: { a0: -155, a1: 52, tip: TIP, inner: ARC_INNER, thick: 10 } }),
   ]),
   // Air attack. Frames: DESIGN_LOCK player.animations air_attack ticks [4, 2, 2, 8] = 4 / 4 / 8
@@ -138,6 +138,11 @@ export const FERRY_POLE = Object.freeze({
   special: attack({ kind: ATK.VAULT, id: 'vault', state: 'vault', special: 'vault', startup: 6, active: 3, recovery: 0, damage: 20,
     flags: HITF.HEAVY | HITX.SPECIAL, hitstop: 'heavyOrPlunge', shake: 'heavy', knock: [180, 80], hitstun: 24, poiseMult: 4,
     box: [-10, -22, 46, 24] }),
+  // R7 (lead): the special in the AIR: a flip kick. Short hang (startup), then the body is thrown up and forward
+  // (TUNING.combat.airVault) and the kick below the launch point hits. NOT LOCKED.
+  airSpecial: attack({ kind: ATK.VAULT, id: 'air_vault', state: 'doublejump', special: 'vault', air: true, ground: false, startup: 3, active: 4, recovery: 0, damage: 14,
+    flags: HITF.HEAVY | HITX.SPECIAL | HITX.AIR, hitstop: 'finisher', shake: 'finisher', knock: [140, -120], hitstun: 22, poiseMult: 3,
+    box: [-18, -10, 36, 34] }),
   specialEmber: 1,
   /** null: TUNING.combat.lungePx (the pole's steps live with the R4 tuning) */
   lungePx: null,

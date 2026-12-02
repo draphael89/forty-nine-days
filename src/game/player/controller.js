@@ -122,6 +122,10 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
   // (+ half a tick of gravity: the 60 Hz step applies gravity before it moves the body)
   const vaultV0 = Math.sqrt(2 * T.gravityRise * V.heightPx) + T.gravityRise / 120;
   const vaultLockF = Math.ceil((vaultV0 / T.gravityRise) * 60), vaultVx = V.forwardPx * 60 / vaultLockF;
+  // R7: the air vault (the special in the air) and the jump-feel numbers
+  const AV = T.combat.airVault ?? V, JF = T.jumpFeel ?? { hangV: 0, hangMult: 1, dashJumpKeep: 0, dashJumpFromF: 99, airOverDecel: 0 };
+  const airVaultV0 = Math.sqrt(2 * T.gravityRise * AV.heightPx) + T.gravityRise / 120;
+  const airVaultLockF = Math.ceil((airVaultV0 / T.gravityRise) * 60), airVaultVx = AV.forwardPx * 60 / airVaultLockF;
 
   function setState(p, s) {
     if (p.state !== s) { p.prevState = p.state; p.state = s; p.stateTicks = 0; }
@@ -208,6 +212,14 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
         if (--p.plungeTicks <= 0) p.plungePhase = 0;
       }
 
+      // ---- R7 dash-jump: a jump during a GROUND dash ends it and carries most of its speed into the air ----
+      if (p.dashTicks > 0 && wasGrounded && !locked && !p.noJump && p.dashFrame >= JF.dashJumpFromF && JF.dashJumpKeep > 0 && input.buffered('jump', T.buffer + gap)) {
+        input.consume('jump');
+        p.dashTicks = 0; p.dashCooldown = T.dashCooldown; p.invuln = false; p.dashFrame = 0;
+        p.vx = p.dashDir * dashSpeed * JF.dashJumpKeep; p.vy = -T.jumpV0;
+        p.jumping = true; p.coyote = 0; p.didJump = true; p.lastJump = 'dash';
+        events.emit('player:jump', p.x, p.y); events.emit('x:dash-jump', p.x, p.y, p.dashDir);
+      }
       // ---- dash ---------------------------------------------------------------------------------
       const dashPress = input.buffered('dash', T.buffer + gap);
       if (locked) p.dashWant = 0;
@@ -250,7 +262,9 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       } else if (ax !== 0) {
         const reversing = p.vx !== 0 && Math.sign(p.vx) !== ax;
         const over = Math.abs(p.vx) > T.runSpeed && Math.sign(p.vx) === ax;
-        p.vx = approach(p.vx, ax * T.runSpeed, (reversing || over ? T.groundDecel : T.groundAccel) * mult * dt);
+        // R7: carried speed (a dash-jump, a vault) bleeds off slowly in the air while the direction is held
+        if (over && !wasGrounded && JF.airOverDecel > 0) p.vx = approach(p.vx, ax * T.runSpeed, JF.airOverDecel * dt);
+        else p.vx = approach(p.vx, ax * T.runSpeed, (reversing || over ? T.groundDecel : T.groundAccel) * mult * dt);
       } else p.vx = approach(p.vx, 0, T.groundDecel * mult * dt);
 
       // ---- wall contact (slide / stick) -------------------------------------------------------------
@@ -314,7 +328,9 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       if (p.vy >= 0) p.jumping = false;
 
       // ---- gravity and caps ------------------------------------------------------------------------------
-      p.vy += (p.vy < 0 ? T.gravityRise : T.gravityFall) * dt;
+      // R7 apex hang: lighter gravity around the top of a HELD jump (more air time to aim, the same rise)
+      const hang = !wasGrounded && JF.hangMult < 1 && Math.abs(p.vy) < JF.hangV && input.down('jump') && !p.wallSliding ? JF.hangMult : 1;
+      p.vy += (p.vy < 0 ? T.gravityRise : T.gravityFall) * hang * dt;
       if (p.wallSliding) { if (p.vy > T.wallSlideSpeed) p.vy = T.wallSlideSpeed; }
       else { const cap = downHeld ? T.fastFall : T.maxFall; if (p.vy > cap) p.vy = cap; }
 
@@ -353,8 +369,9 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
      * Not a jump (p.jumping stays false, so releasing jump never cuts it).
      * @param {any} p @param {number} dir -1 | 1
      */
-    vault(p, dir) {
-      p.vy = -vaultV0; p.vx = dir * vaultVx; p.vaultLock = vaultLockF; p.facing = dir;
+    vault(p, dir, air = false) {
+      if (air) { p.vy = -airVaultV0; p.vx = dir * airVaultVx; p.vaultLock = airVaultLockF; p.facing = dir; p.doubleJumps = Math.max(p.doubleJumps, 0); }
+      else { p.vy = -vaultV0; p.vx = dir * vaultVx; p.vaultLock = vaultLockF; p.facing = dir; }
       p.jumping = false; p.coyote = 0; p.wallSliding = false; p.ry = 0;
     },
     /** vault numbers the check simulates against @returns {{ v0: number, vx: number, lockF: number }} */

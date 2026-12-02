@@ -1187,3 +1187,8 @@ One entry per agent task, newest at the bottom. Format:
 - Files: src/engine/core/input.js, src/game/scenes/menus.js, src/game/game.js, src/game/scenes/title.js, docs/ARCHITECTURE.md
 - What: left click attacks, right click is the special, mouse side buttons dash; clicks drive the pause menu; title footer says CLICK SELECT; context menu and side-button history navigation suppressed.
 - Gates: out/r7/mouse-probe.mjs (real CDP mouse events: left -> atk1, right -> vault, back/forward -> dash; middle-click control unchanged; contextmenu prevented), out/r7/pause-probe.mjs (Esc then click resumes, no stray attack), node tools/check.mjs 25/25.
+
+## R7 · lead · feel pass (fluid strings, air vault, jump feel)
+- Files: src/game/player/{combat,controller,tuning}.js, src/game/combat/weapons.js, src/game/scenes/play.js, docs/design/DESIGN_LOCK.json, tools/checks/{feel,combat,finale}.mjs, docs/reviews/round-7/FEEL.md
+- What: see docs/reviews/round-7/FEEL.md (rules, before / target / after table, side effects).
+- Gates: node tools/check.mjs 26/26 (new: feel.mjs with a classic-rules control), determinism in Lantern Street, perf 60 fps in combat.

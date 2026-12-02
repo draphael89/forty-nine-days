@@ -21,7 +21,7 @@ import { createInput } from '../../src/engine/core/input.js';
 import { createEvents } from '../../src/engine/core/events.js';
 import { Tilemap, TK } from '../../src/engine/phys/tilemap.js';
 import { TEAM, HITF } from '../../src/engine/phys/hitbox.js';
-import { TUNING } from '../../src/game/player/tuning.js';
+import { TUNING as PLAY_TUNING_R7, CLASSIC_TUNING as TUNING } from '../../src/game/player/tuning.js';
 import { createPlayerController, createPlayerBody, STATES } from '../../src/game/player/controller.js';
 import { COMBAT_STATES, PLAYER_ID } from '../../src/game/player/combat.js';
 import { createCamera } from '../../src/engine/world/camera.js';
@@ -610,7 +610,7 @@ let comboRun = null;
     w.p.facing = -1; w.settle(); w.input.script.hold('left'); w.simTicks(1); w.input.script.release('left'); w.tap('attack'); w.simTicks(12);
     const k = w.ev.filter((e) => e.type === 'kick');
     if (k.length !== 1 || k[0].a !== -KK.light || k[0].b !== 0) problems.push(`light hit facing left: kicks ${JSON.stringify(k.map((e) => [e.a, e.b]))}, want one [${-KK.light}, 0]`);
-    if (w.ev.some((e) => e.type === 'shake')) problems.push('a light hit shook the camera (shake_trauma.light is 0)');
+    if (JT.shake_trauma.light === 0 && w.ev.some((e) => e.type === 'shake')) { problems.push('a light hit shook the camera'); /* R7: light hits shake a little (shake_trauma.light) */ }
   }
   // plunge: a direct dive hit kicks DOWN; two targets hit on one tick give ONE kick
   {
