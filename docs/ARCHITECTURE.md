@@ -854,3 +854,70 @@ SHELL · `tools/review/**`, `tools/checks/tools.mjs`, `tools/sheets.mjs`, `tools
   and up doors (PHYS); every NOT LOCKED number (COMBAT's list, `WAVE_GAP_F`, `REST_HEAL_PCT`) and every R4 look value
   still has no playtest or blind verdict; the enemy sounds were never listened to (captures are muted).
 
+
+## 13. R5 integration: the contract as built (INTEGRATOR, 2026-12-02)
+
+### 13.1 Registry (src/game/rooms/index.js)
+- `ROOMS` = test rooms + hub + every `*_ROOMS` export of the realm indexes (preta, naraka, deva, wheel), each under its own id
+  (`realm/id` when the id is taken). The realm-boss arenas live with their bosses and join here: `coil_chamber`
+  (bosses/divided_coil/arena.js, realm II) and `throne_of_sweet_sleep` (bosses/moha/arena.js, realm III); `mothers_larder` is in
+  preta's index; `hub_of_the_wheel` in rooms/wheel.
+- `RUN_METAS` = realm -> metadata; naraka and deva get their boss rows appended here (`withTemplates`). 23 run templates.
+
+### 13.2 Play scene additions (src/game/scenes/play.js; R4 order of §12.3 kept)
+- Enemies: `createNarakaEnemySystem(opts)` (superset of the realm I system + the Divided Coil) decorated by `attachDeva(enemies)`;
+  `enemies.knows(type)` tells the run composer which types exist (no stand-ins in realms II/III); `isFlyer` reads all three realms' data.
+- Bosses: `createBossHost` (src/game/scenes/boss_host.js) gives one surface for four seams: the Mother (arena runtime `rt.combat`),
+  the Coil (inside the enemy system), Moha (`createMohaFight`, built BEFORE the room runtime because the arena reads `room.boss`)
+  and the Knot (`createKnot`). One tick:
+  `kit.update -> enemies.update -> boss.update -> kit.submit -> enemies.submit -> boss.submit -> kit.resolve -> enemies.afterResolve -> boss.afterResolve`.
+  The kit's `beforePlayerHurt` asks the boss first. The room clears (doors, `room:clear`, the run day's reward) only when
+  `enemies.alive() + boss.alive() === 0`; the Knot holds the room until `x:knot-ending`. `boss.hud(ui, t)` draws the one boss bar
+  (name, HP, 66 / 33 marks) after the HUD. A realm boss's end emits `x:boss-down` (kind, animal): the hub frees the animal once
+  (`freeAnimal`), the Coil sets `flags.coil_killed`.
+- Day 49: `x:knot-ending` 'ordinary' | 'true' pays the Knot's drops into the run and calls `sh.onVictory({ ending })` (game.js:
+  ledger, `endings[kind]++`, first clear); after the credits a 'true' ending enters the hub with `setHubView({ ending: 'true' })`
+  (the dark-out). 'rebirth' goes through `sh.onDeath` (killer "the pull of a bright door").
+- Systems: after `spawnPlayer`, `kit.systems.enterRoom({ run, meta: systemsMeta(save.meta), room, baked, seed, dropBait })` and
+  `kit.setWeapon(player, run.weapon)`; `cfx.setSystems(kit.systems)` once. `systemsMeta(meta)` (exported) = `{ lamps, links: [ids],
+  echo, flags }` from the hub state. The body owns the swap cooldown (play.js no longer decrements `run.swapCd`).
+- Room runtime ctx gains `hits: kit.hits` and `steadyTelegraphs` (a boss arena then runs its boss on the shared hit system).
+- Deva room hazards: `x:room-hazard` (kind, dmg, x, y) -> `kit.hurtPlayer`; `x:affliction` ('deva_drowsiness', n) and
+  `enemies.deva.onDrowsy(n)` -> `kit.systems.pollen(player)` per 20.
+- Hub: dialogue from src/game/hub/dialogue.js with `talkState(meta, hub, npc, rebirth)`; `hub.talks[npc]++` per line. A second
+  Interact in an NPC's zone after their line opens their station panel (`sh.stations`, hosted like `sh.choice`: while open only it
+  steps; commands from menus.js `inputCommand` with 'ok' -> 'confirm', map / skill2 -> 'tab'); trigger `station:rim` opens the Links.
+  `setHubView(hubViewOf(meta))` before baking the hub or the wheel arena; `scene.relight()` re-bakes the hub after a purchase.
+- Audio: `sh.audio.setHeart(hp / maxHp)` every tick; ambience 'naraka_cold' on cold-half days. The heart's floor pool is lavender-grey
+  (0xb8b0d0) on the cold half (LOCK 3.2), NOT LOCKED.
+- Hub arrival after a death: `hero.cue('resurface')`.
+
+### 13.3 Shell (src/game/game.js, save.js, main.js)
+- `registerSystems(SYSTEMS)` at load (src/game/systems/index.js replaces run/systems.js fallbacks except `raiseOffer`).
+- A hub descent: `newRunState(..., { weapon, mask } from the hub loadout)`, then `keepsake`, `vows` from `runModifiers`, then
+  `SYSTEMS.startRun(run, systemsMeta(meta), { rng })` (seeded from the run seed).
+- `onDie` appends to the hub ledger (`recordRun`); `onVictory(o)` takes `{ ending }`.
+- save.js: `meta.hub` (sanitizeHub; default `defaultHub()`; a save without it reads the `hub~NN~` pieces in seenLines).
+- main.js passes `option` to `goto` (run day door).
+- Cheats: `boss-hurt n`, `boss-phase n`, `knot-release`, `meta {...}` (HARNESS.md). `info().shell.play.boss` = `{ kind, alive, ending,
+  bar, mode }`; `info().shell.play.stations` = the open panel.
+
+### 13.4 Ownership added in R5 integration
+- src/game/scenes/boss_host.js (INTEGRATOR). The marked one-line fixes outside the integrator's files: save.js (meta.hub),
+  rooms/hub/hub_room.js (Kaal's trigger), game.js (systems, hub modifiers, ending kind, cheats, music stub removed), main.js (option).
+
+### 13.5 Flow, scenes and engine API added by the R5 builders (merged here by the INTEGRATOR from their contract notes)
+- Flow table (scenes/flow.js): `title --resume--> room` (a saved run on its saved day); `room --cross--> crossing --land--> room` (realm
+  boundaries: days 17, 33, 49); `room --victory--> ending --reborn--> hub`. Scenes `crossing` (scenes/crossing.js) and `ending`
+  (scenes/ending.js: light 60, reflection 140, record + credits 320 ticks) are the run director's.
+- `goto('room', { day, option })` with no room starts a director run on that day; an explicit `room` keeps the R4 behaviour.
+  `info().run` carries `{ seed, option, room, pull, merit, beads, incense, cleared, boons, path, today, plan, systems }`.
+- Save v2: `{ v: 2, meta: { ..., echo, hub }, run: RunState | null }`; the run is saved at every room entry and every reward;
+  v1 migrates (run dropped). The hub's Descent Gate is taken with E only.
+- Audio (AUDIO DIRECTOR): `audio.setHeart(hp01)`, `audio.setCombat(v01)`, `audio.preload(id)`, `audio.whenMusicReady()`,
+  `audio.pump(horizon)`, `music(id, { fade, at })`; `createAudio({ context, noLimiter, format })` for offline renders; tracks.js
+  `musicFor(room)`, `resolveTrack`, `MUSIC_ALIAS` (TRACKS entries are objects: files, loop, xfade, lufs, bpm, adaptive); synth.js
+  `resolveSfxFull`, `pitchVar`. 8 music beds ship in assets/audio/music (.ogg + .m4a).
+- Renderer (RENDER R5): `r.prepareRoom(layers)` (CPU half of setRoom; `setRoom` accepts its result), stats `setRoomMs`,
+  `prepareRoomMs`; look keys `heroRamp`, `lightSize`, `shadowLevelsHi`; QUALITY tiers carry `pcss` (q=high: contact-hardening point
+  shadows). A hero-tagged pixel snaps inside its own hero ramp (heroRamp, while look.heroHi > 0).

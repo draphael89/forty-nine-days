@@ -23,8 +23,17 @@
 // R4-fix run_start (6: idle / land -> run), turn (4: the facing flips on the ground), land_run (3: an
 // air state -> run) and the rest of the skid (run_stop 3,4,5) over the idle when the stop came from
 // speed (skidHold). Any later state change ends a one-shot.
-// States without a clip of their own: let_go -> stillness. skill_cast is authored but NO state
-// reaches it (the controller has no cast state yet: docs/contract-requests.md).
+// R5 (HERO ANIMATOR): the weapons, masks and quiet verbs.
+//   weapon      body.weaponId ('ferry_pole' | 'sickle_moons' | 'millstone') -> puppet.setWeapon; the strings sk1-5,
+//               sk_air, crescent, ml1, ml2, ml_air, grind play on atkT - 1 like atk1-3; while body.throwLive the
+//               sickles are out of the hands (puppet.setEmptyHands).
+//   mask        body.masks[body.maskActive] (SYSTEMS, src/game/systems/masks.js) -> puppet.setMask: drawn over the bone mask.
+//   skill_cast  body.skillId picks the clip (SKILL_CLIP); Hawk's stoop follows body.skillPhase (0-2 crouch + leap,
+//               3 the dive, 4 the landing); the tick is atkT - 1 (external attacks run on the attack clock).
+//   swap_strike atkT - 1.   let_go -> the let_go loop.   resurface: state 'resurface' (stateTicks) or view.cue('resurface').
+//   vault       the pole PLANTS on the floor ahead on clip tick 3 (puppet.plantAt) and holds there through the push-off
+//               and the 8-tick vault_swing over it, until the swing ends or the shaft would have to slide past its reach.
+//   idle        after IDLE_FIDGET.first ticks of idle (then every .every) the 60-tick idle_fidget plays over it.
 //
 // EVENTS (allocation-free, positional):
 //   'player:step'  feetX, feetY, material id      the run clip's footsteps (ticks 0 and 10)
@@ -43,15 +52,27 @@
 
 import { LAYER } from '../engine/render/layers.js';
 import { rampAt } from '../engine/art/palette.js';
-import { HERO, HERO_CLIPS, HEART_LIGHT, createPuppet } from './player/hero/index.js';
+import { HERO, HERO_CLIPS, HEART_LIGHT, createPuppet, POLE_PLANT } from './player/hero/index.js';
+
+/** R5: the worn mask id on the body (SYSTEMS: body.masks[body.maskActive]), or null */
+const wornMask = (b) => (b && b.masks ? b.masks[b.maskActive | 0] ?? null : b?.maskId ?? null);
 
 /** controller / combat state -> clip name */
 export const CLIP_OF = Object.freeze({
   idle: 'idle', run: 'run', skid: 'skid', rise: 'rise', apex: 'apex', fall: 'fall', land: 'land', land_heavy: 'land_heavy',
   wallslide: 'wall_slide', walljump: 'wall_jump', doublejump: 'double_jump', dash: 'dash', plunge: 'plunge_fall', plunge_land: 'plunge_land',
-  hurt: 'hurt', stillness: 'stillness', let_go: 'stillness',
+  hurt: 'hurt', stillness: 'stillness', let_go: 'let_go',
   atk1: 'atk1', atk2: 'atk2', atk3: 'atk3', air_attack: 'air_atk', vault: 'vault', dead: 'death', skill_cast: 'skill_cast',
+  // R5
+  sk1: 'sk1', sk2: 'sk2', sk3: 'sk3', sk4: 'sk4', sk5: 'sk5', sk_air: 'sk_air', crescent: 'crescent',
+  ml1: 'ml1', ml2: 'ml2', ml_air: 'ml_air', grind: 'grind', swap_strike: 'swap_strike', resurface: 'resurface',
 });
+/** R5: body.skillId -> the skill_cast clip (stoop is phase-driven, see update) */
+export const SKILL_CLIP = Object.freeze({ gore: 'skill_gore', wayside_lamp: 'skill_lamp', mimic: 'skill_mimic', gaff: 'skill_gaff', closed_lotus: 'skill_lotus', stoop: 'skill_stoop' });
+/** R5: the idle fidget's first showing and its repeat, ticks of unbroken idle (NOT LOCKED: no number in the lock) */
+export const IDLE_FIDGET = Object.freeze({ first: 360, every: 600 });
+/** R5: the Vault's plant: px ahead of the feet where the tip goes in; ticks the swing over it lasts (= vault_swing) */
+export const VAULT_PLANT = Object.freeze({ ahead: 15, swing: 8 });
 /** Every clip the state machine can select (the R3 name, kept). */
 export const HERO_STATE_CLIPS = HERO_CLIPS;
 
@@ -59,8 +80,9 @@ export const HERO_STATE_CLIPS = HERO_CLIPS;
 const TICK_SRC = Object.freeze({
   skid: 1, apex: 1, land: 1, land_heavy: 1, walljump: 1, doublejump: 1, dash: 1, plunge_land: 1, hurt: 1, skill_cast: 1,
   atk1: 2, atk2: 2, atk3: 2, air_attack: 2, dead: 3,
+  sk1: 2, sk2: 2, sk3: 2, sk4: 2, sk5: 2, sk_air: 2, crescent: 2, ml1: 2, ml2: 2, ml_air: 2, grind: 2, swap_strike: 2, skill_cast: 2, resurface: 1,
 });
-const GROUNDED_CLIPS = new Set(['idle', 'run', 'skid', 'land', 'land_heavy', 'stillness', 'dash_out', 'plunge_land', 'atk1', 'atk2', 'atk3', 'run_start', 'turn', 'land_run']);
+const GROUNDED_CLIPS = new Set(['let_go', 'idle_fidget', 'sk1', 'sk2', 'sk3', 'sk4', 'sk5', 'ml1', 'ml2', 'grind', 'swap_strike', 'idle', 'run', 'skid', 'land', 'land_heavy', 'stillness', 'dash_out', 'plunge_land', 'atk1', 'atk2', 'atk3', 'run_start', 'turn', 'land_run']);
 /** R4-fix: the states a facing flip plays the 4-tick turn over, and the states a run start / running landing come from */
 const TURN_STATES = new Set(['idle', 'run', 'skid']), STAND_STATES = new Set(['idle', 'stillness', 'land', 'land_heavy']), AIR_STATES = new Set(['fall', 'apex', 'rise', 'doublejump', 'walljump']);
 /** DESIGN_LOCK player.tuning.hit_flash.player_red_rim_f and the rim's colour (ui.hp_red step 2) */
@@ -82,6 +104,7 @@ export function createHeroView(deps) {
   /** @type {any} */ let snap = null;
   let sinceLand = 99, dirty = true, flash = 0, steps = 0, over = '', overLeft = 0, hpFrac = 1, still = false, lastState = 'idle', hurtSeen = -1, hurtAge = 99;
   let lastFacing = 1, skidFrom = 0, skidShown = 0, lastSpeed = 0;
+  let idleT = 0, swingT = 0, landT = 0;
   /** @type {any} */ let body = null;
   /** @type {any} */ let map = null;
 
@@ -102,7 +125,8 @@ export function createHeroView(deps) {
     /** a new body / room: restart the puppet and its cloth deterministically */
     reset(b, m) {
       body = b; map = m; pup.reset(); sinceLand = 99; dirty = true; steps = 0; over = ''; overLeft = 0; lastState = 'idle'; flash = 0; hurtSeen = b.hurtTick ?? -1; hurtAge = 99;
-      lastFacing = b.facing < 0 ? -1 : 1; skidFrom = 0; skidShown = 0; lastSpeed = 0;
+      lastFacing = b.facing < 0 ? -1 : 1; skidFrom = 0; skidShown = 0; lastSpeed = 0; idleT = 0; swingT = 0; landT = 0;
+      pup.setWeapon(b.weaponId ?? 'ferry_pole'); pup.setMask(wornMask(b)); pup.setEmptyHands(false);
       // R4-fix (motion critic 19): pose the puppet once now, with no events and no clip time spent. Before the first
       // tick the pose was the empty one (pelvis on the pivot), so a paused boot frame drew the hero half in the floor.
       ctx.vx = 0; ctx.vy = 0; ctx.facing = lastFacing; ctx.worldX = b.x + 6; ctx.worldY = b.y + 28; ctx.landTicks = 99; ctx.tick = 0; ctx.grounded = true;
@@ -113,8 +137,22 @@ export function createHeroView(deps) {
       body = b;
       const st = b.state, prevClip = pup.name;
       let want = CLIP_OF[st] ?? 'idle', src = TICK_SRC[st] ?? 0;
+      // R5: what the hands hold and the face wears
+      pup.setWeapon(b.weaponId ?? 'ferry_pole'); pup.setMask(wornMask(b)); pup.setEmptyHands(!!b.throwLive && b.weaponId === 'sickle_moons');
       if (st === 'plunge' && b.plungePhase === 1) want = 'plunge_hang';
-      else if (st === 'vault') { if (b.atk) src = 2; else want = 'vault_fly'; }
+      else if (st === 'vault') {
+        if (b.atk) { src = 2; swingT = 0; }
+        else if (swingT < VAULT_PLANT.swing && pup.planted()) { want = 'vault_swing'; src = 4; swingT++; }
+        else { want = 'vault_fly'; pup.unplant(); }
+      } else if (st === 'skill_cast') {
+        const sk = b.skillId ?? '';
+        want = SKILL_CLIP[sk] ?? 'skill_cast';
+        if (sk === 'stoop') {
+          const ph = b.skillPhase | 0;
+          if (ph === 3) { want = 'skill_stoop_dive'; src = 0; landT = 0; } else if (ph >= 4) { want = 'land_heavy'; src = 5; landT++; }
+        }
+      }
+      if (st !== 'vault' && pup.planted()) pup.unplant();
       // a hit: count its own ticks (a second hit while still in 'hurt' restarts the recoil; combat's hurtTick marks
       // each hit, the controller alone only has the state change) and kick the recoil spring away from the blow
       const newHit = b.hurtTick !== undefined ? b.hurtTick !== hurtSeen : (st === 'hurt' && lastState !== 'hurt');
@@ -150,10 +188,19 @@ export function createHeroView(deps) {
         // attack showed frame 0 again for the tick before landing)
         else if (src === 2) { const at = (b.atkT | 0) - 1; pup.setTick(at >= 0 || pup.name !== prevClip ? at : pup.clip.length - 1); }
         else if (src === 3) pup.setTick((b.deadTicks ?? b.stateTicks) | 0);
+        else if (src === 4) pup.setTick(swingT - 1);
+        else if (src === 5) pup.setTick(landT - 1);
       }
+      // R5: the Vault's plant, from the clip's plant key (tick 3) on: the tip goes into the floor ahead of the feet
+      if (st === 'vault' && b.atk && pup.name === 'vault' && pup.tick >= 3 && !pup.planted()) pup.plantAt(b.x + 6 + pup.facing * VAULT_PLANT.ahead, b.y + 28);
+      // R5: the idle fidget after a long idle (an overlay like the transitions; any other state resets the count)
+      if (st === 'idle' && !over) { idleT++; if (idleT === IDLE_FIDGET.first || (idleT > IDLE_FIDGET.first && (idleT - IDLE_FIDGET.first) % IDLE_FIDGET.every === 0)) { over = 'idle_fidget'; overLeft = HERO_CLIPS.idle_fidget.length; pup.play('idle_fidget', undefined, true); } }
+      else if (st !== 'idle') idleT = 0;
       sinceLand = b.landed ? 0 : Math.min(99, sinceLand + 1);
       ctx.vx = b.vx; ctx.vy = b.vy; ctx.facing = b.facing < 0 ? -1 : 1; ctx.worldX = b.x + 6; ctx.worldY = b.y + 28; ctx.landTicks = sinceLand; ctx.tick = tick; ctx.grounded = !!b.grounded;
       pup.update(ctx, onEvent);
+      // R5: a plant the shaft can no longer reach lets go (the body has risen past the pole)
+      if (pup.planted() && pup.plantReach > POLE_PLANT.slideMax + 1) pup.unplant();
       // R4-fix (combat-feel): the hero's hit flash is the 4 f RED RIM of DESIGN_LOCK hit_flash.player_red_rim_f, not
       // the enemies' white (hit_flash.enemy_white_f); `flash` now means "rim on"
       flash = st === 'hurt' && hurtAge < HURT_RIM_F ? 1 : 0;
@@ -180,7 +227,13 @@ export function createHeroView(deps) {
       heart.radius = HEART_LIGHT.radiusLow + (HEART_LIGHT.radiusFull - HEART_LIGHT.radiusLow) * k;
       heart.intensity = HEART_LIGHT.intensity * (still ? HEART_LIGHT.stillnessMult : 1) * pup.pose.emis[heartPart];
     },
-    info: () => ({ anim: pup.name, frame: pup.frame(), clipTick: Math.max(0, pup.tick - 1), steps }),
+    info: () => ({ anim: pup.name, frame: pup.frame(), clipTick: Math.max(0, pup.tick - 1), steps, weapon: pup.weapon(), mask: pup.mask(), planted: pup.planted() }),
+    /**
+     * R5: play a one-shot over whatever the body does (it ends early on any state change, like the transitions).
+     * 'resurface' (the rebirth on the Shore: call it on the first tick of a rebirth arrival) or 'idle_fidget'.
+     * @param {string} name
+     */
+    cue(name) { if (!HERO_CLIPS[name]) return false; over = name; overLeft = HERO_CLIPS[name].length; pup.play(name, 0, true); return true; },
     /**
      * INTEGRATOR R4 (contract request COMBAT -> HERO, seam 2): the CURRENT pose rasterised on demand into a
      * snapshot buffer of the rig's size (never flashed), for fx.setHero: afterimages and the death dissolve

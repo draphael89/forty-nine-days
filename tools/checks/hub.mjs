@@ -3,7 +3,7 @@
 // passes, the check itself is broken and this file fails (game-agent-harness locked practice).
 //   node tools/checks/hub.mjs            [--dump out/hub]  writes the CPU albedo composites it measures
 
-import { writeFileSync, mkdirSync } from 'node:fs';
+import { writeFileSync, mkdirSync, readFileSync } from 'node:fs';
 import { parseRoom } from '../../src/engine/world/room.js';
 import { validateRoom } from '../../src/engine/world/validate.js';
 import { bakeRoom } from '../../src/engine/world/bake.js';
@@ -20,6 +20,16 @@ import { nicheList, nicheFlame } from '../../src/game/art/hub/struct.js';
 import { HUB_ART } from '../../src/game/art/hub/props.js';
 import { G } from '../../src/game/art/hub/kit.js';
 import { encodePng } from '../png.mjs';
+// R5 HUB STATIONS: station logic, the hub state in the save, the dialogue
+import * as HD from '../../src/game/hub/data.js';
+import { defaultHub, readHub, writeHub, nichesLit, linksCut, vowWeight, runModifiers } from '../../src/game/hub/state.js';
+import * as ST from '../../src/game/hub/stations.js';
+import { LINES, LINE_COUNTS, pickLine, fillLine, talkState } from '../../src/game/hub/dialogue.js';
+import { MEMORIES } from '../../src/game/hub/memories.js';
+import { setHubView, hubViewOf } from '../../src/game/hub/view.js';
+import { LIGHT_ORDER } from '../../src/game/art/hub/struct.js';
+import { RIM, alcoveX } from '../../src/game/art/hub/rim.js';
+import { createSaveStore, memoryStorage, defaultSave } from '../../src/game/save.js';
 
 let failed = 0;
 const pass = (name, detail) => console.log(`PASS ${name}${detail ? ` — ${detail}` : ''}`);
@@ -244,6 +254,203 @@ const share = (top, f) => { let n = 0; for (let i = 0; i < top.length; i++) if (
   // 3-7 Hz clock = a new shape every 9-20 ticks, one in four repeats: 240 ticks hold 8-22 visible changes; a still flame (0) must fail
   else if (!flickerOk(a.changes) || flickerOk(0)) fail('hub-runtime', `flame 0 changed shape ${a.changes} times in 240 ticks (3-7 Hz allows 6-27)`);
   else pass('hub-runtime', `240 ticks: ${a.calls} draw calls hash ${a.h.toString(16)} twice, seed control differs; mist ${moved} px; flame 0 changed ${a.changes}x (3-7 Hz); ${a.info.flames} flames, ${a.info.pennants} pennants on ${a.info.strings} strings`);
+}
+
+// ==== R5 HUB STATIONS ==================================================================================
+const LOCKJ = JSON.parse(readFileSync(new URL('../../docs/design/DESIGN_LOCK.json', import.meta.url), 'utf8'));
+
+// ---- 9. every station number mirrors DESIGN_LOCK (the JSON wins) ---------------------------------------
+{
+  /** @returns {string[]} differences between a data module (shape of src/game/hub/data.js) and the lock */
+  const diff = (D) => {
+    const out = [], J = LOCKJ, eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+    const lamps = J.meta_upgrades.filter((u) => u.station === 'wen_lamps'), links = J.meta_upgrades.filter((u) => u.station === 'rim_walk');
+    if (lamps.length !== D.LAMPS.length) out.push(`lamps ${D.LAMPS.length} vs ${lamps.length}`);
+    lamps.forEach((u, i) => { const d = D.LAMPS[i]; if (!d || d.id !== u.id || d.ranks !== u.ranks || !eq(d.cost_merit, u.cost_merit) || d.per_rank !== u.per_rank) out.push(`lamp ${u.id}`); });
+    if (links.length !== D.LINKS.length) out.push(`links ${D.LINKS.length} vs ${links.length}`);
+    links.forEach((u, i) => { const d = D.LINKS[i]; if (!d || d.id !== u.id || d.image !== u.image || d.effect !== u.effect || !eq(d.cost, u.cost)) out.push(`link ${u.id}`); });
+    J.vows.forEach((v, i) => { const d = D.VOWS[i]; if (!d || d.id !== v.id || d.ranks !== v.ranks || d.weight_per_rank !== v.weight_per_rank || d.effect !== v.effect) out.push(`vow ${v.id}`); });
+    if (J.vows.length !== D.VOWS.length) out.push('vow count');
+    if (D.VOW_RULES.max_weight !== J.vow_rules.max_weight || D.VOW_RULES.unlock !== J.vow_rules.unlock || D.VOW_RULES.reward !== J.vow_rules.reward) out.push('vow_rules');
+    if (!J.vow_rules.reward.includes(`${D.VOW_MERIT_PER_WEIGHT} x Weight`)) out.push('vow merit per weight');
+    J.keepsakes.forEach((k, i) => { const d = D.KEEPSAKES[i]; if (!d || d.id !== k.id || d.effect !== k.effect) out.push(`keepsake ${k.id}`); });
+    if (J.keepsakes.length !== D.KEEPSAKES.length) out.push('keepsake count');
+    J.npcs.forEach((n, i) => { const d = D.NPCS[i]; if (!d || d.id !== n.id || d.name !== n.name || !eq(d.size_px, n.size_px) || (n.arc_memory ?? null) !== (d.arc_memory ?? null)) out.push(`npc ${n.id}`); });
+    if (D.NPC_RULES.relationship_max !== J.npc_rules.relationship_max || !eq(D.NPC_RULES.bead_at, J.npc_rules.bead_at) || D.NPC_RULES.gift !== J.npc_rules.gift) out.push('npc_rules');
+    J.weapons.filter((w) => w.status !== 'cut-first').forEach((w, i) => { const d = D.WEAPONS[i]; if (!d || d.id !== w.id || !eq(d.unlock ?? null, w.unlock ?? null) || !eq(d.aspects, w.aspects)) out.push(`weapon ${w.id}`); });
+    J.masks.forEach((m, i) => { const d = D.MASKS[i]; if (!d || d.id !== m.id || d.unlock !== m.unlock || d.name !== m.name) out.push(`mask ${m.id}`); });
+    if (J.hub.lamps_lit_at_start !== D.HUB_TUNING.lamps_at_start) out.push('lamps_lit_at_start');
+    return out;
+  };
+  const now = diff(HD);
+  const bad = diff({ ...HD, LAMPS: HD.LAMPS.map((l, i) => (i === 3 ? { ...l, cost_merit: [20, 40, 60, 81] } : l)) });
+  const bad2 = diff({ ...HD, VOW_RULES: { ...HD.VOW_RULES, max_weight: 25 } });
+  if (!bad.length || !bad2.length) fail('stations-data-match-lock', 'CONTROL PASSED: a mutated Fortune cost or Weight cap was not caught');
+  else if (now.length) fail('stations-data-match-lock', now.join('; '));
+  else pass('stations-data-match-lock', `${HD.LAMPS.length} Lamps (${HD.LAMP_RANKS_TOTAL} ranks), ${HD.LINKS.length} Links, ${HD.VOWS.length} Vows, ${HD.KEEPSAKES.length} keepsakes, 5 NPCs, 3 weapons, 6 masks equal the JSON; mutated-cost and Weight-25 controls caught`);
+}
+
+// ---- 10. the hub state survives the REAL save store (save.js drops unknown meta keys) ------------------
+{
+  const problems = [];
+  const store = createSaveStore({ storage: memoryStorage(), key: 'hubcheck' });
+  const s = defaultSave(); s.meta.merit = 2000; s.meta.beads = 9; s.meta.incense = 5; s.meta.runs = 3; s.meta.seenLines = ['wen_first', 'bo_first'];
+  const h = readHub(s.meta);
+  for (const id of ['steady_flame', 'steady_flame', 'fortune', 'kinship']) ST.buyLamp(s.meta, h, id);
+  ST.cutLink(s.meta, h, 0); ST.cutLink(s.meta, h, 1); ST.unlockWeapon(s.meta, h, 'millstone'); ST.forgeAspect(s.meta, h, 'millstone'); ST.chooseWeapon(s.meta, h, 'millstone', 0);
+  ST.gift(s.meta, h, 'bo'); ST.takeKeepsake(s.meta, h, 'cracked_bowl'); ST.recordRun(s.meta, h, { day: 12, realm: 'preta', by: 'the Mother of Hunger' });
+  writeHub(s.meta, h);
+  store.save(s);
+  const back = store.load(), h2 = readHub(back.meta);
+  const key = (x) => JSON.stringify({ ...x, v: 0 });
+  if (key(h2) !== key(h)) problems.push('the hub state read back differs from the one written');
+  if (back.meta.lampsLit !== 11) problems.push(`meta.lampsLit ${back.meta.lampsLit} (7 + 4 ranks = 11)`);
+  if (!back.meta.seenLines.includes('wen_first')) problems.push('the dialogue seen-list lost its lines');
+  // control: a hub written ONLY as meta.hub (no seenLines pieces) is lost by the real save.js today. If this control
+  // ever stops failing, save.js keeps meta.hub and the seenLines fallback can go (contract request R5 HUB -> SHELL).
+  const c = defaultSave(); const ch = defaultHub(); ch.links = 7; c.meta.hub = ch; store.save(c);
+  const lost = readHub(store.load().meta).links !== 7;
+  // control 2: a missing piece must not decode into a half state
+  const pieces = back.meta.seenLines.filter((x) => x.startsWith('hub~')); const torn = readHub({ seenLines: [pieces[0], ...pieces.slice(2)] });
+  const keepsHub = !lost;      // informational: save.js keeping meta.hub is the requested fix, not a failure
+  if (torn.links !== 0) problems.push('CONTROL PASSED: a torn piece list decoded into a partial state');
+  if (problems.length) fail('hub-save-roundtrip', problems.join('; '));
+  else pass('hub-save-roundtrip', `${pieces.length} pieces in seenLines survive createSaveStore + memoryStorage byte-equal (lamps, links, rack, loadout, gift, keepsake, ledger); lampsLit 11; ${keepsHub ? 'save.js now keeps meta.hub (the seenLines fallback can go)' : 'a meta.hub-only write is lost by save.js today (why the fallback exists)'}; torn-piece control decodes to fresh`);
+}
+
+// ---- 11. station rules: costs, refunds, order, caps, once-per-run, beads, unlocks ---------------------
+{
+  const p = [];
+  const meta = defaultSave().meta; meta.merit = 0; meta.runs = 1;
+  const h = defaultHub();
+  if (ST.buyLamp(meta, h, 'steady_flame').ok) p.push('a lamp was bought with 0 Merit (control)');
+  meta.merit = 60;
+  if (!ST.buyLamp(meta, h, 'steady_flame').ok || meta.merit !== 40 || h.lamps.steady_flame !== 1) p.push('Steady Flame 1 did not cost 20');
+  if (!ST.buyLamp(meta, h, 'steady_flame').ok || meta.merit !== 0) p.push('Steady Flame 2 did not cost 40');
+  if (!ST.refundLamp(meta, h, 'steady_flame').ok || meta.merit !== 40 || h.lamps.steady_flame !== 1) p.push('re-light did not return the top rank (40)');
+  meta.merit = 99999; for (const l of HD.LAMPS) for (let r = 0; r < l.ranks + 2; r++) ST.buyLamp(meta, h, l.id);
+  if (nichesLit(h) !== 7 + HD.LAMP_RANKS_TOTAL) p.push(`all lamps light ${nichesLit(h)} niches`);
+  const before = meta.merit; ST.refundAllLamps(meta, h); if (meta.merit - before !== 2120 - 0 && meta.merit - before !== LOCKJ.meta_upgrades.filter((u) => u.station === 'wen_lamps').reduce((n, u) => n + u.cost_merit.reduce((a, b) => a + b, 0), 0)) p.push(`re-lighting all returned ${meta.merit - before}`);
+  if (nichesLit(h) !== 7) p.push('after re-lighting all, more than 7 niches burn');
+  // links in order, 1 Bead each
+  meta.beads = 1;
+  if (ST.cutLink(meta, h, 2).ok) p.push('Link 3 was cut before Link 1 (control)');
+  if (!ST.cutLink(meta, h, 0).ok || meta.beads !== 0) p.push('Link 1 did not cost a Bead');
+  if (ST.cutLink(meta, h, 1).ok) p.push('Link 2 was cut with no Bead (control)');
+  // Aspects need Link 2
+  meta.beads = 5; if (ST.forgeAspect(meta, h, 'ferry_pole').ok) p.push('an Aspect was forged before Link 2 (control)');
+  ST.cutLink(meta, h, 1); if (!ST.forgeAspect(meta, h, 'ferry_pole').ok) p.push('no Aspect after Link 2');
+  // masks
+  if (ST.fitMask(meta, h, 'monkey').ok) p.push('Monkey fitted before Link 3 (control)');
+  ST.cutLink(meta, h, 2); if (!ST.fitMask(meta, h, 'monkey').ok) p.push('Monkey refused after Link 3');
+  if (ST.fitMask(meta, h, 'fisher').ok) p.push('Fisher fitted at Tsel 0 (control)');
+  // vows: closed before the first clear, Weight never over 24
+  if (ST.setVow(meta, h, 'hunger', 1).ok) p.push('a Vow before the first clear (control)');
+  meta.clears = 1;
+  for (const v of HD.VOWS) ST.setVow(meta, h, v.id, v.ranks);
+  if (vowWeight(h) > 24) p.push(`Weight ${vowWeight(h)} > 24`);
+  if (vowWeight(h) < 20) p.push(`Weight only reached ${vowWeight(h)}`);
+  // gifts: once per NPC per run; Beads at 5 and 10; the shelf grows one per gift
+  meta.incense = 30; meta.beads = 0; const shelf0 = h.keepsakes;
+  if (!ST.gift(meta, h, 'tsel').ok) p.push('first gift refused');
+  if (ST.gift(meta, h, 'tsel').ok) p.push('a second gift in the same run was taken (control)');
+  for (let r = 2; r <= 12; r++) { meta.runs = r; ST.gift(meta, h, 'tsel'); }
+  if (meta.relationships.tsel !== 10) p.push(`Tsel at ${meta.relationships.tsel} after 12 runs of gifts (cap 10)`);
+  if (meta.beads !== 2) p.push(`${meta.beads} Beads from Tsel's arc (one at 5, one at 10)`);
+  if (h.keepsakes !== Math.min(10, shelf0 + 10)) p.push(`shelf ${h.keepsakes} after 10 gifts`);
+  if (!ST.fitMask(meta, h, 'fisher').ok) p.push('Fisher refused at Tsel 5+');
+  if (ST.gift(meta, h, 'yid').ok) p.push('the Mirror took a gift (control)');
+  const mods = runModifiers(meta, h);
+  if (mods.maxHp !== (h.lamps.steady_flame * 10) + (linksCut(h) >= 4 ? 20 : 0)) p.push(`runModifiers maxHp ${mods.maxHp}`);
+  if (p.length) fail('stations-rules', p.join('; '));
+  else pass('stations-rules', `Lamp costs/re-light exact (all ${HD.LAMP_RANKS_TOTAL} ranks: ${7 + HD.LAMP_RANKS_TOTAL} niches, see contract note: 49 is unreachable from the lock), Links in order, Aspects after Link 2, mask unlocks, Weight capped ${vowWeight(h)} <= 24, one gift a run, Beads at 5 and 10, shelf +1 a gift; 7 controls refused`);
+}
+
+// ---- 12. dialogue: >= 12 lines each, boss / fast / arc coverage, it evolves, respect scan --------------
+{
+  const p = [];
+  for (const [npc, n] of Object.entries(LINE_COUNTS)) if (n < 12) p.push(`${npc} has ${n} lines`);
+  const base = (o = {}) => ({ deaths: 5, last_killer: 'a Needle-Neck', last_realm: 'preta', last_day: 11, relationship: 0, links_cut: 0, flags: {}, rebirth: true, runs: 5, clears: 0, talks: 0, freed: 0, ...o });
+  const ALL = ['wen', 'kaal', 'tsel', 'bo', 'yid'];
+  for (const npc of ALL) {
+    for (const [boss, killer] of [['mother', 'the Mother of Hunger'], ['coil', 'the Divided Coil'], ['moha', 'Moha, the Sleeping Sovereign'], ['knot', 'the Knot']]) {
+      const L = pickLine(npc, base({ last_killer: killer }), []); if (!L || L.id !== `${npc}_${boss}`) p.push(`${npc}: death to ${killer} plays ${L?.id}`);
+    }
+    const f = pickLine(npc, base({ last_day: 5 }), [`${npc}_death1`]); if (!f || !/fast/.test(f.id)) p.push(`${npc}: a day-5 death plays ${f?.id}, not the fast line`);
+    // the arc: ten steps (people on relationship, Yid on links)
+    const arc = LINES.filter((l) => l.npc === npc && /^(arc|mem)/.test(l.id.split('_')[1] ?? ''));
+    if (arc.length < 10) p.push(`${npc}: arc of ${arc.length} steps`);
+    // it evolves: walk 30 deaths, relationship / links rising, each line marked seen; count distinct lines heard
+    const seen = [], heard = new Set();
+    for (let d = 0; d < 30; d++) {
+      const s = base({ deaths: d, relationship: Math.min(10, d >> 1), links_cut: Math.min(12, d >> 1), last_day: 8 + (d % 30), talks: d, last_killer: d % 7 === 3 ? 'the Mother of Hunger' : 'a Lantern Moth' });
+      const L = pickLine(npc, s, seen); if (!L) { p.push(`${npc}: no line at death ${d}`); break; }
+      heard.add(L.id); if (L.once) seen.push(L.id);
+      const txt = fillLine(L.text, { ...s, lamps: 9 }); if (/\{\w+\}/.test(txt)) p.push(`${npc}: unfilled placeholder in ${L.id}`);
+    }
+    if (heard.size < 12) p.push(`${npc}: only ${heard.size} different lines over 30 visits`);
+  }
+  // control: a frozen picker (always the first matching line) must fail the evolution measure
+  const frozen = new Set(); for (let d = 0; d < 30; d++) frozen.add(LINES.find((l) => l.npc === 'wen').id);
+  if (frozen.size >= 12) p.push('CONTROL PASSED: a frozen picker counted as evolving');
+  // respect rules (WORLD_BIBLE §13): no deity, no real mantra or liturgy named in any line or memory
+  const BAN = /\b(buddha|yama|bodhisattva|mantra|om mani|padme|sutra|lama|vajra|dorje|phurba|kapala|thodol|tara|avalokit|amitabha|god of)\b/i;
+  const texts = [...LINES.map((l) => l.text), ...MEMORIES.flatMap((m) => [m.title, m.diorama, ...m.lines])];
+  const hits = texts.filter((t) => BAN.test(t));
+  if (hits.length) p.push(`respect scan: ${hits.slice(0, 2).join(' | ')}`);
+  if (!BAN.test('the Yama of the river')) p.push('CONTROL PASSED: the respect scan missed a planted name');
+  if (MEMORIES.length !== 12 || MEMORIES.some((m) => m.lines.length < 6 || m.lines.length > 10)) p.push('memories must be 12 vignettes of 6-10 lines');
+  const ts = talkState({ deaths: 2, relationships: { wen: 3 }, flags: {} }, defaultHub(), 'wen'); if (ts.relationship !== 3 || ts.links_cut !== 0) p.push('talkState');
+  if (p.length) fail('hub-dialogue', p.slice(0, 8).join('; '));
+  else pass('hub-dialogue', `${Object.entries(LINE_COUNTS).map(([k, v]) => `${k} ${v}`).join(', ')} lines; each NPC answers 4 boss killers + the fast death, a 10-step arc, >= 12 different lines over 30 visits; 12 memories; respect scan clean, planted control caught; frozen-picker control fails`);
+}
+
+// ---- 13. what the hub SHOWS of progress: niches by Lamp ranks, alcoves by Links, the Rim Walk, the ending ------------
+{
+  const p = [];
+  const vr = validateRoom(room), at = (tx, ty) => vr.reached[ty * vr.W + tx + 1];
+  if (!at(30, 10) || !at(41, 18) || !at(31, 14)) p.push('the Rim Walk (row 11) or its ledges are not reachable');
+  if (!room.markers.some((m) => m.id === 'station:rim') || !room.markers.some((m) => m.id === 'npc:tsel')) p.push('triggers station:rim / npc:tsel missing');
+  const flamePx = (b) => { const bk = b.layers.find((L) => L.layer === LAYER.BACK).buf; let n = 0; for (let i = 0; i < bk.w * bk.h; i++) if (bk.color[i * 4 + 3] === MAT.FLAME) n++; return n; };
+  const lit = (n) => nicheList(SEED, n).filter((x) => x.lit).length;
+  for (const n of [7, 20, 30, 49]) if (lit(n) !== n) p.push(`${n} lamps light ${lit(n)} niches`);
+  if (new Set(LIGHT_ORDER).size !== 48) p.push('LIGHT_ORDER is not the 48 wall niches');
+  // at 49 lamps the room still fits the 32-light frame (with the forge, moon, heart, NPC lights to spare)
+  setHubView({ lamps: 49, links: 0xfff });
+  const full = dress(ford, SEED);
+  const nLights = full.baked.lights.length;
+  if (nLights > 24) p.push(`${nLights} baked lights at 49 lamps (the frame holds 32; the runtime adds ~8)`);
+  setHubView({ lamps: 30 }); const mid = flamePx(dress(ford, SEED).baked); setHubView({ lamps: 49, links: 0xfff });
+  // (a few niches sit behind the banner and the lift ropes, so the painted count is a little under 2 per lamp)
+  if (!(flamePx(full.baked) >= 2 * 44 + 6 && flamePx(full.baked) > mid && mid > 20)) p.push(`${flamePx(full.baked)} flame px at 49 lamps, ${mid} at 30`);
+  // alcoves: a cut Link's recess turns warm (butter_lamp), an uncut one stays cold
+  const warmAt = (b, i) => { const bk = b.layers.find((L) => L.layer === LAYER.BACK).buf, x = alcoveX(i) + 3, y = RIM.FLOOR - 8; const c = bk.colorAt(x, y); return RAMPS['hub.butter_lamp'].includes(c); };
+  setHubView({ lamps: 7, links: 0b101 });
+  const some = dress(ford, SEED).baked;
+  if (!warmAt(some, 0) || warmAt(some, 1) || !warmAt(some, 2)) p.push('alcove recesses do not follow the Links mask (0b101)');
+  // control: with no Link cut, alcove 0 must read cold
+  setHubView({});
+  const none = dress(ford, SEED).baked;
+  const ctl = warmAt(none, 0);
+  // the true ending: lamps go out one by one on the runtime's clock, deterministically; NPCs leave in turn
+  const runEnd = (ending, ticks) => {
+    setHubView({ lamps: 30, ending });
+    const d = dress(ford, SEED), regions = new Map();
+    const r = { atlas: { add: (k) => { const g = { k, id: regions.size + 1 }; regions.set(k, g); return g; } }, sprite() {}, rect() {}, light() {} };
+    const rt = createHubRuntime({ renderer: r, room: d.room, baked: d.baked, seed: SEED });
+    for (let t = 1; t <= ticks; t++) { rt.update(1 / 60, t, null); rt.draw(r, t, { x: 0, y: 184 }, null); }
+    const lampI = d.baked.lights.filter((l) => l.kind === 'lamp').reduce((a, l) => a + l.intensity, 0);
+    return { info: rt.info(), lampI };
+  };
+  const e1 = runEnd('true', 900), e2 = runEnd('true', 900), e0 = runEnd(null, 900);
+  setHubView({});
+  if (!e1.info.ending || e1.info.ending.lampsOut !== Math.floor(899 / 40) || JSON.stringify(e1.info) !== JSON.stringify(e2.info)) p.push(`ending: ${JSON.stringify(e1.info.ending)} (lamps out every 40 ticks, deterministic)`);
+  if (!(e1.lampI < e0.lampI * 0.6)) p.push(`ending: the lamp light fell only ${e0.lampI.toFixed(2)} -> ${e1.lampI.toFixed(2)}`);
+  if (JSON.stringify(e1.info.ending?.gone) !== '["wen","kaal"]') p.push(`ending: gone ${JSON.stringify(e1.info.ending?.gone)} at 900 ticks (Wen, then Kaal)`);
+  if (e0.info.ending !== null) p.push('a hub without the ending started the dark-out (control)');
+  if (ctl) fail('hub-progress', 'CONTROL PASSED: alcove 0 read warm with no Link cut');
+  else if (p.length) fail('hub-progress', p.join('; '));
+  else pass('hub-progress', `niches follow Lamp ranks (7/20/30/49), ${nLights} baked lights and ${flamePx(full.baked)} flame px at 49 lamps (${mid} at 30); alcoves follow the Links mask (uncut control cold); Rim Walk + ledges reachable; the true-ending dark-out puts out ${e1.info.ending.lampsOut} lamps in 900 ticks, Wen and Kaal gone, deterministic; no-ending control idle`);
 }
 
 process.exit(failed ? 1 : 0);

@@ -1,0 +1,84 @@
+// DevaEnemy: the shared Enemy class (../enemy.js) carrying realm III data. Owner: DEVA enemy + boss
+// builder (R5). DOM-free.
+//
+// Why a subclass with a re-init (the same move as ../naraka/entity.js): ../enemy.js looks its numbers
+// up in ../data.js (ENEMY_DATA and TUNING, frozen, realm I only) and ../system.js only spawns the types
+// in its frozen BEHAVIOURS. Neither file is this builder's. The constructor lets the base build itself
+// as a placeholder, then swaps in the deva data, body, seeded stream and behaviour. Every method,
+// reaction and hook of the base class is inherited, so a framework fix reaches these enemies too.
+// A registration seam in the framework would remove the re-init (contract request R5 DEVA).
+//
+// Additions over the base:
+//   - sys.fx is pointed at the deva pool (fx.js) while this enemy updates or takes a hit, so a struck
+//     deva sheds gold leaf and petals, never the realm I bone and ember chips;
+//   - play(name): when `this.alt` names a clip suffix ('_p': the Sentinel's peeled gold) and the art
+//     has that clip, the suffixed clip plays (the base class's own hurt / stagger / death included);
+//   - beh.onHitTaken(e, hit, world): after the base reaction (status hooks: scatter, grounding);
+//   - beh.always(e, world): every tick after the base tick, in EVERY state (hurt, stagger, dead included).
+
+import { Mover } from '../../../engine/phys/mover.js';
+import { createRng, hash4, hashString } from '../../../engine/core/rng.js';
+import { Enemy } from '../enemy.js';
+import { ELITE } from '../data.js';
+import { DEVA_DATA, DEVA_TUNING } from './data.js';
+
+const PLACEHOLDER = 'needle_neck', NO_BEH = Object.freeze({ update() {} });
+
+export class DevaEnemy extends Enemy {
+  /**
+   * @param {any} sys the shared enemy system (sys.deva = the deva layer, see index.js)
+   * @param {string} type key of DEVA_DATA @param {any} beh behaviour
+   * @param {{ id: number, x: number, y: number, seed: number, elite?: boolean, trait?: string, facing?: number, wave?: number, hpMult?: number }} o
+   */
+  constructor(sys, type, beh, o) {
+    const D = DEVA_DATA[type], T = DEVA_TUNING[type];
+    if (!D || !T) throw new Error(`unknown deva enemy type '${type}'`);
+    super(sys, PLACEHOLDER, NO_BEH, o);
+    this.type = type; this.kind = type; this.beh = beh; this.D = D; this.T = T;
+    this.realm = 'deva';
+    this.flyer = !!(D.flyer || T.flyer);
+    const bw = T.hurtbox[0], bh = T.hurtbox[1];
+    this.body = new Mover({ x: Math.round(o.x - bw / 2), y: Math.round(this.flyer ? o.y - bh / 2 : o.y - bh), w: bw, h: bh });
+    this.body.noOneWay = this.flyer;
+    this.w = bw; this.h = bh;
+    this.x = this.body.x; this.y = this.body.y; this.px = this.x; this.py = this.y;
+    // own seeded stream: type + spawn position + room seed, never list order (same recipe as the base)
+    this.rng = createRng(hash4(o.seed >>> 0, hashString(type), Math.round(o.x), Math.round(o.y)));
+    this.fxSeed = this.rng.next();
+    this.facing = o.facing ? (o.facing < 0 ? -1 : 1) : (this.rng.chance(0.5) ? 1 : -1);
+    this.trait = this.elite ? (o.trait ?? ELITE.traits[this.rng.int(0, ELITE.traits.length - 1)]) : null;
+    this.maxHp = Math.round(D.hp * (this.elite ? ELITE.hp_mult : 1) * (o.hpMult ?? 1));
+    this.hp = this.maxHp;
+    this.speedMult = this.trait === 'swift' ? 1.4 : 1;
+    this.ward = this.trait === 'shielded' ? 1 : 0;
+    /** clip suffix for an alternate look ('' or '_p'), see play() */
+    this.alt = '';
+    /** @type {Record<string, string>} name -> suffixed name, filled by the art (index.js) */
+    this.altNames = sys.deva?.altNames?.[type] ?? null;
+    beh.init?.(this);
+  }
+
+  // the deva pool stands in for the shared one while this body runs (no closure: this is the tick)
+  update(dt, world) {
+    const L = this.sys.deva, prev = this.sys.fx;
+    if (L) this.sys.fx = L.fx;
+    try { super.update(dt, world); this.beh.always?.(this, world); } finally { this.sys.fx = prev; }
+  }
+
+  onHit(hit) {
+    const L = this.sys.deva, prev = this.sys.fx;
+    if (L) this.sys.fx = L.fx;
+    try {
+      const r = super.onHit(hit);
+      this.beh.onHitTaken?.(this, hit, this.sys.world);
+      return r;
+    } finally { this.sys.fx = prev; }
+  }
+
+  play(name, dur = 0) {
+    if (this.alt && this.altNames) { const a = this.altNames[name]; if (a) name = a; }
+    super.play(name, dur);
+  }
+
+  info() { const o = super.info(); o.realm = 'deva'; if (this.alt) o.alt = this.alt; return o; }
+}

@@ -96,7 +96,7 @@ export const lotusPenitent = {
     e.go('windup', 'lastbloom', 0);
     e.tg.begin(telegraphTicks(e.sys.telegraphOverride?.[e.type] ?? e.D.telegraph_ms), 1, false);
     e.stDur = e.tg.dur; e.rim = true; e.vx = 0;
-    e.sys.events?.emit('telegraph', e.id, 'lastbloom', e.tg.dur);
+    e.sys.events?.emit('telegraph', e.id, 'ice_bloom', e.tg.dur);
     return true;
   },
   /** the last bloom cannot be interrupted (it is not hittable), an ordinary one can */

@@ -11,6 +11,7 @@
 // streaks that follow the joints (never soft blobs, R4-fix X5). No outlines (LOCK 2.2). DOM-free, seeded by
 // world position. Owner: HUB (R4; R4-fix: environments).
 
+import { hubView } from '../../hub/view.js';
 import { PixelBuf } from '../../../engine/art/pixelbuf.js';
 import { MAT } from '../../../engine/art/materials.js';
 import { fbm, rand01, hash2, hash3 } from '../../../engine/core/rng.js';
@@ -30,10 +31,20 @@ const LIT = new Set([2, 7, 13, 22, 30, 40]);
 /** Dressing of an unlit niche, by id (never by seed: the wall is the same wall every run). */
 const KINDS = ['plain', 'plain', 'boarded', 'plain', 'cloth', 'bare', 'plain', 'broken', 'plain', 'bare', 'plain', 'boarded', 'plain'];
 /** @returns {{ id: number, x: number, y: number, row: number, lit: boolean, kind: string }[]} x, y = niche top-left (world px) */
-export function nicheList(seed) {
-  const out = [];
+/**
+ * R5 (HUB STATIONS): the order the 48 wall niches catch fire as Lamp ranks are bought (DESIGN_LOCK meta_rules: each
+ * rank lights a niche). The six that burn at the start come first; the rest follow a fixed id-hashed order so the
+ * light spreads over every bay and storey instead of filling one bay first. Same order every save, never by seed.
+ */
+export const LIGHT_ORDER = Object.freeze([...LIT, ...Array.from({ length: 48 }, (_, i) => i).filter((i) => !LIT.has(i)).sort((a, b) => (hash2(0x11a7, a) % 997) - (hash2(0x11a7, b) % 997) || a - b)]);
+/**
+ * @param {number} seed @param {number} [lamps] niches burning (7 at the start, 49 at most; the gate niche is one of them).
+ *   Default: the hub view the shell set (src/game/hub/view.js), else 7.
+ */
+export function nicheList(seed, lamps = hubView().lamps) {
+  const out = [], n = Math.max(7, Math.min(49, lamps | 0)) - 1, on = new Set(LIGHT_ORDER.slice(0, n));
   for (let row = 0; row < 4; row++) for (let bay = 0; bay < NICHE.bays; bay++) for (let c = 0; c < 3; c++) {
-    const id = row * 12 + bay * 3 + c, lit = LIT.has(id);
+    const id = row * 12 + bay * 3 + c, lit = on.has(id);
     out.push({ id, row, x: G.CLO_X0 + bay * NICHE.bayW + NICHE.post + 6 + c * 28, y: NICHE.rows[row], lit, kind: lit ? 'lit' : KINDS[hash2(0x9e11, id) % KINDS.length] });
   }
   out.push({ id: 48, row: 4, x: G.GATE_X0 + 52, y: 346, lit: true, kind: 'lit' });            // the 49th niche, on the Descent Gate

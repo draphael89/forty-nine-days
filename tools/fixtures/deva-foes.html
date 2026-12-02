@@ -1,0 +1,229 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Deva foes</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070c; color: #efeaf5; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// DEVA foes + Moha fixture (owner: DEVA enemy + boss builder, R5). Boots the real renderer, core's loop /
+// input / debug handle and ONLY the deva enemy and Moha modules (no game scene), with a HARNESS-compatible
+// window.__game, so `node tools/capture.mjs --entry tools/fixtures/deva-foes.html --query "..."` works.
+//
+//   ?mode=strips&enemy=gilded_sentinel|halo_singer|garland_swarm[&peeled=1][&elite=1]
+//        the enemy's idle / wind-up / attack / hurt / death strips at 1x on five marble ledges, lit (a gold
+//        key from the left, a lilac fill from the right) and palette-snapped by the real pipeline
+//   ?mode=live&spawn=gilded_sentinel,halo_singer,garland_swarm[&px=320][&seed=7]
+//        the shared enemy system + the deva layer against a standing hero still (left/right move it, attack
+//        hits the nearest foe, down+attack is a plunge, dash puts the hero in 'dash' for 12 ticks, special kills all)
+//   ?mode=arena[&phase=1|2|3][&t=<ticks>][&hx=<hero x>]
+//        the Throne of Sweet Sleep (the real room def, bake and runtime hooks) with Moha fighting a standing
+//        hero still; phase= jumps there through the real damage path (and runs the phase change); t= steps
+//        the fight that many ticks at load (the boss is the fight's own view, the dreams are real enemies)
+//   ?mode=boss    Moha's clips laid out in a row on a plain marble floor (seated, wake, boar, dark boar, piglet)
+// Other flags: paused view q seed nohud and the renderer's look keys.
+import { createRenderer } from '../../src/engine/render/renderer.js';
+import { LAYER } from '../../src/engine/render/layers.js';
+import { PixelBuf } from '../../src/engine/art/pixelbuf.js';
+import { MAT } from '../../src/engine/art/materials.js';
+import { PALETTE_SETS, paletteFor, hex, rampAt } from '../../src/engine/art/palette.js';
+import { createLoop } from '../../src/engine/core/loop.js';
+import { createInput } from '../../src/engine/core/input.js';
+import { createEvents } from '../../src/engine/core/events.js';
+import { createDebugHandle, parseFlags } from '../../src/engine/core/debug.js';
+import { Tilemap, TK } from '../../src/engine/phys/tilemap.js';
+import { createHitSystem, TEAM, HITF } from '../../src/engine/phys/hitbox.js';
+import { parseRoom } from '../../src/engine/world/room.js';
+import { bakeRoom } from '../../src/engine/world/bake.js';
+import { createEnemySystem, getFrameSet, frameVariant } from '../../src/game/enemies/index.js';
+import { attachDeva } from '../../src/game/enemies/deva/index.js';
+import { DEVA_ART } from '../../src/game/enemies/deva/art/index.js';
+import { garlandStill } from '../../src/game/enemies/deva/art/garland.js';
+import { garlandSwarm } from '../../src/game/enemies/deva/garland_swarm.js';
+import { createMohaFight } from '../../src/game/bosses/moha/fight.js';
+import { createMohaView, clipSet } from '../../src/game/bosses/moha/view.js';
+import '../../src/game/bosses/moha/dreams.js';
+import throneRoom from '../../src/game/bosses/moha/arena.js';
+import { HP_P2, HP_P3, MOHA_TUNING } from '../../src/game/bosses/moha/data.js';
+import { heroStill } from '../../src/game/player/hero/puppet.js';
+
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'deva-foes failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+const D = PALETTE_SETS.deva;
+const W = 640, HH = 360, SEED = 7;
+
+try {
+  const flags = parseFlags(location.search);
+  const q = new URLSearchParams(location.search);
+  const mode = q.get('mode') ?? 'strips', which = q.get('enemy') ?? 'gilded_sentinel';
+  const peeled = q.get('peeled') === '1', elite = q.get('elite') === '1';
+  const canvas = document.getElementById('game');
+  const renderer = createRenderer(canvas, { quality: flags.q });
+  if (renderer.views().includes(flags.view)) renderer.setView(flags.view);
+  renderer.setHud(!flags.nohud);
+  const pal = paletteFor('deva');
+  if (renderer.prefetchPalette) { renderer.prefetchPalette(pal); await renderer.whenLutsReady(); }
+  renderer.setPalette(pal);
+  const seed = flags.seed ?? SEED;
+  const events = createEvents();
+  const counts = { telegraph: 0, hit: 0, kill: 0, hurt: 0, drowsy: 0, phase: 0, freed: 0 };
+  events.on('telegraph', () => counts.telegraph++); events.on('hit', () => counts.hit++); events.on('kill', () => counts.kill++);
+  events.on('player:hurt', () => counts.hurt++); events.on('x:drowsy', (n) => counts.drowsy += n); events.on('boss:phase', () => counts.phase++);
+  events.on('x:boss-freed', () => counts.freed++);
+  for (const n of ['sfx', 'hitstop', 'pickup', 'shake', 'projectile:spawn', 'x:boss-hp', 'x:boss-intro']) events.on(n, () => {});
+
+  // ---- hero still (the real rig, idle), drawn as a sprite ---------------------------------------
+  const heroBuf = heroStill('idle', 30).buf, heroR = renderer.atlas.add('fix|hero', heroBuf, 'static');
+  const player = { id: 1, x: Number(q.get('px') ?? q.get('hx') ?? 120), y: 0, w: 12, h: 28, vx: 0, vy: 0, hp: 100, maxHp: 100, iframes: 0, state: 'idle', facing: 1, grounded: true, atk: 0, dashT: 0 };
+
+  /** @type {any} */ let room = null, baked = null, rt = null, map = null, boss = null, bossView = null, sys = null, hits = null;
+  const specimens = [];
+  let up = 0;
+  const place = (buf, ax, ay, pivX, pivY, flip = false) => specimens.push({ region: renderer.atlas.add('spec|' + (up++), buf, 'static'), x: Math.round(pivX - ax), y: Math.round(pivY - ay), flip });
+
+  if (mode === 'arena') {
+    room = parseRoom(throneRoom);
+    if (room.errors.length) throw new Error(room.errors.join('\n'));
+    baked = bakeRoom(room, seed);
+    throneRoom.hooks.bake(room, baked, seed);
+    renderer.setEnv(room.env); renderer.setSun(room.env.sun); renderer.setRoom(baked.layers);
+    map = room.map;
+    hits = createHitSystem({ events });
+    sys = createEnemySystem({ events, hits, seed }); attachDeva(sys); sys.reset(map, { seed, tick: 0 });
+    boss = createMohaFight({ events, hits, enemies: sys, seed });
+    room.boss = boss;
+    boss.reset(map, { seed, tick: 0 });
+    bossView = createMohaView(renderer); bossView.prewarm();
+    rt = throneRoom.hooks.runtime({ renderer, events, room, baked, seed });
+    player.y = 288 - 28;
+    hits.onHit = (h) => { if (h.target === player && h.damage > 0) { player.hp = Math.max(1, player.hp - h.damage); player.iframes = 50; } };
+  } else {
+    // a plain room: lilac back wall, marble ledges (the fixture judges the figures, not masonry)
+    const ledges = mode === 'live' ? [320] : mode === 'boss' ? [300] : [62, 124, 186, 248, 320];
+    const back = new PixelBuf(W, HH, MAT.BACKWALL), play = new PixelBuf(W, HH, MAT.MARBLE);
+    for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) back.set(x, y, y < 200 ? D.shade_lilac[2] : D.shade_lilac[1], MAT.BACKWALL, 0, 0);
+    for (const ly of ledges) { const th = ly >= 300 ? HH - ly : 5; for (let y = ly; y < ly + th; y++) for (let x = 0; x < W; x++) play.set(x, y, y === ly ? D.marble_ivory[4] : D.marble_ivory[2], MAT.MARBLE, y === ly ? 5 : 3, 0); }
+    renderer.setEnv({ palette: 'deva', ambient: mode === 'live' ? [0.5, 0.45, 0.6] : [0.78, 0.74, 0.82], voidColor: D.wilt_lilac[0], fogColor: hex('#b49ad4'), fgColor: D.wilt_lilac[0], fogAmt: [0, 0, 0, 0, 0, 0, 0, 0.7], parallax: [[0.1, 0.1], [0.25, 0.25], [0.5, 0.5], [1, 1], [1, 1], [1, 1], [1, 1], [1.3, 1.3]], key: null });
+    renderer.setRoom([{ layer: LAYER.BACK, buf: back, x: 0, y: 0 }, { layer: LAYER.PLAY, buf: play, x: 0, y: 0 }]);
+    map = new Tilemap(40, 23);
+    for (let x = 0; x < 40; x++) for (let y = 20; y < 23; y++) map.set(x, y, TK.SOLID, 1);
+    player.y = 320 - 28;
+    if (mode === 'strips') {
+      const rowsK = ['idle', 'windup', 'attack', 'hurt', 'death'];
+      if (which === 'garland_swarm') {
+        const e = { fxSeed: 0x2c9a11, cx: 0, cy: 0, sys: {} }; garlandSwarm.init(e);
+        const rows = [['idle', 0], ['windup', 1], ['attack', 1], ['idle', 0]];
+        rows.forEach(([form, rim], r) => { for (let c = 0; c < 4; c++) { const s = garlandStill(e, form, rim ? 1 + (c & 1) : 0); place(s.buf, s.ax, s.ay, 60 + c * 130, ledges[r] - 18); } });
+      } else {
+        const set = getFrameSet(which), art = DEVA_ART[which], flyer = which === 'halo_singer';
+        const map2 = { gilded_sentinel: { idle: ['idle', [0, 2]], windup: ['glint', [1]], attack: ['counter_wind', [1]], hurt: ['slash', [0, 1, 2]], death: ['death', [0, 1, 2, 3]] }, halo_singer: { idle: ['idle', [0, 1, 2, 3]], windup: ['windup', [0, 1, 2]], attack: ['sing', [0, 1]], hurt: ['hurt', [0, 1]], death: ['death', [0, 1, 2]] } }[which];
+        rowsK.forEach((k, r) => {
+          const [clip0, idx] = map2[k], clip = peeled ? clip0 + '_p' : clip0;
+          idx.forEach((fi, c) => {
+            const f = set.clips[clip].frames[fi];
+            let key = f.rim ? (c % 2 ? 'rimB' : 'rimA') : 'plain';
+            if (elite) key = key === 'plain' ? 'elite' : 'elite' + key[0].toUpperCase() + key.slice(1);
+            place(frameVariant(set, f, key), f.cr.ax, f.cr.ay, 50 + c * 110 + (flyer ? 0 : 0), flyer ? ledges[r] - 24 : ledges[r]);
+          });
+        });
+        void art;
+      }
+    } else if (mode === 'boss') {
+      const show = [['sleep', 0, 90], ['wake', 2, 220], ['boar_idle', 0, 340], ['hunt_run', 1, 470], ['piglet', 0, 590]];
+      for (const [c, i, x] of show) { const f = clipSet(c).frames[i]; place(f.plain, f.cr.ax, f.cr.ay, x, 300); }
+    } else if (mode === 'live') {
+      hits = createHitSystem({ events });
+      sys = createEnemySystem({ events, hits, seed }); attachDeva(sys); sys.reset(map, { seed, tick: 0 });
+      const list = (q.get('spawn') ?? 'gilded_sentinel,halo_singer,garland_swarm').split(',').filter(Boolean);
+      list.forEach((t, i) => sys.spawn(t, 380 + i * 90, t === 'gilded_sentinel' ? 320 : 240, { elite, facing: -1 }));
+      sys.prewarm(renderer);
+      hits.onHit = (h) => { if (h.target === player && h.damage > 0) { player.hp = Math.max(1, player.hp - h.damage); player.iframes = 50; } };
+    }
+  }
+
+  // phase jump for the arena (the real damage path, then the phase change runs)
+  let simTick = 0;
+  const step1 = (tick) => {
+    simTick = tick;
+    if (player.iframes > 0) player.iframes--;
+    if (player.dashT > 0 && --player.dashT === 0) player.state = 'idle';
+    if (!sys) return;
+    sys.update(1 / 60, tick, { map, player });
+    if (boss) boss.update(1 / 60, tick, { map, player });
+    if (rt) rt.update(1 / 60, tick, player);
+    hits.beginTick(); hits.hurtbox(1, TEAM.PLAYER, player.x, player.y, player.w, player.h, player);
+    sys.submit(hits); if (boss) boss.submit(hits);
+    hits.resolve(); sys.afterResolve(hits); if (boss) boss.afterResolve(hits);
+  };
+  let preTick = 0;
+  if (boss) {
+    const ph = Number(q.get('phase') ?? 1);
+    while (boss.state === 'intro') step1(++preTick);
+    if (ph >= 2) { boss.hurt(boss.hp - HP_P2); for (let i = 0; i <= MOHA_TUNING.shift_f + 2; i++) step1(++preTick); }
+    if (ph >= 3) { boss.hurt(boss.hp - HP_P3); for (let i = 0; i <= MOHA_TUNING.shift_f + 2; i++) step1(++preTick); }
+    const t = Number(q.get('t') ?? 0); for (let i = 0; i < t; i++) step1(++preTick);
+  }
+
+  const input = createInput({ target: window });
+  function simulate(tick) {
+    const T0 = tick + preTick;
+    const ax = input.axisX();
+    if (ax) { player.x = Math.max(8, Math.min(W - 20, player.x + ax * 140 / 60)); player.facing = ax; }
+    player.vx = ax * 140;
+    if (input.pressed('dash')) { player.state = 'dash'; player.dashT = 12; player.vx = player.facing * 300; }
+    if (sys && input.pressed('attack')) {
+      const plunge = input.down('down');
+      let best = null, bd = 48;
+      for (const e of sys.enemies) { const d = Math.hypot(e.cx - (player.x + 6), e.cy - (player.y + 14)); if (!e.dying && d < bd) { bd = d; best = e; } }
+      const hit = { attackId: 1, attackerId: 1, targetId: 0, target: null, damage: 20, flags: plunge ? HITF.PLUNGE : 0, knockX: 0, knockY: 0, hitstop: 3, x: 0, y: 0 };
+      if (best) { hit.target = best; hit.targetId = best.id; hit.x = (best.cx + player.x + 6) / 2; hit.y = best.cy; best.onHit(hit); }
+      else if (boss) { hit.target = boss.body; boss.onHit(hit); }
+    }
+    if (sys && input.pressed('special')) sys.killAll();
+    step1(T0);
+  }
+  const cam = { x: 0, y: 0 };
+  function draw(alpha = 1) {
+    renderer.beginFrame(cam, simTick);
+    renderer.drawChunks();
+    if (baked) for (const l of baked.lights) renderer.addLight(l);
+    for (const s of specimens) renderer.sprite(s.region, s.x, s.y, LAYER.ACTORS, 128, s.flip);
+    if (mode === 'strips' || mode === 'boss') {
+      renderer.light(120, 30, 40, 460, D.antique_gold[4], 0.55, 0, false);
+      renderer.light(540, 40, 40, 460, D.wilt_lilac[4], 0.45, 0, false);
+    }
+    if (mode === 'live' || mode === 'arena') {
+      const blink = player.iframes > 0 && ((player.iframes >> 2) & 1) === 1;
+      if (!blink) renderer.sprite(heroR, Math.round(player.x + 6 - 56), Math.round(player.y + 28 - 68), LAYER.ACTORS, 120, player.facing < 0);
+      renderer.light(player.x + 6, player.y + 12, 14, 32 + 40 * (player.hp / player.maxHp), D.antique_gold ? 0x2fd3e0 : 0x2fd3e0, 0.6, 0, false);
+      sys.lights(renderer); sys.draw(renderer, alpha);
+      if (boss) { bossView.lights(boss); bossView.draw(boss, alpha, simTick); }
+      if (rt) rt.draw(renderer, simTick, cam);
+      if (boss) { const b = boss.bar(); if (b.show) { renderer.hud.rect(170, 340, 300, 6, 0x0b0a12); renderer.hud.rect(171, 341, Math.round(298 * b.hp / b.maxHp), 4, rampAt('deva.antique_gold', 3)); } }
+    }
+    renderer.endFrame();
+  }
+  const loop = createLoop({ update(dt, tick) { input.update(); simulate(tick); }, frozen(dt, tick) { input.update(); simTick = tick; }, render(a) { draw(a); } });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({ scene: 'deva-foes', mode, enemy: which, seed, specimens: specimens.length, preTick,
+    player: { x: Math.round(player.x), y: player.y, hp: player.hp, state: player.state },
+    enemies: sys ? sys.info() : [], boss: boss ? boss.info() : null, arena: rt ? rt.info() : null, counts: { ...counts },
+    rings: sys?.deva ? sys.deva.hazards.count() : 0, digest: sys ? sys.digest() + (boss ? boss.digest() : '') : '' }));
+  handle.provide.cheat('boss-hurt', (n) => (boss ? { dealt: boss.hurt(Number(n)) } : { error: 'no boss' }));
+  window.__game = handle;
+  loop.pause(flags.paused);
+  loop.render();
+  handle.ready = true;
+  loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

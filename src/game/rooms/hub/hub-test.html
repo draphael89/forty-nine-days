@@ -22,7 +22,7 @@
 //   node tools/capture.mjs --entry src/game/rooms/hub/hub-test.html --query "paused=1&shot=court" --views final,albedo,light
 // URL flags: paused view seed, shot=shore|court (the two mood framings), camx camy (override),
 // pan (px per tick), hero=x (draws a 12x28 stand-in with the heart light at that world x on the
-// walkway), nohooks=1 (the unwired fallback), sun=1 (recipe key instead of env.sun), plus every look key.
+// walkway), lamps links freed ending (R5 hub view), nohooks=1 (the unwired fallback), sun=1 (recipe key instead of env.sun), plus every look key.
 import { createRenderer } from '../../../engine/render/renderer.js';
 import { LAYER } from '../../../engine/render/layers.js';
 import { PixelBuf } from '../../../engine/art/pixelbuf.js';
@@ -39,11 +39,14 @@ import { createInput } from '../../../engine/core/input.js';
 import { createDebugHandle, parseFlags } from '../../../engine/core/debug.js';
 import hub from './hub_room.js';
 import { G } from '../../art/hub/kit.js';
+import { setHubView } from '../../hub/view.js';
 
 const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'hub-test failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
 try {
   const flags = parseFlags(location.search), q = new URLSearchParams(location.search);
   const num = (k, d) => (q.get(k) === null || q.get(k) === '' ? d : Number(q.get(k)));
+  // R5: what the hub shows of progress (lamps 7-49, links 12-bit mask, freed 3-bit, ending=true runs the dark-out)
+  setHubView({ lamps: num('lamps', 7), links: num('links', 0), freed: num('freed', 0), ending: q.get('ending') });
   const canvas = document.getElementById('game');
   let restoreErr = null;
   const renderer = createRenderer(canvas, { quality: flags.q, scale: num('scale', undefined), onContextLost: (e) => { restoreErr = e ?? null; } });

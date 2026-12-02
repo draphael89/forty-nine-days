@@ -25,6 +25,8 @@
 //                         mark where each footstep landed, so a sliding foot shows against its mark
 //   lane 3 (floor y 320)  key poses of the other clips, lit by the same lamps
 // URL: ?state=run&facing=1&view=final|albedo|normal|light|emissive  and the renderer's look flags.
+// R5: &weapon=ferry_pole|sickle_moons|millstone &mask=ox|lamp|monkey|hawk|lotus|fisher &skill=gore|stoop|... (state=skill_cast);
+//     state=sk1..sk5|sk_air|crescent|ml1|ml2|ml_air|grind|swap_strike|let_go|resurface also work (the weapon follows the state).
 // __game.goto('x', { state, facing }) switches the live lane; step(n) advances it.
 import { createRenderer } from '../../src/engine/render/renderer.js';
 import { LAYER, DEFAULT_PARALLAX } from '../../src/engine/render/layers.js';
@@ -36,7 +38,7 @@ import { createInput } from '../../src/engine/core/input.js';
 import { createDebugHandle, parseFlags } from '../../src/engine/core/debug.js';
 import { createHeroView, CLIP_OF } from '../../src/game/hero_view.js';
 import { HERO, HERO_CLIPS, RUN, heroStill } from '../../src/game/player/hero/index.js';
-import { FERRY_POLE } from '../../src/game/combat/weapons.js';
+import { FERRY_POLE, SICKLE_MOONS, MILLSTONE } from '../../src/game/combat/weapons.js';
 
 const flags = parseFlags(location.search);
 const P = PALETTE_SETS.preta;
@@ -78,13 +80,19 @@ async function boot() {
   const events = { emit(type, a, b) { if (type === 'player:step') { marks[markN % marks.length] = a; markN++; steps++; } else if (type === 'x:hero-anim') { last = `${a}@${b}`; anims++; } } };
   const marks = new Float64Array(24).fill(NaN); let markN = 0, steps = 0, anims = 0, last = '';
   const view = createHeroView({ renderer, events, key: 'hero.live' });
-  const body = { state: String(flags.state ?? 'run'), stateTicks: 0, x: 60, y: LANES[1] - 28, vx: 0, vy: 0, facing: Number(flags.facing ?? 1) < 0 ? -1 : 1, grounded: true, landed: false, hp: 100, maxHp: 100, atk: 0, atkT: 0, plungePhase: 0, lastJump: 'ground', deadTicks: 0, rx: 0 };
+  const body = { masks: flags.mask ? [String(flags.mask), null] : [null, null], maskActive: 0, skillId: String(flags.skill ?? 'gore'), skillPhase: 0, weaponId: 'ferry_pole', state: String(flags.state ?? 'run'), stateTicks: 0, x: 60, y: LANES[1] - 28, vx: 0, vy: 0, facing: Number(flags.facing ?? 1) < 0 ? -1 : 1, grounded: true, landed: false, hp: 100, maxHp: 100, atk: 0, atkT: 0, plungePhase: 0, lastJump: 'ground', deadTicks: 0, rx: 0 };
   const SPEED = { run: RUN.speed, dash: 432, walljump: 240, vault: 250 };
   const AIR = new Set(['rise', 'apex', 'fall', 'walljump', 'doublejump', 'plunge', 'air_attack', 'vault', 'wallslide']);
-  const ATK = { atk1: FERRY_POLE.combo[0], atk2: FERRY_POLE.combo[1], atk3: FERRY_POLE.combo[2], air_attack: FERRY_POLE.air };
+  const ATK = { atk1: FERRY_POLE.combo[0], atk2: FERRY_POLE.combo[1], atk3: FERRY_POLE.combo[2], air_attack: FERRY_POLE.air,
+    // R5
+    sk1: SICKLE_MOONS.combo[0], sk2: SICKLE_MOONS.combo[1], sk3: SICKLE_MOONS.combo[2], sk4: SICKLE_MOONS.combo[3], sk5: SICKLE_MOONS.combo[4], sk_air: SICKLE_MOONS.air, crescent: SICKLE_MOONS.special,
+    ml1: MILLSTONE.combo[0], ml2: MILLSTONE.combo[1], ml_air: MILLSTONE.air, grind: MILLSTONE.special,
+    swap_strike: { total: 20 }, skill_cast: { total: 34 } };
+  const WEAPON_OF = (s) => (/^sk|^crescent/.test(s) ? 'sickle_moons' : /^ml|^grind/.test(s) ? 'millstone' : String(flags.weapon ?? 'ferry_pole'));
+  AIR.add('sk_air'); AIR.add('ml_air');
   function setState(s, facing) {
     if (!(s in CLIP_OF)) return false;
-    body.state = s; body.stateTicks = 0; body.atkT = 0; body.deadTicks = 0; body.atk = ATK[s] ? 1 : 0; body.plungePhase = s === 'plunge' ? 2 : 0; body.grounded = !AIR.has(s);
+    body.state = s; body.weaponId = s === 'skill_cast' || s === 'swap_strike' ? String(flags.weapon ?? 'ferry_pole') : WEAPON_OF(s); body.stateTicks = 0; body.atkT = 0; body.deadTicks = 0; body.atk = ATK[s] ? 1 : 0; body.plungePhase = s === 'plunge' ? 2 : 0; body.grounded = !AIR.has(s);
     if (facing) body.facing = Number(facing) < 0 ? -1 : 1;
     body.x = body.facing > 0 ? 60 : 560; body.rx = 0; marks.fill(NaN); markN = 0;
     view.reset(body, null);

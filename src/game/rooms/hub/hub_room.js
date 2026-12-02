@@ -31,6 +31,9 @@ const tiles = grid((x, y) => {
   if (y === 30) return '#';                                           // Shore + quay walkway
   if (y === 23 && x >= 22 && x <= 43) return '=';                     // cloister gallery
   if (y === 27 && x >= 18 && x <= 20) return '=';                     // rope-lift shelf
+  // R5: the Rim Walk above the cloister (row 11, tiles 21-44) and the two hung ledges that climb to it from the gallery
+  if (y === 11 && x >= 21 && x <= 44) return '=';
+  if ((y === 19 && x >= 40 && x <= 43) || (y === 15 && x >= 30 && x <= 33)) return '=';
   // the Smithy stair: six one-way treads rising to the gate wall. One-way, so walking the quay never meets a riser
   // (16 px solid steps would be the kerb again); you jump up them and drop back through.
   if (x >= G.STAIR_C0 && x < G.STAIR_C0 + G.STAIR_N && y === 29 - (x - G.STAIR_C0)) return '=';
@@ -44,11 +47,13 @@ const back = grid((x, y) => {
   return '.';
 });
 
-/** One line per NPC for the dialogue box (HUD builder: merge into scenes/lines.js). */
+/** One line per NPC for the dialogue box (R4). R5: the evolving lines live in src/game/hub/dialogue.js. */
 export const HUB_LINES = Object.freeze({
   wen: { speaker: 'Wen the Lampwright', prompt: 'Speak', text: 'Forty-nine niches. Seven burn. Bring me what the dark gives you and I will light the rest.' },
   bo: { speaker: 'Bo', prompt: 'Speak', text: 'You came up out of the water again. I counted. Do you want to know the number?' },
   yid: { speaker: 'Yid, the Mirror', prompt: 'Look', text: 'You are looking for a face. You left it somewhere below. I kept the ledger.' },
+  kaal: { speaker: 'Kaal the Smith', prompt: 'Speak', text: 'Pole. Iron foot. It will hold. Go.' },
+  tsel: { speaker: 'Tsel the Ferryman', prompt: 'Speak', text: 'New one. I give you three days. Want in on it?' },
 });
 
 /** NPC stations (feet, world px) for the runtime and for whoever draws prompts. */
@@ -80,6 +85,12 @@ export default {
     { type: 'trigger', id: 'npc:yid', x: 16.2, y: 26, w: 3.6, h: 4 },
     { type: 'trigger', id: 'npc:wen', x: 31.2, y: 27, w: 3.6, h: 3 },
     { type: 'trigger', id: 'gate', x: 85.1, y: 26, w: 2.6, h: 4 },   // the mouth of the Descent arch (clear of the forge)
+    // R5 (HUB STATIONS): Tsel from the quay edge in front of his boat, the Rim Walk's alcoves. Kaal's zone
+    // ({ id: 'npc:kaal', x: 79.2, y: 27, w: 3.2, h: 3 }) waits for the dialogue swap (play.js still reads scenes/lines.js,
+    // which has no Kaal line: the prompt would be dead). Request filed: R5 HUB STATIONS -> SHELL / PLAY SCENE.
+    { type: 'trigger', id: 'npc:tsel', x: 62.4, y: 27, w: 3.2, h: 3 },
+    { type: 'trigger', id: 'npc:kaal', x: 79.2, y: 27, w: 3.2, h: 3 },   // INTEGRATOR R5: Kaal's station (the stations builder's spec; dialogue.js has his lines now)
+    { type: 'trigger', id: 'station:rim', x: 22, y: 8, w: 22, h: 3 },
     // Lighting recipe (WORLD_BIBLE §4, DESIGN_LOCK palettes.hub). Every light has a painted emitter:
     // the moon (far plane), the niche lamps, the forge mouth, the gate lamp.
     // moon pools: silver-indigo point lights that add to the directional key on the court, the Shore and the gate

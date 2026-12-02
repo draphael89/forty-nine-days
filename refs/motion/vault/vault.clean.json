@@ -9,32 +9,41 @@
    "poses": {
     "vault_0": {
      "root": [
-      0.5,
-      -14
+      1,
+      -13.8
      ],
      "rot": {
-      "spine": 8,
-      "shoulder_n": -37.83,
-      "elbow_n": -66.3,
-      "shoulder_f": 17.91,
-      "elbow_f": -135.96,
-      "hip_n": -34.37,
-      "knee_n": 50.56,
-      "ankle_n": -16.19,
-      "hip_f": -6.36,
-      "knee_f": 44,
-      "ankle_f": -37.64,
-      "weapon": 16.13
+      "spine": 14,
+      "neck": -6,
+      "shoulder_n": -38.16,
+      "elbow_n": -105.42,
+      "shoulder_f": -80.35,
+      "elbow_f": -160.65,
+      "hip_n": -34.69,
+      "knee_n": 55.48,
+      "ankle_n": -20.79,
+      "hip_f": -4.49,
+      "knee_f": 45.01,
+      "ankle_f": -40.52,
+      "weapon": 69.58
      },
      "tr": {
+      "pole": [
+       2,
+       0
+      ],
       "grip_f": [
        1,
        0
+      ],
+      "c_hb": [
+       1,
+       0.5
       ]
      },
      "z": {
-      "arm_f_up": 15.4,
-      "arm_f_lo": 15.5
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
      },
      "show": [
       "glove_f"
@@ -42,37 +51,41 @@
     },
     "vault_1": {
      "root": [
-      1.5,
-      -12.5
+      2,
+      -12
      ],
      "rot": {
-      "spine": 18,
-      "neck": -8,
-      "shoulder_n": -17.68,
-      "elbow_n": -110.08,
-      "shoulder_f": -94.65,
-      "elbow_f": -179.88,
-      "hip_n": -43.11,
-      "knee_n": 75.82,
-      "ankle_n": -32.72,
-      "hip_f": -9.66,
-      "knee_f": 63.81,
-      "ankle_f": -54.15,
-      "weapon": 57.76
+      "spine": 22,
+      "neck": -10,
+      "shoulder_n": -100.53,
+      "elbow_n": -130.54,
+      "shoulder_f": -151.86,
+      "elbow_f": -77.53,
+      "hip_n": -44.06,
+      "knee_n": 82.67,
+      "ankle_n": -38.61,
+      "hip_f": -8.37,
+      "knee_f": 67.66,
+      "ankle_f": -59.29,
+      "weapon": -172.93
      },
      "tr": {
       "pole": [
-       -0.6,
+       -4.6,
        0
       ],
       "grip_f": [
-       1,
+       2,
        0
+      ],
+      "c_hb": [
+       2,
+       1
       ]
      },
      "z": {
-      "arm_f_up": 15.4,
-      "arm_f_lo": 15.5
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
      },
      "show": [
       "glove_f"
@@ -80,37 +93,41 @@
     },
     "vault_2": {
      "root": [
-      0,
-      -15.5
+      1.5,
+      -16.5
      ],
      "rot": {
-      "spine": 30,
-      "neck": -18,
-      "shoulder_n": -7.08,
-      "elbow_n": -46,
-      "shoulder_f": 31.61,
-      "elbow_f": -125.55,
-      "hip_n": -8.1,
-      "knee_n": 37.98,
-      "ankle_n": 20.13,
-      "hip_f": -9.66,
-      "knee_f": 63.81,
-      "ankle_f": 5.85,
-      "weapon": 11.08
+      "spine": 18,
+      "neck": -8,
+      "shoulder_n": -36.34,
+      "elbow_n": -0.53,
+      "shoulder_f": 6.4,
+      "elbow_f": -114.34,
+      "hip_n": 0.83,
+      "knee_n": 43.57,
+      "ankle_n": 15.59,
+      "hip_f": 5.67,
+      "knee_f": 58.64,
+      "ankle_f": 5.69,
+      "weapon": 0.87
      },
      "tr": {
-      "pole": [
-       -6,
-       0
-      ],
       "grip_f": [
        2,
        0
+      ],
+      "c_hf": [
+       -1,
+       -2
+      ],
+      "c_hb": [
+       -1,
+       -3
       ]
      },
      "z": {
-      "arm_f_up": 15.4,
-      "arm_f_lo": 15.5
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
      },
      "show": [
       "glove_f"
@@ -135,6 +152,10 @@
     }
    ],
    "events": [
+    {
+     "tick": 3,
+     "type": "plant"
+    },
     {
      "tick": 6,
      "type": "vault_launch"
@@ -162,9 +183,11 @@
    },
    "source": {
     "authored": "hand-keyed (targets + rig IK)",
-    "ref": "DESIGN_LOCK weapons.ferry_pole.special",
+    "ref": "DESIGN_LOCK weapons.ferry_pole.special, S4b #11",
     "critique": null,
-    "fixes": [],
+    "fixes": [
+     "R5: the tip is planted on the floor ahead from tick 3 (puppet plant) and the body springs up behind it (motion critic 14)"
+    ],
     "speed": 0,
     "vy": 0,
     "cleaned": true
@@ -183,8 +206,8 @@
      "rot": {
       "spine": 28,
       "neck": -20,
-      "shoulder_n": -11.01,
-      "elbow_n": -105.65,
+      "shoulder_n": -20.12,
+      "elbow_n": -113.52,
       "shoulder_f": -60,
       "elbow_f": -40,
       "hip_n": -37.64,
@@ -193,7 +216,7 @@
       "hip_f": -12.12,
       "knee_f": 70.63,
       "ankle_f": 11.49,
-      "weapon": -26.35
+      "weapon": -9.36
      }
     },
     "vault_fly_1": {
@@ -204,8 +227,8 @@
      "rot": {
       "spine": 28,
       "neck": -20,
-      "shoulder_n": -11.01,
-      "elbow_n": -105.65,
+      "shoulder_n": -20.12,
+      "elbow_n": -113.52,
       "shoulder_f": -70,
       "elbow_f": -35,
       "hip_n": -43.36,
@@ -214,7 +237,7 @@
       "hip_f": -10.44,
       "knee_f": 74.01,
       "ankle_f": 6.43,
-      "weapon": -26.35
+      "weapon": -9.36
      }
     }
    },

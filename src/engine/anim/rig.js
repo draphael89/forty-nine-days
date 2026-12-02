@@ -18,6 +18,14 @@
 // R4-fix: part flag `rimTop: idx`: a pixel of the part that sits directly under the OUTER outline takes ramp
 //   step idx (the lit top edge of a dark figure: LOCK 6.4's cool rim, painted, so it holds in any room).
 //   pose.z never changes it. rasterize's `o.noRim` leaves it out (the checks' negative control).
+// R5 (HERO ANIMATOR, findability: fresh-observer 3/10, characters critic 1, LOCK 6.4 dual-value rule):
+//   part flag `rimBack: { idx, e }`: a pixel of the part whose 4-neighbour BEHIND it (screen x - facing) or ABOVE it is an
+//     outer-outline pixel takes ramp step idx and emissive e (0..1). Emissive pixels skip the renderer's hero light
+//     clamp, so this lit back / top edge survives any room: the ink figure keeps a light contour against a dark wall.
+//   part flag `soulEdge: { parts, from, ramp, near, far, rNear, rFar, e }`: a pixel of the part 4-adjacent to a pixel of
+//     one of `parts` (the inner body under the cloak's opening) within rFar px of joint `from` (the heart) takes
+//     `ramp` step `near` (inside rNear) or `far`, emissive e: the cloak's lining lit by the heart (a 1 px soul edge).
+//   Both run after the outline and before the hurt rim; `o.noRim` leaves them out too.
 //
 // - Skeleton: joints with a parent, an offset in the parent's frame and a rest angle. Angles are
 //   DEGREES, 0 = forward (+x when facing right), 90 = down (y-down). A pose stores per-joint
@@ -194,7 +202,9 @@ export function createRig(def, opts = {}) {
     const ref = (n) => { if (n == null) return -1; if (!(n in jointIndex)) throw new Error(`rig ${def.id}: part '${p.name}' unknown joint '${n}'`); return jointIndex[n]; };
     return { ...p, i, ja: ref(p.a), jb: ref(p.b), jf: ref(p.frame ?? p.a), colors: Int32Array.from(r), mat: p.mat ?? MAT.ACTOR, h: p.h ?? 4, minIdx: p.minIdx ?? 0, emis: p.emis ?? 0,
       pts: p.pts ? Float64Array.from(p.pts.flatMap((q) => [q[0], q[1], q[2] ?? 0])) : null,
-      jv: p.joints ? Int32Array.from(p.joints.map(ref)) : null, tone: p.tone ?? null };
+      jv: p.joints ? Int32Array.from(p.joints.map(ref)) : null, tone: p.tone ?? null,
+      soul: p.soulEdge ? { ...p.soulEdge, ids: new Set(p.soulEdge.parts.map((n) => { if (!(n in partIndex)) throw new Error(`rig ${def.id}: part '${p.name}' soulEdge unknown part '${n}'`); return partIndex[n] + 1; })),
+        jf: ref(p.soulEdge.from), cols: Int32Array.from(RAMPS[p.soulEdge.ramp] ?? (() => { throw new Error(`rig ${def.id}: soulEdge ramp '${p.soulEdge.ramp}'`); })()) } : null };
   });
 
   const rig = {
@@ -205,7 +215,7 @@ export function createRig(def, opts = {}) {
     rawW: new Float64Array(J), qW: new Float64Array(J), qStep: new Int32Array(J), qInit: new Uint8Array(J),
     jx: new Float64Array(J), jy: new Float64Array(J), sx: new Float64Array(J), sy: new Float64Array(J),
     rx: new Float64Array(J), ry: new Float64Array(J), rw: new Float64Array(J),
-    lagWX, lagWY, hasLag: lagWX.some((v) => v !== 0) || lagWY.some((v) => v !== 0), hasRim: def.parts.some((p) => p.rimTop != null),
+    lagWX, lagWY, hasLag: lagWX.some((v) => v !== 0) || lagWY.some((v) => v !== 0), hasRim: def.parts.some((p) => p.rimTop != null), hasEdge: def.parts.some((p) => p.rimBack || p.soulEdge),
     facing: 1, quant, hyst,
     // secondary
     chain: def.chain ? createChain({ n: def.chain.n, seg: def.chain.seg, seed: opts.seed ?? 1, gravity: def.chain.gravity ?? 300, damping: def.chain.damping ?? 0.9, wind: def.chain.wind ?? 80, wave: def.chain.wave, wavePeriod: def.chain.wavePeriod, waveLen: def.chain.waveLen, maxBend: def.chain.maxBend, iters: def.chain.iters, taut: def.chain.taut, lift: def.chain.lift }) : null,
@@ -468,10 +478,11 @@ function rasterize_(rig, pose, buf, o) {
   for (let i = 0; i < P; i++) { rig.order[i] = i; rig.orderKey[i] = Number.isNaN(pose.z[i]) ? i : pose.z[i]; }
   for (let i = 1; i < P; i++) { const v = rig.order[i], k = rig.orderKey[v]; let j = i - 1; while (j >= 0 && rig.orderKey[rig.order[j]] > k) { rig.order[j + 1] = rig.order[j]; j--; } rig.order[j + 1] = v; }
 
-  const skip = o?.skip ?? null;
+  const skip = o?.skip ?? null, show = o?.show ?? null;
   for (let oi = 0; oi < P; oi++) {
     const part = parts[rig.order[oi]];
-    if ((skip && skip[part.i]) || pose.hide[part.i]) continue;
+    // R5: `show` (per part 1) draws a part its definition hides by default (the worn weapon, the worn mask); `skip` wins
+    if ((skip && skip[part.i]) || (pose.hide[part.i] && !(show && show[part.i] && part.hidden))) continue;
     const e255 = Math.round(part.emis * pose.emis[part.i] * 255);
     if (part.kind === 'capsule') {
       // `even`: endpoints on pixel corners (rig space, so both facings mirror exactly): r ~1 gives a clean 2 px limb
@@ -502,7 +513,9 @@ function rasterize_(rig, pose, buf, o) {
     } else if (part.kind === 'stamp') {
       const j = part.jf, a = rig.qW[j] * D2R, c = Math.cos(a), s = Math.sin(a), at = part.at, pin = part.pin;
       // `pin`: an unrotated pixel offset from the joint (a glove centred on the pole at any angle)
-      const lx = pin ? rig.sx[j] + pin[0] : rig.sx[j] + at[0] * c - at[1] * s, ly = pin ? rig.sy[j] + pin[1] : rig.sy[j] + at[0] * s + at[1] * c;
+      // R5 `nudge` [dx, dy]: an unrotated rig-space px offset after the rotated `at` (an overlay locked to another stamp)
+      const nd = part.nudge;
+      const lx = (pin ? rig.sx[j] + pin[0] : rig.sx[j] + at[0] * c - at[1] * s) + (nd ? nd[0] : 0), ly = (pin ? rig.sy[j] + pin[1] : rig.sy[j] + at[0] * s + at[1] * c) + (nd ? nd[1] : 0);
       const st = part.stamp, x0 = f > 0 ? Math.floor(AX + lx) : 2 * AX - 1 - Math.floor(AX + lx) - (st.w - 1), y0 = Math.floor(AY + ly);
       for (let jj = 0; jj < st.h; jj++) for (let ii = 0; ii < st.w; ii++) {
         const cell = st.cells[jj * st.w + ii];
@@ -533,6 +546,7 @@ function rasterize_(rig, pose, buf, o) {
   const oc = o?.outline === false ? -1 : (o?.outline ?? rig.def.outline ?? HERO_OUTLINE);
   if (oc >= 0) outlineOuter(rig, buf, oc);
   if (oc >= 0 && rig.hasRim && !o?.noRim) rimTop(rig, buf, ramps);
+  if (oc >= 0 && rig.hasEdge && !o?.noRim) edgeLight(rig, buf, ramps, AX, AY, f);
   // R4-fix: the hurt rim (DESIGN_LOCK hit_flash.player_red_rim_f): the OUTLINE turns to o.rim (an emissive colour)
   if (o?.rim) {
     const rc = o.rim, C = buf.color;
@@ -672,6 +686,46 @@ function rimTop(rig, buf, ramps) {
   }
 }
 
+/**
+ * R5: the emissive edge lights (`rimBack`, `soulEdge`, see the header). Reads partId BEFORE any write of this pass
+ * (a recoloured pixel keeps its part id), so the result does not depend on scan order.
+ */
+function edgeLight(rig, buf, ramps, AX, AY, f) {
+  const { w, h } = buf, pid = rig.partId, parts = rig._parts, C = buf.color, D = buf.data, mk = rig.mark;
+  const lum = (i) => C[i * 4] * 0.299 + C[i * 4 + 1] * 0.587 + C[i * 4 + 2] * 0.114;
+  mk.fill(0);
+  // pass 1: decide (reads the colours as rasterised), 1 = back / top rim, 2 = soul edge near, 3 = soul edge far
+  for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+    const i = y * w + x, id = pid[i];
+    if (!id || id === 255) continue;
+    const p = parts[id - 1], sl = p.soul;
+    if (sl) {
+      const hx = AX + f * rig.sx[sl.jf], hy = AY + rig.sy[sl.jf], d = Math.hypot(x + 0.5 - hx, y + 0.5 - hy);
+      if (d <= sl.rFar) {
+        const l0 = lum(i);
+        let hit = false;
+        for (let k = 0; k < 4 && !hit; k++) {
+          const j = k === 0 ? i - 1 : k === 1 ? i + 1 : k === 2 ? i - w : i + w, q = pid[j];
+          // a listed part, or (selfDarker) the part's own darker paint: the cloak's dark front opening
+          if (sl.ids.has(q) || (sl.selfDarker && q === id && lum(j) < l0 - 6)) hit = true;
+        }
+        if (hit) { mk[i] = d <= sl.rNear ? 2 : 3; continue; }
+      }
+    }
+    if (p.rimBack && (pid[i - f] === 255 || pid[i - w] === 255)) mk[i] = 1;
+  }
+  // pass 2: paint
+  for (let i = 0; i < w * h; i++) {
+    const m = mk[i];
+    if (!m) continue;
+    const p = parts[pid[i] - 1];
+    let c, e;
+    if (m === 1) { const cols = ramps && ramps[p.name] ? ramps[p.name] : p.colors; c = cols[Math.min(cols.length - 1, p.rimBack.idx)]; e = p.rimBack.e; }
+    else { const sl = p.soul; c = sl.cols[m === 2 ? sl.near : sl.far]; e = sl.e * (m === 2 ? 1 : 0.7); }
+    C[i * 4] = (c >> 16) & 255; C[i * 4 + 1] = (c >> 8) & 255; C[i * 4 + 2] = c & 255; D[i * 4 + 1] = Math.max(D[i * 4 + 1], Math.round(e * 255));
+  }
+}
+
 /** does covered pixel k grow an outline? (not an outline pixel itself, not a noOutline part) */
 function outlineSrc(C, mk, pid, parts, k) { return C[k * 4 + 3] !== 0 && mk[k] !== 2 && !(pid[k] !== 0 && pid[k] !== 255 && parts[pid[k] - 1].noOutline); }
 
@@ -708,9 +762,10 @@ function outlineOuter(rig, buf, color) {
 /**
  * Rasterise a pose into `buf` (reset first). ARCHITECTURE §5 signature.
  * @param {Rig} rig @param {Pose} pose @param {PixelBuf} buf
- * @param {{ facing?: 1|-1, flash?: number, ramps?: Record<string, Int32Array|number[]>, outline?: number|false, anchorX?: number, anchorY?: number, skip?: Uint8Array }} [o]
+ * @param {{ facing?: 1|-1, flash?: number, ramps?: Record<string, Int32Array|number[]>, outline?: number|false, anchorX?: number, anchorY?: number, skip?: Uint8Array, show?: Uint8Array, noRim?: boolean }} [o]
  *   ramps: per-part colour overrides (palette swaps, the mannequin); anchorX/Y: ground pivot in the
- *   buffer (default def.buf); skip: per-part 1 = not drawn (make it once with partMask())
+ *   buffer (default def.buf); skip: per-part 1 = not drawn (make it once with partMask()); show (R5): per-part 1 = drawn
+ *   although the part is `hidden` by default (the worn weapon / mask)
  * @returns {{ anchorX: number, anchorY: number }} the ground pivot in buffer px (reused object)
  */
 export function rasterize(rig, pose, buf, o) { return rasterize_(rig, pose, buf, o); }

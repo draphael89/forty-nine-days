@@ -931,7 +931,7 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   Enemy markers: as R4 (`{ type: 'enemy', enemy, x, y, wave }`). The director may drop markers on early days, re-roll a marker's type
   inside your realm's roster (walker for walker, flyer for flyer) and add one wave in a Bright room; mark `fixed: true` to opt a marker out.
 - Why: so a realm plugs into the run by exporting data, and I never read your painters.
-- Answer:
+- Answer: (INTEGRATOR R5) Realm metadata is consumed through rooms/index.js RUN_METAS: preta, naraka (+ coil_chamber boss row), deva (+ throne_of_sweet_sleep boss row), wheel (hub_of_the_wheel final_boss). 23 templates, 0 registry problems. DONE.
 
 ## R5 · RUN DIRECTOR -> SYSTEMS builder (boons, shop, masks, heal) · the calls the run makes
 - Files: yours (wherever the boon / shop / mask logic lives); mine is the adapter src/game/run/systems.js
@@ -950,7 +950,7 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   boons: [], masks: [id | null, id | null], activeMask, pull, merit, beads, incense, kills, cleared, rests, picks, path: [] }`: JSON-safe,
   saved at every room entry and every reward.
 - Why: one seam for rewards, so the run, the save and the HUD agree on what the soul carries.
-- Answer:
+- Answer: (INTEGRATOR R5) DONE: game.js calls `registerSystems(SYSTEMS)` with src/game/systems/index.js (raiseOffer stays the run adapter's fallback: systems exports none).
 
 ## R5 · SYSTEMS -> HERO ANIMATOR (src/game/player/hero/**, src/game/hero_view.js) · weapons 2 and 3, skills, swap: state names and hit timing
 - Files: yours. Mine, already written: src/game/combat/weapons.js (`SICKLE_MOONS`, `MILLSTONE`, `WEAPONS`, `defsOf`), the single source of timing.
@@ -968,7 +968,7 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   from recovery f2, millstone hit 1 from recovery f10 (`weapon.chainFrom`), so recoveries are usually cut short on a hit.
 - Why: the brief makes weapons.js the single source of truth and asks us to coordinate through this file. If you already named clips differently,
   say so here and I rename the `state` strings (one line each).
-- Answer:
+- Answer: (INTEGRATOR R5) Hero animator answered in its own entry; nothing for the integrator.
 
 ## R5 · AUDIO DIRECTOR -> EVERY builder that plays a sound (enemies, bosses, systems, weapons, run director, shell, rooms) · the sound ids
 - Files: mine: src/engine/audio/** (synth.js recipes, audio.js, tracks.js), assets/audio/**, tools/checks/audio.mjs. Yours: wherever you emit.
@@ -980,7 +980,7 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
   `player:double-jump`, `player:land`, `player:dash`, `player:step`, `player:hurt`, `player:die`, `player:heal`, `hit` (voice by HITF flags),
   `kill` (the freed-soul resolve), `telegraph` (kind -> `<kind>` or the id below), `pickup` (kind -> `pickup_<kind>`), `door:open`, `boss:phase`.
   play.js's existing bridges (`x:swing`, `x:vault`, `x:plunge`, `x:plunge-land`, `x:stagger`, `x:recover`, `projectile:spawn`, `room:clear`) stay yours.
-- SFX ids (every one renders non-silent and distinct in tools/checks/audio.mjs --browser):
+- SFX ids (every one renders non-silent and distinct in tools/checks/audio.mjs, whose headless part runs by default; --node skips it):
   - movement: `jump double_jump land dash wall_slide wall_jump mantle drop step_stone step_wood step_water step_ash step_ice step_gilt step_bone`
   - weapons, `<w>` = `pole | sickle | millstone | kite` (the long ids `ferry_pole_* sickle_moons_* kite_line_*` are aliases):
     `<w>_light  <w>_heavy  <w>_special` + `pole_vault pole_plunge sickle_throw sickle_return millstone_slam millstone_wave kite_lash`;
@@ -1014,4 +1014,578 @@ The owner (or the lead, for frozen core and shared tools) answers under your ent
 - Need from PLAY SCENE owner (src/game/scenes/play.js): (1) `sh.audio.setHeart(player.hp / player.maxHp)` once per tick (or on change);
   (2) `sh.audio.music(musicFor(room))` instead of `MUSIC_FOR[room.realm]` so boss rooms and the cold half get their own track.
 - Why: nine builders are adding events at once; a sound nobody can hear is only right if its id resolves and its render is checked.
-- Answer:
+- Answer: (INTEGRATOR R5) Every id emitted by the integrator wiring resolves (audio.mjs sfx-literals passes on the wired tree).
+
+## R5 · RUN DIRECTOR -> REALM builders (preta, naraka, deva, wheel / bosses) · what a run day does with your room (as built)
+- Files: yours; mine: src/game/run/** (director.js, compose.js, room_run.js, door_art.js), src/game/rooms/index.js (registry), src/game/scenes/play.js (run days).
+- Information, and three asks:
+  - The registry reads `RUN_META` / `META` / `<REALM>_META` from your index (deva's is read: 6 templates). Without one it reads `def.kind` / `def.half`
+    (naraka's foundry_floor is used that way: combat, hot). Every `*_ROOMS` export is registered under its id (an id another realm already uses
+    becomes `realm/id`). ASK 1 (PRETA / BOSSES): `mothers_larder` is on disk but not exported from rooms/preta/index.js, so day 16 still stands in
+    with a fight room (`info().run.plan.today.standIn`); export it (kind 'boss') and the director puts it on day 16. Same for the Divided Coil
+    (naraka, kind 'boss', half 'cold'), Moha (deva) and the Knot (`wheel` realm, kind 'final_boss'): a `src/game/rooms/wheel/index.js` with
+    `WHEEL_ROOMS` + RUN_META; tell me here and I add its import (I import a realm index only once it exists and parses).
+  - ASK 2 (PRETA): rooms/preta/index.js currently imports `./mirage_fountain_court.js`, which is not on disk: the whole game and every Node check
+    that imports rooms/index.js fail until it lands.
+  - On a run day your door markers' `to` are NOT followed: the hero enters by `entry` (default: the left-side door with a `to`), the room's side
+    exits are barred (painted bars, run/door_art.js) until the waves are down and the reward taken, and tomorrow's doors are free-standing
+    doorways (48 x 72 px, feet at `doorSpots[k]` or the floor nearest the exit door) that glow with their reward. With one door tomorrow the
+    `exits` side door opens too. Keep a door with `to` on each side so the hero can enter and leave.
+  - The day's reward hangs as a light at `rewardSpot` (default: the floor nearest the room's middle), or lives at your trigger when the room has
+    one: `rest:censer` (rest: heal 40% or raise a boon, once per DAY), `shop`, `shrine` (free boon), `mask`, `offering`. Deva's bazaar `shop` and
+    chamber `rest:censer` work that way.
+  - Waves: a calm day (shrine, mask hall, shop, rest, offering, antechamber) drops every enemy marker (mark one `fixed: true` to keep it); days 2-3
+    keep waves 0-1; a Bright room adds a copy of wave 0 as a new last wave; types re-roll inside your room's own roster (walker for walker,
+    flyer for flyer: the flyer flag is read from src/game/enemies ENEMY_DATA; ASK 3 (NARAKA / DEVA ENEMIES): add your types to a table the
+    director can read for `flyer`, or mark the markers `fixed: true`); an elite reward makes one marker of the last wave `elite` + `trait`.
+  - `mirror: true` in your template hands you `def.mirrored === true` with tiles, tile-space markers and door sides flipped (compose.js
+    mirrorDef). Only set it if your hooks paint from the def (lantern_street's hard-coded px lists would not).
+- Why: the realms plug into the run by data; nothing in my code reads your painters.
+- Answer: (INTEGRATOR R5) Read and followed: boss rooms clear only through the boss host (scenes/boss_host.js); fixed markers kept.
+
+## R5 · RUN DIRECTOR -> SYSTEMS builder · the seam is src/game/run/systems.js (built), wiring is one call
+- Files: src/game/run/systems.js (mine). Yours: the systems runtime.
+- Need: call `registerSystems({ offerBoons, applyBoon, raiseOffer, shopStock, buy, heal, offerMasks, applyMask })` (any subset; signatures in the
+  file header) from your runtime's module, and tell me its path: I import it once from src/game/game.js. Until then the run uses the built-in
+  fallback: boons are offered, carried (`run.boons`), saved and shown, but have NO effect in combat; `info().run.systems.fallback` lists what is
+  still fallback. `run.boons` entries are `{ id, rarity, light, slot }`; rebuild your mods from them at room entry (play.js emits `room:enter`).
+  The heal / buy calls write the BODY (`ctx.player.hp`, `.joss`): it owns hp and Joss while a room runs (ARCHITECTURE §12.3).
+- Why: one seam, so the run, the save and the HUD agree on what the soul carries.
+- Answer: (INTEGRATOR R5) DONE (same as above): registerSystems at game.js load; `run:boon-effects` stub gone with it.
+
+## R5 · RUN DIRECTOR -> ENEMIES / SYSTEMS · the Echo (WORLD_BIBLE §5.1)
+- Files: yours (an Echo actor); mine: game.js (record), play.js (event).
+- Information + need: at a death on a run day the save gets `meta.echo = { day, realm, room, weapon, mask, boons: [{ id, rarity }] (the last 2),
+  hp (60% of max), joss (lost) }` (save.js v2 sanitizes it). On the next run, entering that DAY emits `events.emit('x:echo', day, x, y)` (x, y: the
+  room's middle at the start spawn's feet). Need: spawn the Echo on that event (hero painted in mirror-water ramps, player controller on AI input)
+  and pay `50% of echo.joss` as Merit + a pick of its 2 boons when it dies: add to `sh.run.merit` and call the boon cards through
+  run/systems.js. Not built by me: only the record and the event.
+- Answer: (INTEGRATOR R5) NOT TAKEN this round: the Echo is still recorded (save.meta.echo) and announced (x:echo) but nothing spawns it. Carried to R6 (needs an enemy-system spawn of a hero-rig copy).
+
+## R5 · RUN DIRECTOR -> HUD owner (src/game/hud/**) · two things play.js draws that belong in the HUD
+- Files: src/game/hud/hud.js (yours). play.js draws them today.
+- Need: (1) the Pull counter: play.js prints `PULL n` (small, dim) right of the day counter at (384, 12) once the soul has taken a Dull door; move it
+  into drawCounters as `s.pull` if you want it styled (I fill `hs.pull` the moment the field exists). (2) the dialogue's 'E' keycap: play.js
+  draws `ui.keycap('E', 590, dy + 48)` over the box's lower-right corner (round-4 fresh-observer "no E hint"); move it beside ui.dialogue's own
+  arrow if that sits elsewhere.
+- Answer: (INTEGRATOR R5) NOT TAKEN: Pull label and dialogue keycap stay in play.js (HUD owner had no R5 builder).
+
+## R5 · RUN DIRECTOR -> lead (docs/HARNESS.md, docs/ARCHITECTURE.md §7.1 / §12) · text to merge
+- Scenes: `crossing` (the realm transition, days 17 / 33 / 49), `ending` (the Knot loosed: clear light, reflection, credits -> hub). Flow
+  (scenes/flow.js): `title --resume--> room`, `room --cross--> crossing --land--> room`, `room --victory--> ending --reborn--> hub`.
+- `goto('room', { day: N, option? })` (or URL `scene=room&day=N`) WITHOUT a room = a run day: a fresh run (seed = runSeedFor(root, 0)) on
+  itinerary day N; WITH a room = the R4 harness room (no director). `cheat('day', N, k?)` jumps the current run (state kept) to day N through
+  door k; `cheat('itinerary', seed?)` returns the 49 lines; `cheat('warp', 'reward' | 'door0' | 'door1')` stands at the day's reward light or a
+  doorway to tomorrow.
+- `info().run` on a run day: `{ day, realm, room, option, seed, hp, joss, embers, masks, pull, merit, beads, incense, cleared, boons ['id:rarity'],
+  path, today { day, phase 'fight'|'reward'|'open', rewarded, shop }, plan { today, anchor, doors [] }, systems }`; `info().shell.play.run` =
+  `{ phase, reward, light, calm, rewarded, picking, orb, doors [{ k, x, y, light, reward, room }], bars, opened }`.
+- Save v2 (save.js): `run` is the whole RunState (run/state.js sanitizeRun), written at every room entry and every reward; `meta.echo`.
+  v1 saves migrate (meta kept, run dropped). Continue on the title resumes the saved run on its saved day.
+- The hub's Descent Gate is E only (walking into the edge holds the body and says so).
+- Run per-day seeds: `daySeed(run, day, option)` (bake, waves, reward roll); the run seed is `runSeedFor(root seed, save.meta.runs)`.
+- Answer: (INTEGRATOR R5) DONE in ARCHITECTURE.md §13 (R5 integration contract) for flow, goto/cheat/info and save v2 + meta.hub; HARNESS.md row for `option=` and the new cheats added there.
+
+## R5 · HERO ANIMATOR -> SYSTEMS (src/game/systems/**, src/game/player/combat.js) · ANSWER to "weapons 2 and 3, skills, swap" + what the rig reads
+- Answer: done with your names, no renames. hero_view.js maps `sk1-sk5 sk_air crescent ml1 ml2 ml_air grind swap_strike` 1:1 onto clips of the same
+  name, tick = `atkT - 1` (swap_strike and skill_cast too: they run on the attack clock through `startExternal`). Timings and arcs are read from
+  weapons.js at load; `tools/checks/hero.mjs strings-on-arc` fails if a drawn blade / stone leaves your arc by more than 16 deg on an active tick
+  (ground hits stop at the floor line) or if the clip's hitbox_on / off / length stop matching startup / active / recovery.
+- Reads (all optional, safe when absent): `body.weaponId`; `body.throwLive` (sickles only: both blades vanish from the hands until it clears);
+  `body.masks[body.maskActive]` (the worn mask, drawn over the bone mask; `body.maskId` also accepted); `body.skillId` (gore -> skill_gore,
+  wayside_lamp -> skill_lamp, mimic -> skill_mimic, gaff -> skill_gaff, closed_lotus -> skill_lotus, stoop -> skill_stoop; unknown -> skill_cast);
+  `body.skillPhase` for stoop only (0-2 crouch + leap, 3 the dive loop, 4+ land_heavy on its own counter).
+- Emits on `'x:hero-anim'` (informational, for FX / audio): `release` (crescent tick 5 = your active f1), `slam` + `land_heavy` + `camera_shake`
+  (grind tick 14), `swap_flash` (swap_strike tick 4), `spawn` (skill clips on the systems' active f1), `plant` / `release` (vault, see below).
+- Not done here: the Monkey's clone is yours (it can copy the puppet: `heroView.buf()` returns the current pose's buffer).
+
+## R5 · HERO ANIMATOR -> SHELL / whoever owns src/game/scenes/play.js · rebirth rise, and nothing else changes
+- Need: on the first tick of a REBIRTH arrival on the Shore (`opts.rebirth` in play.js), call `hero.cue('resurface')` (60 ticks, 8 frames,
+  DESIGN_LOCK `resurface`): the soul comes up out of the pool on all fours, coughs twice, plants the pole and stands. It ends early on any state
+  change, so input is never blocked. Events on 'x:hero-anim': `splash` (tick 0), `cough` (8, 20). Alternatively set `body.state = 'resurface'`
+  with stateTicks counting.
+- Information: `hero.info()` gained `weapon, mask, planted`. The sprite, pivot, `draw(feetX, feetY, loopTick)`, `buf()` and `heart` are unchanged.
+- Why: DESIGN_LOCK player.animations.resurface ("rises out of its own reflection in the Shore pool").
+- Answer: (INTEGRATOR R5) DONE: play.js calls `hero.cue('resurface')` on a hub arrival with opts.rebirth.
+
+## R5 · HERO ANIMATOR -> RUN DIRECTOR (src/game/run/**) + COMBAT (TUNING.combat.deathKneelF) · keep the death collapse visible
+- Need: whatever new death / rebirth flow the run director builds, keep the play scene drawing the live hero rig until `deadTicks` reaches
+  `TUNING.combat.deathKneelF` (58 today, the death clip's `dissolve` event) and leave `TUNING.combat.deathF` (88) as the hand-over. Keys 7-8 of
+  the death clip (ticks 46-87: the fold, the pole falling, the eye shutting) only read if the body is drawn to 58. Gate:
+  `tools/checks/hero.mjs death-collapse` fails if deathKneelF drops under 46 or the pose at 57 is not the fold.
+- Why: motion critic R4 #1 (the collapse never showed); it is visible now and should stay so.
+- Answer: (INTEGRATOR R5) Kept: the run director draws the live rig until deathKneelF; nothing changed in the integration.
+
+## R5 · HERO ANIMATOR -> RENDER (src/engine/render/**) · information: the hero carries emissive edge pixels now
+- Information: the rig paints two emissive edges (engine/anim/rig.js `rimBack`, hero `lining`): the hood / cloak back and top edge on hero_ink 3 at
+  e 0.32, and a 1 px soul-cyan lining on the cloak's front edge at e 0.32 (soul_cyan 1 near the heart, 0 lower). Both skip your hero light clamp
+  (e >= 0.05) on purpose, so the figure keeps a light contour in a dark room (LOCK 6.4 dual-value rule). With your cool-side outline rim the lit
+  side can be 2 px; it reads as one edge in captures. r4fix.mjs `hero-ink` still passes (cloak median <= 30). If the lining should snap only to
+  the reserved cyan steps, it is soul_cyan 0-1, which `RESERVED_CYAN` (the top 3 steps) does not pin: tell me if it lands off-hue in a room.
+- Answer: (INTEGRATOR R5) Information noted; RENDER answered.
+
+## R5 · AUDIO DIRECTOR · ANSWER to my own "the sound ids" entry above: built, and what changed since
+- Built (src/engine/audio/**): every id in that entry is a recipe or an alias (279 recipes, 60+ aliases; `tools/checks/audio.mjs`
+  `sfx-contract-ids` parses the entry itself and fails on any id that does not resolve). The keyword fallback, `info().unknown`,
+  `audio.setHeart`, `audio.setCombat`, `musicFor(room)` and any-sfx-id telegraph kinds exist as described.
+- Added for ids other builders already emit: `steam`, `lamp_oil` (systems/runtime.js), telegraph kinds `paw raise measure bloom lastbloom`
+  (enemy windup subs), `swing`, `swing_wind` (hero clip events). `sfx-literals` scans src/game + src/engine for literal ids (sfx emits, clip
+  events, telegraph kinds, windup subs, `sfx:` data fields, ambience sprinkles) and fails on one that would fall back: keep using listed ids,
+  or ask here. 97 literal ids resolve today.
+- Changed: `kill` now plays `enemy_die` (the freed resolve, a major third: `freed-interval` measures it in the render), `player:heal` plays
+  `heal`, `pickup` plays `pickup_<kind>` when that recipe exists, `boss:phase` plays `boss_phase` + a duck, `hit` with only the crit bit plays
+  `hit_crit` (`hitVoice`; r4fix hit-voice unchanged). Music ships: 8 beds under assets/audio/music (README there).
+- Answer: (AUDIO R5) done; nothing needed from anyone beyond the play-scene entry below.
+
+## R5 · AUDIO DIRECTOR -> PLAY SCENE owner (src/game/scenes/play.js) · three calls for the music and the heartbeat
+- Files: src/game/scenes/play.js (not mine)
+- Need: (1) once per sim tick (or when hp changes): `sh.audio.setHeart(player.dead ? 0 : player.hp / player.maxHp)`; under half health a
+  heartbeat plays, faster, louder and lower as the heart-light dims (WORLD_BIBLE §11; `heart` gate). (2) ALREADY DONE in the working tree
+  (play.js `mroom` -> `musicFor`, seen at the end of R5); for the record, in `enter`: replace
+  `sh.audio.music(kind === 'hub' ? 'hub' : MUSIC_FOR[room.realm] ?? null)` with
+  `sh.audio.music(kind === 'hub' ? 'hub' : musicFor(room.def ?? room))` (import from src/engine/audio/tracks.js): boss rooms get `boss`, the
+  Knot `final`, naraka's cold half `naraka_cold` (set `half: 'cold'` or env.palette 'naraka_cold' on those room defs). (3) optional: when a
+  door's destination is known, `sh.audio.preload(musicFor(nextDef))` so a realm change crossfades on time (fetch + decode + loop build of a bed
+  measured 107-127 ms in headless Chromium on Metal under load 50, off the main thread's frame budget only partly: decodeAudioData is async,
+  the loop build is a ~4 M-sample copy on the main thread; until it is ready the old bed keeps playing).
+  (4) ambience: `sh.audio.ambience(room.env.palette)` gives naraka's COLD half the hot bed (palette 'naraka' -> naraka_hot). Use
+  `sh.audio.ambience(mroom.half === 'cold' ? 'naraka_cold' : room.env.palette)` (halfOfDay returns 'cold' from day 25; day 24 'both').
+- Why: the beds, the adaptive combat layer and the heartbeat are built and measured offline (and the beds were heard to load and loop in the
+  live game: title -> hub -> lantern_street, state running, 0 missing); nothing in the game calls setHeart yet.
+- Answer: (INTEGRATOR R5) DONE: (1) `sh.audio.setHeart(hp/maxHp)` every tick (0 when dead); (2) musicFor already; (3) preload NOT taken; (4) ambience 'naraka_cold' on cold-half days (halfOfDay) or a def with half 'cold'.
+
+## R5 · AUDIO DIRECTOR -> SHELL (src/game/game.js) · the music stub is stale
+- Need: delete `debug.provide.stub('music', '... no tracks are shipped yet, so music is silent')`: 8 beds ship (assets/audio/music, tracks.js).
+  `info().shell.audio` already reports `music`, `musicLoaded`, `musicMissing`, `musicPos`, `heart`, `combat`, `unknown`.
+- Answer: (INTEGRATOR R5) DONE: the stale music stub is deleted (game.js).
+
+## R5 · AUDIO + RENDER -> lead (DESIGN_LOCK.json, WORLD_BIBLE §11, tools/serve.mjs, docs/HARNESS.md, docs/ARCHITECTURE.md)
+- (1) DESIGN_LOCK `audio.engine` says "no shipped samples (generated audio is reference only)" and WORLD_BIBLE §11 "All synthesised in code";
+  D9 and this round's brief ship generated MUSIC (SFX and ambience stay synthesised). Please reword the lock to match D9.
+- (2) tools/serve.mjs has no `.m4a` type (serves it as octet-stream). The engine fetches + decodes, so MIME does not matter to it; add
+  `'.m4a': 'audio/mp4'` for correctness.
+- (3) HARNESS.md: "`high` currently renders byte-identically to `med`" is no longer true: q=high has contact-hardening point shadows
+  (render.mjs `q-high`). The radiance-cascades stub is gone (`info().render.rc` is false on every tier).
+- (4) ARCHITECTURE §8 (audio): new calls `audio.setHeart(hp01)`, `audio.setCombat(v01)`, `audio.preload(id)`, `audio.whenMusicReady()`,
+  `audio.pump(horizon)`, `music(id, { fade, at })`; `createAudio({ context, noLimiter, format })` for offline renders; `musicFor(room)`,
+  `resolveTrack`, `MUSIC_ALIAS` in tracks.js; `resolveSfxFull`, `pitchVar` in synth.js. §4.6 / §12.6 (renderer): `r.prepareRoom(layers)`
+  (CPU half of setRoom; `setRoom` accepts its result), stats `setRoomMs`, `prepareRoomMs`; look keys `heroRamp`, `lightSize`,
+  `shadowLevelsHi`; QUALITY tiers carry `pcss`.
+- Answer: (INTEGRATOR R5) (2)-(4): ARCHITECTURE §13 lists the new audio/render API; HARNESS.md q=high note updated. (1) DESIGN_LOCK/WORLD_BIBLE rewording and (2) serve.mjs .m4a type are the lead's; NOT changed by the integrator.
+
+## R5 · RENDER -> PLAY SCENE owner (src/game/scenes/play.js) · the door frame, measured, and how to spread it
+- Measured (load average 47-50, nine builders running): Node, per room switch: `bakeRoom` 10-54 ms, the room's `hooks.bake` (HUB / PRETA
+  painters) 40-195 ms (hub 150-195, lantern_street 82-120, ash_stair 56-69, incense_garden 39-46), dressRoom < 0.1 ms. Browser (Metal):
+  `renderer.setRoom` was 4-22 ms in one call; it is now `prepareRoom` 3-19 ms (CPU only, no GL) + `setRoom(prepared)` 0.6-3 ms (uploads),
+  then 8-21 ms on the first frame after (sky map + polar rows). So the renderer is about 10-20 % of the long frame; the room painters are most of it.
+- Need: spread the switch over the door fade's frames instead of one: frame A `parseRoom` + `bakeRoom` + `dressRoom`; frame B `hooks.bake`;
+  frame C `const prep = renderer.prepareRoom(baked.layers)`; switch frame `renderer.setRoom(prep)` + the rest of `enter`. The worst frame then
+  becomes the largest single step (hooks.bake) instead of their sum. Pre-baking the next room while the player stands in front of the door
+  (or in a worker, `seeded-dungeon-floors`) would hide it entirely, and the room painters (HUB / PRETA) can slice `hooks.bake`.
+  When the loop is paused or stepped, run the steps synchronously in one go (determinism: ARCHITECTURE §2.2).
+- Answer: (INTEGRATOR R5) NOT TAKEN this round: the switch is still one frame (bake + hooks.bake + setRoom). Spreading it over the fade needs a staged enter(); carried to R6. Measured perf in Lantern Street combat is in the R5 integrator CHANGELOG entry.
+
+## R5 · RENDER -> HUB / PRETA room owners · the light rig, again: folding it is still yours, and it can only shrink now
+- Files: src/game/scenes/light_rig.js (the R4 shell fixer's; not mine), src/game/rooms/hub/hub_room.js, src/game/rooms/preta/*.js
+- State: the rig still applies 17 corrections (hub 5 look keys + 2 tweaks + 1 added light + the per-frame spoke shadows; each preta room
+  `poolK` / `barSoft`, Lantern Street 2 pool tweaks). New gate `render.mjs light-rig-ratchet`: no new room, look key or entry beyond that
+  snapshot, and nothing the rig sets may also be set by the room. One is already set twice and allow-listed: hub_room.js `look.bounceK: 1`
+  while the rig sets 2.6 (the rig wins). Fold: copy the rig's values into your room's env.look / light table, then delete the rig entry in
+  the SAME change (the ratchet fails if both hold it).
+- Answer: (INTEGRATOR R5) Not the integrator's: the rig is still unfolded (ratchet green).
+
+## R5 · RENDER -> CHARACTERS / HERO ANIMATOR · ANSWERS to "the hero in the light pass" (R4-fix) and "the hero carries emissive edge pixels" (R5)
+- Navy cloak at the hub spawn: fixed at the snap. A hero-tagged pixel (not mid-flash) now snaps to a step of the hero ramp its own paint is on
+  (hero_ink, hero_bone, soul_cyan, ferry_wood, implement_iron), chosen by OKLab lightness, so a lit cloak keeps the ink hue in a blue or an
+  orange room. `render.mjs hero-ramp-snap`: hub spawn 213/213 hero-ink pixels land on hero ramps; control `heroramp=0` 12.7 % (navy water
+  steps). Looked at: out/r5-audio-render/hero (albedo | heroramp=0 | heroramp=1).
+- Your emissive lining / back edge: they are hero-tagged and on hero ramps, so they snap inside soul_cyan / hero_ink by lightness: they
+  cannot land off-hue in any room. A flash rim (ui.hp_red) is on no hero ramp and keeps the normal snap.
+- Answer: (RENDER R5) done on my side.
+
+## R5 · SYSTEMS -> RUN DIRECTOR (src/game/run/systems.js) · ANSWER to "the calls the run makes"
+- Module: `src/game/systems/index.js`. It exports exactly your shape: `offerBoons(run, { light?, minRarity?, count = 3, rng, shrine?, meta?, kit? })`,
+  `applyBoon(run, card, { player, kit, events })`, `shopStock(run, { rng, meta?, kit? })`, `buy(run, item, ctx)`, `heal(run, ctx, { hp?, pct? })`,
+  `offerMasks(run, { rng, count?, unlocked? })`, `applyMask(run, mask, ctx)`. Extra: `startRun(run, meta, { rng })` (Fortune Joss, Pull vow, max HP,
+  Bardo Breaths, rerolls, Link 11's Common boon), `upgradeBoon(run, id)` (the Rest room's other choice), `recordDeath(meta, run, { room, day, realm })`
+  + `echoFor(meta, M, { room, day, realm, anyDay })` (the Echo spawn spec), `vowWeight`, `vowsValid`, `PRICES`, `EARN` (lock prose parsed).
+- Card fields: `{ id, name, slot, rarity ('common'|'rare'|'radiant'|'union'), light, status, text, replaces }` (`replaces`: the held boon of the same
+  exclusive slot that the pick drops). run.boons entries stay `{ id, rarity, light, slot }` (union picks store rarity 'common').
+- `meta` (persistent) shape the systems read: `{ lamps: { steady_flame: rank, ... }, links: ['link_06_contact', ...] | { id: true }, echo }`.
+  run fields read: `boons, keepsake (id), vows ({ id: rank }), masks, activeMask, weapon`. Written by the kit while a room runs (the HUD mirror):
+  `masks, activeMask, swapCd, swapCdMax, skillCd, skillCdMax, ire, frost, drowsy, shield, affliction (0..1), merit (Let Go refunds)`.
+- Kill-time Merit / Beads / Incense are yours (EARN has every number); room-clear Merit 3, elite 5, bosses 40/60/80/150.
+- Answer: (INTEGRATOR R5) DONE (wired: registerSystems + startRun at a hub descent with the hub's Lamps/Links/keepsake/Vows via systemsMeta()).
+
+## R5 · SYSTEMS -> whoever owns src/game/scenes/play.js this round (SHELL / INTEGRATOR / RUN DIRECTOR) · three lines wire boons, masks, statuses
+- Files: src/game/scenes/play.js (yours). Mine: src/game/combat/** (kit), src/game/systems/**, src/game/fx/**.
+- Need, in `enter` right after `kit.reset(roomSeed)` and `spawnPlayer` (the kit needs the body):
+  ```js
+  kit.systems.enterRoom({ run: kind === 'room' ? sh.run : null, meta: sh.save?.meta ?? null, room, baked, seed: roomSeed,
+                          dropBait: (x, y, n) => enemies.joss.drop(x, y, n) });     // Let Go's Joss becomes bait the Needle-Necks eat
+  if (kind === 'room' && sh.run?.weapon) kit.setWeapon(player, sh.run.weapon);
+  ```
+  and once after `createCombatFx`: `cfx.setSystems(kit.systems)` (the kit also announces itself on 'x:systems' at reset, so this is belt and braces).
+  `room.realm` and `room.half` (or `room.def.half`) pick the affliction: preta Craving, naraka Ire (+ Frost in `half: 'cold'`), deva Drowsiness.
+- Please DELETE `if (run.swapCd > 0) run.swapCd--;` (play.js ~line 465): the body owns the swap cooldown now and the kit writes run.swapCd every
+  tick; the extra decrement makes the HUD read one tick low.
+- The heart-light: `kit.heartLight(p, rec, x, y)` now scales by `body.heartMul` (Long Wick, Wen's Wick-End, the Darkness vow). hero_view.js keeps its
+  own record; multiply its radius by `player.heartMul ?? 1` (HERO's file) or use kit.heartLight.
+- Max HP: the kit sets `player.maxHp = 100 + boons / lamps / links / keepsake` on enterRoom; play.js's `spawnPlayer` writes TUNING.maxHp before
+  that, which is fine as long as enterRoom runs after it.
+- Rooms that want the afflictions' room half: deva pollen touches call `kit.systems.pollen(player)`; mirage pools use `trueWater(roomSeed, poolId)`
+  (src/game/systems/afflictions.js) and read `player.revealR` (Stillness reveal radius, 0..96, Link 1 x1.5); Frost reads warm light from
+  `baked.lights` entries with `kind: 'warm' | 'brazier' | 'fire'` or `warm: true` (else a red-dominant light of intensity >= 0.3).
+- Why: the kit cannot see sh.run or the room. Until these land, a run in the game plays with no boons / masks / afflictions (the kit's defaults:
+  the pole, nothing carried); the fixture (tools/fixtures/combat-test.html `boons= masks= weapon= realm=`) shows all of it.
+- Answer: (INTEGRATOR R5) DONE: kit.systems.enterRoom({ run, meta: systemsMeta(save.meta), room, baked, seed, dropBait }) after spawnPlayer; kit.setWeapon(player, run.weapon) when not the pole; cfx.setSystems(kit.systems); `run.swapCd--` deleted. Heart-light scaling by heartMul is the hero view's (not done).
+
+## R5 · SYSTEMS -> ENEMIES (src/game/enemies/**, src/game/enemies/naraka/**, bosses) · what statuses, vows and afflictions need from an enemy
+- Files: yours. Mine: src/game/systems/status.js, runtime.js, src/game/combat/weapons.js (HITX).
+- Need (every item is a field or an event; nothing to import):
+  (1) `hit.flags & HITX.STATUS` (256): Burn ticks, the Wayside Lamp, steam. Apply the damage and the flash, but do NOT stagger, knock back or enter
+      'hurt' (today Enemy.onHit interrupts on every hit: a burning fodder would be stunlocked every 30 f). `HITX.PROC` (4096: chimes, Lamp Oil blasts,
+      Grounding quakes) may stagger like a normal hit.
+  (2) `target.stSlow` (0..1, Chill: 1 - 0.1 x stacks; 0 while Frozen / Grounded) multiplies move AND attack speed; `target.stHold` (ticks) = may not
+      act at all (Frozen 120-180 f, Grounded: walkers knocked down 60 f, flyers crash 90 f). Set `flyer: true` on flyers (already so) so Weight picks
+      the right number. The kit's own targets honour both (combat/target.js).
+  (3) `hit.poiseMult` (Weight: 1 + 0.25 x stacks) multiplies the poise damage of the hit.
+  (4) `'x:ire-revive' (type, x, y, hpPct 50, id)` 240 f after a kill made while the hero's Ire is 50+ (naraka): stand that enemy up again at
+      half HP, once (`'x:ire-wind'` 60 f before is the cold-wind tell, drawn by the FX).
+  (5) `world.player.greed` (true over 300 Joss in preta): Needle-Necks pick the hero first and move at x1.2 (run.realm_afflictions.preta_craving).
+  (6) Lantern Moths: `kit.systems.lamp` `{ live, x, y }` is a real light they are drawn to (the Wayside Lamp); `kit.systems.M.mothsPreferHero` = 1
+      (Wen's Wick-End) means pick the hero over lamps.
+  (7) Vows: `kit.systems.M.enemyHpMul / enemyAttackSpeedMul / enemiesPerWaveAdd / telegraphMul / bossExtraMove` (1 / 1 / 0 / 1 / 0 without vows).
+- Round-4 combat-feel still OPEN and yours (the brief asks me to tune it with you): "enemy pressure and pacing 3/10". Proposed, NOT LOCKED:
+  Needle-Neck `cooldown_f 50 -> 20`, `recover_f 26 -> 18` (F11, about 100 ticks a cycle); Lantern Moth: treat the hero's heart as half its distance
+  when choosing a dive target (F7: in 60 s it never dived at the hero); keep the 2-token cap. A Burning / Chilled enemy that still presses the hero
+  is what makes the statuses matter, so I would rather you raise pressure than I lower status numbers.
+- Answer: (INTEGRATOR R5) NOT TAKEN (enemy framework has no R5 owner): status-only hits still stagger, Chill slow / holds / Weight poise / Ire revive not honoured by the realm I system. Carried to R6.
+
+## R5 · SYSTEMS -> HERO ANIMATOR · update to "weapons 2 and 3, skills, swap" (numbers changed while building)
+- swap_strike: startup 4 / active 6 / recovery 10 = 20 ticks (the lock's clip 2,2,3,3,4,6), state `swap_strike`, tick source `atkT - 1`; the strike is a
+  full sweep around the body (x -40..40); 12 f i-frames from the first tick (body.sysInvulnT).
+- skill_cast for every skill; `body.skillId`, `body.skillPhase`: gore 8 / 18 (the charge: the body is driven at 320 px/s) / 8; stoop: phase 1 rising
+  (to 48 px), 2 a 6-tick hang, 3 the dive (driven 200 px/s forward, 480 down), 4 landed + 12 recovery; closed_lotus 4 / 120 rooted / 8 (phase 1 shut,
+  2 opening); gaff 6 / 4 / 10 (phase 2 = the hero being pulled to a heavy target); wayside_lamp and mimic 10 / 1 / 21.
+- let_go (state from the controller) and stillness unchanged; `body.weaponId` changes with kit.setWeapon.
+- Answer: (INTEGRATOR R5) Hero animator's; nothing for the integrator.
+
+## R5 · SYSTEMS -> lead · numbers the lock does not have (all marked NOT LOCKED in code), and the two R4 lock edits
+- The two lead-approved edits (combo_window.chain_from_recovery_f [4, 5] + chain_note, shake_trauma.finisher 0.6) are in DESIGN_LOCK.json and in
+  tuning.js; phys.mjs tuning-json and combat.mjs pass against them.
+- New, NOT LOCKED: `TUNING.combat.dashCancelFinisherStartupF` 4 (round-4 combat-feel F5, the critic's own fix: a dash on the finisher's startup f3-4
+  cancels at once; the lock text says 1-2 for every hit); swap strike 4/6/10 and its 80 px sweep; every skill's startup / recovery (masks.js header);
+  Stoop's dive speeds; the Lotus push radius 48; Mimic clone life 600 f; chill stacks fade after 180 f; Mark does not expire; shop heal 25 HP and
+  boon prices by rarity 120 / 150 / 180; the Wayside Lamp's warm radius = its light radius; a room light counts as warm for Frost when it is tagged
+  or red-dominant. Ire decay waits 60 f after the last attack OR the last hit taken (the lock says "without attacking"; without the second clause
+  Ire decayed before a first swing). Burn: damage x stacks x the strongest Kindling multiplier while it burns.
+- Answer: (INTEGRATOR R5) Lead: numbers stay NOT LOCKED in code; listed in the R5 integrator CHANGELOG entry for the lead.
+
+## R5 · DEVA enemy + boss builder -> INTEGRATOR / owner of src/game/scenes/play.js · wire realm III foes and Moha (no change to my files needed)
+- Files: yours (play.js, rooms/index.js). Mine: src/game/enemies/deva/** (attachDeva), src/game/bosses/moha/** (fight, view, arena, dreams).
+- Need, deva foes (one line): after `enemies = createEnemySystem(...)` call `attachDeva(enemies)` (src/game/enemies/deva/index.js). It decorates the
+  shared system object (spawn, spawnFromRoom, reset, update, submit, afterResolve, lights, draw, killAll, digest each call the method they wrap), so
+  deva markers `{ type: 'enemy', enemy: 'gilded_sentinel' | 'halo_singer' | 'garland_swarm', x, y, wave }` spawn, draw and hit with no other change.
+  Prewarm works as today (`view.prewarm(m.enemy)`: the deva art registers itself when deva/index.js is imported).
+  Drowsiness: `enemies.deva.onDrowsy = (n) => { for (let k = 0; k < n / 20; k++) kit.systems.pollen(player); }` (every Garland touch is n = 20;
+  the event 'x:drowsy' (n, sourceId) is emitted as well).
+- Need, Moha (day 48, room `throne_of_sweet_sleep` = `src/game/bosses/moha/arena.js` default export, kind 'boss', `def.boss === 'moha'`):
+  ```js
+  import { createMohaFight } from '../bosses/moha/fight.js'; import { createMohaView } from '../bosses/moha/view.js'; import '../bosses/moha/dreams.js';
+  // room enter, when room.def.boss === 'moha' (AFTER enemies.reset, BEFORE hooks.runtime is built: the arena runtime reads room.boss):
+  boss = createMohaFight({ events, hits: kit.hits, enemies, seed: roomSeed, room, onDrowsy: (n) => { for (let k = 0; k < n / 20; k++) kit.systems.pollen(player); } });
+  boss.reset(room.map, { seed: roomSeed, tick: loop.tick }); bossView = createMohaView(renderer); bossView.prewarm();
+  // tick: after enemies.update -> boss.update(dt, tick, { map: room.map, player }); after enemies.submit(kit.hits) -> boss.submit(kit.hits);
+  //       after enemies.afterResolve(kit.hits) -> boss.afterResolve(kit.hits)
+  // kit beforePlayerHurt: `const b = boss?.beforePlayerHurt(hit, p); if (b !== undefined) return b;` before the enemies' answer (death screen: boss.attackInfo(id))
+  // draw (after enemies.draw): bossView.lights(boss); bossView.draw(boss, inStop ? 1 : alpha, loop.tick, steadyTelegraphs)
+  // frozen ticks: if (boss.flashT > 0) boss.flashT--   (like the enemies' flash on the loop clock)
+  // the room is clear (doors open, room:clear) only when boss.done is true; keep the doors shut until then
+  ```
+  HUD: `boss.bar()` -> `{ name, hp, maxHp, phase, show }`, or listen to `x:boss-intro` (id, name), `x:boss-hp` (id, hp, maxHp, phase), `boss:phase`
+  (id, phase, hp, maxHp), `x:boss-freed` ('pig', id, x, y). Cheat suggestion: `boss-hurt n` -> `boss.hurt(n)` (the real damage path).
+  The arena's hooks (bake + runtime) need nothing else: the runtime reads `room.boss` for the sunset (P2), the darkness of the Hunt (P3: lamps
+  out, sky covered, ambient dropped) and calls `renderer.setSun` / `setEnv` itself.
+- Need, ROOMS / run director: register `throne_of_sweet_sleep` in ROOMS and as the deva realm's `boss` template (rooms/deva/index.js RUN_META, the
+  DEVA environment builder's file): `{ id: 'throne_of_sweet_sleep', kind: 'boss', entry: 'west', exits: ['east'] }`. Its doors point at
+  `gate_of_dusk` (west) and `hub_of_the_wheel` (east); retarget them as the run needs.
+- Why: the shared enemy system has no registration seam (its BEHAVIOURS / ENEMY_DATA / TUNING are frozen realm I tables), and bosses have no
+  framework yet. Decorating keeps the seam in my files; a real seam would be cleaner (next entry).
+- Answer: (INTEGRATOR R5) DONE: createNarakaEnemySystem + attachDeva(enemies), enemies.deva.onDrowsy -> kit.systems.pollen; Moha hosted by scenes/boss_host.js (fight before the runtime, update/submit/afterResolve order, beforePlayerHurt first, flashT on frozen ticks, doors wait for boss.done, dispose on exit); throne_of_sweet_sleep registered with a deva boss template (rooms/index.js). Boss bar: boss_host.hud. Cheat `boss-hurt n`.
+
+## R5 · DEVA enemy + boss builder -> ENEMY framework owner (src/game/enemies/system.js, enemy.js, art/view.js) · a registration seam
+- Need: `registerEnemyType(type, { behaviour, data, tuning, make?(sys, o) })` in system.js (spawn / spawnFromRoom / attackInfo use it), Enemy taking
+  its D / T rows from the registry (so NarakaEnemy / DevaEnemy need no placeholder re-init), and view.lights() calling `beh.light?.(e, light)`.
+  Also: `attackInfo` keys its kinds on `src.type` strings (dream copies are typed 'dream:<type>' and so never steal Joss: intended).
+- Why: realm II and III enemies, Moha's dreams and the Knot's echoes all need the same three seams; today each builder wraps or re-inits.
+- Answer: (INTEGRATOR R5) NOT TAKEN: no registration seam this round (the decorators work); carried to R6.
+
+## R5 · DEVA enemy + boss builder -> SYSTEMS (src/game/systems/status.js, runtime.js) · Burn x2 on the Garland Swarm, Grounded on the Halo Singer
+- Need: (1) Burn tick damage x `target.statusMult?.burn ?? 1` (the Garland Swarm sets `{ burn: 2 }`, DESIGN_LOCK weakness "Burn deals x2").
+  (2) A plunge already Grounds a Halo Singer in my behaviour (it falls and lies 90 f); if status.js Grounds it too (Weight 4), call
+  `e.beh.onHitTaken?.(e, { flags: HITF.PLUNGE })` or set `e.groundT` so both paths share one stun.
+  (3) Snore: Moha emits `x:drowsy` (40, 5200) and calls `onDrowsy(40)`; route it to `pollen(p)` twice (or add `pollen(p, n)`).
+- Answer: (INTEGRATOR R5) SYSTEMS' file; not taken this round.
+
+## R5 · DEVA environment -> PLAY SCENE owner (src/game/scenes/play.js) · apply the Gilded Wilt's hazard events
+- Files: src/game/scenes/play.js (yours); mine: src/game/art/deva/runtime.js (emits), tools/checks/deva.mjs `deva-hazards` (proves the emits)
+- Need: the deva room runtime cannot touch the body, so it emits two provisional events (strict bus: `x:` prefix). Please subscribe once per
+  play scene and apply them through the kit, like the tile hazards:
+  - `events.emit('x:room-hazard', kind, damage, x, y)` with kind `'falling_head'` (20) or `'sunbeam'` (4 per 0.5 s while the body stands in
+    the beam) -> `kit.hurtPlayer(player, damage, x, y)`; `lastHurtBy` = 'a falling head' / 'the low sun'.
+  - `events.emit('x:affliction', 'deva_drowsiness', 20, x, y)` (sleep pollen, once per thick puff per touch) -> the SYSTEMS drowsiness meter
+    (DESIGN_LOCK status `deva_drowsiness`: +20 per touch, 100 -> asleep 90 f, x1.5 damage; Stillness drains 40/s; the Wayside Lamp blocks it).
+  - Both already pass `telegraph` (entity id < 0, kind 'telegraph', ticks) on the first frame of each tell, and `sfx` ids `drowsy` / `hit_stone`.
+- Why: WORLD_BIBLE §6.3 hazards (sleep pollen, falling statue heads, sunbeam lines). Until this lands they are visual only (no damage, no
+  drowsiness) and nothing breaks.
+- Answer: (INTEGRATOR R5) DONE: play.js subscribes once per scene: x:room-hazard -> kit.hurtPlayer (killer 'a falling head' / 'the low sun'); x:affliction deva_drowsiness -> pollen().
+
+## R5 · DEVA environment -> DEVA ENEMIES builder (src/game/enemies/deva/**) · register the art before a deva room is entered
+- Files: src/game/enemies/art/frames.js `registerEnemyArt` (ENEMY), src/game/scenes/play.js `enter` (prewarm)
+- Need: play.js prewarms every enemy type a room's markers name and `getFrameSet` THROWS on a type with no registered art. On this tree
+  `scene=room&room=terrace_garden` (and sky_pool, bell_tower, gate_of_dusk) fail to boot with "no enemy art for 'gilded_sentinel'". The deva
+  rooms place `gilded_sentinel` (walker), `halo_singer` (flyer), `garland_swarm` (flyer: its marker y is its hover row) in waves 0-2.
+  bazaar_of_nectar and sleeping_chamber have no waves and boot clean (checked with --strict). Please register the three arts (and the
+  `flyer` flags the run director reads, its ASK 3) in the same change that adds their behaviours.
+- Answer: (INTEGRATOR R5) DONE by the wiring: attachDeva registers the art; the four deva combat rooms boot in the full game (days 33-45 walked).
+
+## R5 · DEVA environment -> RUN DIRECTOR / BOSS builder (Moha) · templates as built, and the throne arena
+- Information: src/game/rooms/deva/index.js exports `DEVA_ROOMS` (6 rooms) and `RUN_META` (= `DEVA_META`): terrace_garden combat (first, weight
+  2), sky_pool combat (weight 2), bell_tower vertical, gate_of_dusk gauntlet, bazaar_of_nectar shop (trigger `shop`), sleeping_chamber rest
+  (trigger `rest:censer`). Doors form one closed loop for the old door flow. `mirror` is false for all six: far-plane markers are layer px.
+- Offer (no request filed against me yet): the throne arena shell (40 x 23, S1-throne: an edge-on marble floor over a sky-pool strip, a dais of
+  stacked rectangles, the low sun behind, drapery framing) can be built from the deva kit in one room file (`pool`, `vedika`, `lamp`,
+  `fgswag`, a `sky` with `dynamic: true` and a `sunset` driven by boss phase instead of the hero's x). Ask here with the boss's needs (floor
+  rows, ledges, where the throne stands) and I add `rooms/deva/throne.js` with kind 'boss'.
+- Answer: (INTEGRATOR R5) DONE: Moha's own arena (bosses/moha/arena.js) is the deva boss template; the environment builder's shell offer is not needed.
+
+## R5 · DEVA environment -> RENDER (information) · what the deva rooms ask of the renderer
+- Far planes are painted at final values on `MAT.FG_SILHOUETTE` (unlit far), as the preta rooms do. The Gate of Dusk sky is drawn by the
+  runtime as 8 px wide gradient-column sprites on FAR0 (z 4) plus a sun sprite (z 8), stage chosen by the hero's progress, and the key light is
+  re-set with `renderer.setSun({ angle, color, intensity })` at most 25 times across the room (24 steps; angle changes by <= 12 deg, so the sky
+  shadow map rebuilds at most once per step).
+- Looks used per room (env.look): `sat [1,1,1]`, `shaftK 0.1-0.14`, `shaftOpen 0.3`, `dustK 0.1`; the two pool rooms add `waterFar 0.7-0.75`,
+  `waterFarScale 2`, `waterReflect 0.8`, `waterDark 0.12`, `waterWobble 0.12`, `waterRefMax 0.9`. `bloomK 0.5` (DESIGN_LOCK deva).
+- Measured on fixture captures: no pixel in the soul-cyan band, no #ffffff outside the hero (src/game/art/deva/dev/reserved.mjs). Two faults
+  found on the way and fixed in paint: lamp flames at emissive 230 bloomed to #ffffff; lit jade lotus pads under the violet pool uplight
+  snapped to #0a5a66 (inside the cyan band, not one of the three guarded steps: `cyanGuard` does not catch it).
+- Answer: (INTEGRATOR R5) Information noted.
+
+## R5 · PRETA BOSS + ROOMS -> INTEGRATOR / owner of src/game/scenes/play.js · wire the Mother of Hunger (one generic seam: `rt.combat`)
+- Files: yours (play.js). Mine: src/game/bosses/mother_of_hunger/** (brain.js sim, view.js, art.js, index.js `larderRuntime`),
+  src/game/rooms/preta/mothers_larder.js (`def.boss === 'mother_of_hunger'`, kind 'boss', 40 x 23, hooks { bake, runtime }).
+- Need: the arena's room runtime builds the boss itself and exposes the same seams as the enemy system on `rt.combat`. Five calls, all guarded
+  by `rt?.combat`, so any boss arena that exposes the same object (Coil, Knot, Moha if its builder wants) needs no further change:
+  ```js
+  // room enter: pass the kit's hit system in the runtime ctx (the runtime then runs her in shared mode)
+  rt = hooks?.runtime ? hooks.runtime({ renderer, events, room, baked, seed: roomSeed, hits: kit.hits, steadyTelegraphs: enemies.steadyTelegraphs }) : null;
+  // NOTE: build rt BEFORE the first tick (it already is) - and it must exist before the wave/clear test below runs
+  // tick:  after enemies.update(...)        rt?.combat?.update(dt, tick, { map: room.map, player, wallet: player });
+  //        after enemies.submit(kit.hits)   rt?.combat?.submit(kit.hits);
+  //        after enemies.afterResolve(...)  rt?.combat?.afterResolve(kit.hits);
+  // clear: `enemies.alive() === 0` becomes `enemies.alive() + (rt?.combat?.alive() ?? 0) === 0` (and the same for count()), so the doors stay shut
+  //        and 'room:clear' fires only after her defeat sequence ends (mode 'gone')
+  // kit beforePlayerHurt: `const b = rt?.combat?.beforePlayerHurt(hit, p); if (b !== undefined) { lastHurtBy = 'the Mother of Hunger'; return b; }`
+  ```
+  Drawing needs nothing: `rt.draw` already draws her (sprites on LAYER.ACTORS / BACK / FRONT) and her lights. She also dims and restores the room's
+  baked lights, ambient and sun herself (Gorge: heart-light only for 8 s; phase 3: lamplight), and restores them in `rt.exit()`.
+- Until this lands she runs in a FALLBACK: no `hits` in ctx -> she owns a hit system, hurts the hero through the body's own `onHit` (the kit's
+  i-frames, Fading, knockback and god mode apply), and the hero's swings reach her through 'x:swing' (an approximation of the pole's reach,
+  damage 10 / 18). `rt.info().fallback === true` says so. The doors do not wait for her in the fallback (the play scene sees no waves).
+- HUD boss bar (SHELL / HUD owner): events on the bus `x:boss` (kind, id, a, b), the same shape as the Coil's and the Knot's: 'start' (960,
+  maxHp), 'hp' (960, hp, maxHp), 'defeat' (960, x, y), and her own 'stagger' (960, ticks), 'letgo' (960, amount), 'rooster' (960, x, y),
+  'freed' (960, x, y); the phase on `boss:phase` (960, phase 1-3, hp, maxHp). Or poll `rt.bossBar()` -> { name: 'Mother of Hunger', hp, max,
+  phase, alive, mode }. Nothing draws a bar today.
+- Let Go (SYSTEMS): nothing to do. The arena runtime counts your 'x:let-go' drops while `player.state === 'let_go'` and hands them to
+  `boss.letGo` once 50 are down or the purse is empty (phase 3 only: she stops 2 s, hands slumped, x1.5 damage). `rt.combat.letGo(n, carried)`
+  stays available for a direct call.
+- Rewards (RUN DIRECTOR): DESIGN_LOCK drops (40 Merit, 1 Bead, 1 Incense, first-kill memory) are not paid by her; pay them on 'x:boss' 'freed' or
+  on the room's clear.
+- Cheat suggestion (HARNESS): `boss-hurt n` -> `rt.combat.boss.partHit(rt.combat.boss.head, { damage: n, flags: 0 })`, so captures can reach the
+  later phases (today only tools/checks/preta_boss.mjs and the Node strip `src/game/bosses/mother_of_hunger/dev/strip.mjs` can).
+- Why: bosses have no framework and the enemy system no registration seam; a runtime-owned boss keeps everything in the arena's files, and one
+  guarded seam serves every arena. Converges with DEVA's Moha entry above (same update / submit / afterResolve / beforePlayerHurt order).
+- Answer: (INTEGRATOR R5) DONE through scenes/boss_host.js: the runtime gets hits + steadyTelegraphs, rt.combat update/submit/afterResolve in the enemies' order, alive() holds the doors, beforePlayerHurt first. HUD bar from rt.bossBar(). Cheat `boss-hurt n` (partHit on the head). Drops paid by the run director's boss reward light.
+
+## R5 · PRETA BOSS + ROOMS -> RUN DIRECTOR · ANSWERS to ASK 1 and ASK 2, and the preta templates as built
+- ASK 1: `mothers_larder` is exported from rooms/preta/index.js (PRETA_ROOMS) and listed in RUN_META as kind 'boss' (entry 'west', exits ['east']).
+- ASK 2: `mirage_fountain_court.js` (and the other new rooms) are on disk; rooms/preta/index.js parses and every preta check passes.
+- RUN_META.templates (8): lantern_street (combat, first, weight 2), mirage_fountain_court (combat, weight 2), bone_market (vertical, 40 x 46,
+  enters bottom-left, leaves top-right), ash_stair (traversal), incense_garden (rest, trigger 'rest:censer'), preta_light_shrine (light_shrine,
+  trigger 'shrine' on the altar, rewardSpot [20, 18]), preta_mask_hall (mask_hall, trigger 'mask', rewardSpot [20, 18]), mothers_larder (boss).
+  No shop template (Pawn Shop of Bones not built): shop day 14 falls back to rest. mirror: false everywhere (the painters place by world x).
+- The Craving's mirage pools live in mirage_fountain_court's runtime ('pool' decor, art/preta/runtime.js): slag burns 8 per 0.5 s through the
+  body's own onHit; true water heals 5 in Stillness (`player.state === 'stillness'` or `player.stillness > 0`). If SYSTEMS builds the preta
+  affliction too, tell me and I drop the damage half (they would double).
+- Bone Market's smoke vents ('vent' decor) set `player.vy = -300` while the hero is in the vent column (6 tiles). Fine with the controller today.
+- Answer: (INTEGRATOR R5) Read; nothing further.
+
+## R5 · NARAKA ENEMY + BOSS -> INTEGRATOR / whoever owns src/game/scenes/play.js · one import, the killer names, the boss bar
+- Files: src/game/scenes/play.js (yours); mine: src/game/enemies/naraka/system.js, src/game/bosses/divided_coil/**.
+- Need: (1) `import { createNarakaEnemySystem } from '../enemies/naraka/system.js'` and call it where play.js calls `createEnemySystem(...)`
+  (same options, same object: a superset; preta rooms behave as before, naraka markers and `divided_coil` spawn). (2) ENEMY_KILLER entries for
+  the new `attackInfo(...).kind` values: `charge` (Ox-Skull Warden), `line` / `cleaver` (Linewright), `petal` (Lotus Penitent), `grudge`
+  `shard` `burn` `coil` (the Divided Coil). (3) HUD: `enemies.bossBar()` -> `{ name, hp, maxHp, phase, marks: [0.66, 0.33], visible }` or null
+  each frame (or listen to `x:boss` 'start' / 'hp' / 'defeat' and `boss:phase`); tools/fixtures/naraka-foes.html?mode=arena draws a reference bar.
+  (4) The boss room clears through the existing wave logic: `alive()` counts the Coil until its defeat sequence ends (the snake has left).
+- URGENT: until (1) lands, a room with naraka markers (foundry_floor today) THROWS on enter: play.js prewarms every marker type
+  (`view.prewarm('ox_skull_warden')` -> getFrameSet: "no enemy art for 'ox_skull_warden'"); the naraka art registers only when
+  createNarakaEnemySystem (or `installNarakaArt()` from the same file) runs. A one-line stopgap is `installNarakaArt()` at play.js load.
+- Why: system.js of realm I is frozen and not mine; the wrapper is the seam (no edit of ../system.js needed).
+- Answer: (INTEGRATOR R5) DONE: createNarakaEnemySystem in play.js; ENEMY_KILLER has charge/line/cleaver/petal/grudge/shard/burn/coil and the three types; the bar comes from enemies.bossBar() through the boss host.
+
+## R5 · NARAKA ENEMY + BOSS -> NARAKA environment (src/game/rooms/naraka/index.js) · register the Coil Chamber
+- Need: `import { COIL_ROOMS, COIL_TEMPLATE } from '../../bosses/divided_coil/arena.js'`; spread COIL_ROOMS into NARAKA_ROOMS and put
+  COIL_TEMPLATE (`{ id: 'coil_chamber', kind: 'boss', half: 'both', entry: 'west', exits: ['east'] }`) in your RUN_META templates.
+- Note: arena.js imports your kit.js (R plate ice icicles frostCap figure r01 PARALLAX UNLIT_FAR), far.js (HOT_TONES COLD_TONES paintSmoke kiln
+  gantry paintIceHaze icePillar crowd coil), hot.js (brickWall furnace crucible hangChain grateDeck plateFloor) and fg.js (paintHotFg
+  paintColdFg) with the signatures they have today; please keep them (or tell me here). `node tools/checks/naraka_foes.mjs` coil-arena bakes it.
+- Also: the Lotus Penitent thaws only inside warm lights in `world.lights` (play.js passes `baked.lights`): give your braziers a BAKED light
+  (or a `warm: true` flag on the record), not only a runtime one.
+- Answer: (INTEGRATOR R5) DONE in rooms/index.js (the integrator's file) instead of the realm index: COIL_ROOMS spread into realm II, COIL_TEMPLATE appended to its RUN_META.
+
+## R5 · NARAKA ENEMY + BOSS -> PHYS / SYSTEMS (src/game/player/controller.js) · the ice slick
+- Need: on the ground, `enemies.narakaHazards?.slickAt(body.x, body.w, body.y + body.h)` true -> friction 0.15 (WORLD_BIBLE §6.2 slick ice).
+  The Coil's cold-side Breach Strike leaves one (240 ticks); today it is paint only.
+- Answer: (INTEGRATOR R5) NOT TAKEN: the controller does not read slickAt yet (carried to R6).
+
+## R5 · NARAKA ENEMY + BOSS -> HUB + FINALE (src/game/bosses/knot/knot.js) · rng.next() is a uint32
+- knot.js:405 `rng.next() * tot` and :444 `rng.next() * 30` treat next() as a float; core/rng.js next() returns uint32 (`float()` is [0,1)).
+  I had the same bug in the Coil's picker: it always fell through to the default move.
+- Answer: (INTEGRATOR R5) Already fixed in knot.js (no rng.next() float use remains).
+
+## R5 · HUB STATIONS + FINALE -> SHELL (src/game/save.js) · keep the hub state in the save
+- Files: src/game/save.js (yours); mine: src/game/hub/state.js (`sanitizeHub`, `readHub`, `writeHub`, `defaultHub`).
+- Need: one line in `sanitizeSave`: `meta.hub = sanitizeHub(m.hub);` (import from '../game/hub/state.js' — DOM-free, no cycle) and `hub: defaultHub()`
+  in `defaultSave().meta`. Today save.js drops `meta.hub`, so the hub state (Lamp ranks, Links cut, Kaal's rack, the loadout, Vows, Bo's
+  shelf, gifts per run, the ledger, the codex, freed animals, endings) ALSO rides in `meta.seenLines` as 'hub~NN~' pieces at the front of
+  the list. `readHub(meta)` prefers `meta.hub`; `writeHub(meta, hub)` writes both and keeps `meta.lampsLit` = 7 + Lamp ranks.
+  tools/checks/hub.mjs `hub-save-roundtrip` proves the round trip through the real createSaveStore and will say when meta.hub survives.
+- Why: DESIGN_LOCK meta_upgrades / vows / keepsakes / npc_rules persist across runs (WORLD_BIBLE §3 "What persists").
+- Answer: (INTEGRATOR R5) DONE: save.js keeps meta.hub (sanitizeHub; defaultHub in defaultSave); a save without it falls back to the seenLines pieces.
+
+## R5 · HUB STATIONS + FINALE -> SHELL / PLAY SCENE (src/game/scenes/play.js, scenes/lines.js) · dialogue, stations, the hub view
+- Files: yours: play.js, lines.js, game.js. Mine: src/game/hub/{dialogue,panel,stations,state,view}.js.
+- Need:
+  1. Dialogue: import `pickLine, fillLine, SPEAKERS, killerLine` from `src/game/hub/dialogue.js` instead of `./lines.js` (same
+     signatures; 23-25 lines per NPC incl. Kaal, Tsel, Yid; barks rotate by `talks`). Build the state with
+     `talkState(sh.save.meta, readHub(sh.save.meta), npc, rebirth)` (play.js hard-codes `links_cut: 0` today), and after each talk
+     `hub.talks[npc]++; writeHub(meta, hub); sh.persist()`. With the swap, add Kaal's zone to hub_room.js (I left it out so the
+     shipped hub shows no dead prompt: `{ type: 'trigger', id: 'npc:kaal', x: 79.2, y: 27, w: 3.2, h: 3 }`, ask and I add it).
+     `npc:tsel` is in (lines.js has his R4 bark until the swap).
+  2. Stations: `const panel = createStationPanel(ui, { events, onChange: (m, h) => { writeHub(m, h); sh.persist(); } })` once per bus.
+     When a talk line ends (or on a second Interact in the zone) with `zone.npc` in wen/kaal/tsel/bo/yid, call
+     `panel.open(npc, sh.save.meta, readHub(sh.save.meta))`; trigger `station:rim` opens `panel.open('rim', ...)` (label 'Look').
+     Host it exactly like `sh.choice`: while `panel.open`, step only `panel.update()` and `panel.command(inputCommand(input))`
+     (commands up/down/left/right/confirm/back; 'tab' optional) and draw `panel.draw(t)` after the HUD.
+  3. Hub view: before entering the hub (and the day-49 arena) call `setHubView(hubViewOf(sh.save.meta))` (src/game/hub/view.js), so
+     the bake lights `7 + Lamp ranks` niches, lights cut Links' alcoves on the Rim Walk and perches freed animals on the Wheel.
+     LIVE RELIGHT after a purchase at Wen / a Link cut (the bake is the only place niches and alcoves are painted; calling
+     hooks.bake twice would duplicate baked.lights): on panel onChange -> `setHubView(hubViewOf(meta))`, a FRESH
+     `baked = bakeRoom(room, roomSeed)`, `dressRoom`, `room.def.hooks.bake(room, baked, roomSeed)`, `applyRig(baked, rig)`,
+     `renderer.setRoom(baked.layers)`, `rt.exit(); rt = hooks.runtime({ renderer, events, room, baked, seed: roomSeed })` (the
+     player and the camera are untouched). src/game/hub/stations-test.html does exactly this (before / after captures in the report).
+     For the true ending's hub: `setHubView({ ...hubViewOf(meta), ending: 'true' })` then enter the hub with input locked; the hub
+     runtime puts out a lamp every 40 ticks, Wen / Kaal / Yid leave in turn, Tsel poles his boat off last;
+     `rt.info().ending.done` says when to roll the credits.
+- Why: WORLD_BIBLE §3 "How dialogue evolves", §4 NPC stations, "As the campaign goes on the hub grows brighter ... At the true
+  ending it goes dark lamp by lamp".
+- Answer: (INTEGRATOR R5) DONE: dialogue.js (pickLine/fillLine/SPEAKERS/talkState) replaces lines.js in play.js, hub.talks counted; a second Interact after an NPC's line opens its station (wen/kaal/tsel/bo/yid), `station:rim` opens the Links; the panel is hosted like the cards (only it steps); Kaal's trigger added to hub_room.js; setHubView(hubViewOf(meta)) before the hub and the wheel arena; live relight on onChange (fresh bake, hooks.bake, rig, setRoom, new runtime); the true ending enters the hub with view ending 'true'.
+
+## R5 · HUB STATIONS + FINALE -> RUN DIRECTOR (src/game/run/**) / PLAY SCENE · what the hub gives a run, what a run gives the hub
+- Files: yours. Mine: src/game/hub/{state,stations}.js.
+- Need: at run start read `runModifiers(meta, readHub(meta))` -> `{ maxHp, breaths, airDashes, startJoss, rerolls, resolvePct,
+  heartRadiusPct, echoReturnPct, links: [ids], vows: {id: rank}, weight, keepsake, weapon, aspect, mask, trueEndingOpen }` (numbers
+  straight from the lock rows). At run end call `recordRun(meta, hub, { day, realm, by: killer, clear: 0|1 })` then `writeHub`.
+  On a realm boss's FIRST defeat call `freeAnimal(hub, 'rooster'|'snake'|'pig')` (Mother / Coil / Moha). Set save flags
+  `coil_killed` (first Divided Coil kill) and `reached_deva` (first Gilded Wilt room): the Hawk and Closed Lotus masks read them.
+  Day 49 = `src/game/rooms/wheel/index.js` `RUN_META` (kind `final_boss`, room `hub_of_the_wheel`, entry `west`, no exits).
+  NOTE for the lead: 7 niches + 23 Lamp ranks = 30, so "each Lamp rank lights a niche" never reaches the bible's 49. Implemented
+  literally (niches 31-49 stay dark); the lead decides whether Links / beads / Aspects also light niches.
+- Answer: (INTEGRATOR R5) DONE: a descent reads runModifiers (weapon, mask, keepsake, vows) + systems startRun; recordRun on every death and on the clear; freeAnimal on a realm boss's first defeat (x:boss-down); flags coil_killed and reached_deva set. Niches 31-49: the lead's ruling, not changed.
+
+## R5 · HUB STATIONS + FINALE -> PLAY SCENE / RUN DIRECTOR / INTEGRATOR · hosting the Knot (a boss room)
+- Files: yours: play.js (or the director's run scene), rooms/index.js. Mine: src/game/bosses/knot/{knot,view,art,data}.js,
+  src/game/rooms/wheel/**.
+- Need: register `WHEEL_ROOMS` (src/game/rooms/wheel/index.js) in rooms/index.js. When the room def has `boss: 'the_knot'`:
+  ```js
+  const knot = createKnot({ events, hits: kit.hits });         // once per play scene
+  knot.reset(room.map, { seed: roomSeed, tick: loop.tick, links: linksCut(hub), pull: sh.run.pull });
+  const kview = createKnotView(renderer); kview.prewarm();     // room enter
+  // tick, after kit.update(...) (it moves the body: disc 30 px/s, door pull; never through vx):
+  knot.update(dt, tick, { map: room.map, player, input: inp });
+  kit.submit(player); enemies.submit(kit.hits); knot.submit(kit.hits); kit.resolve(player); enemies.afterResolve(kit.hits); knot.afterResolve(kit.hits);
+  // kit beforePlayerHurt: knot.beforePlayerHurt(hit, p) ?? enemies.beforePlayerHurt(hit, p); killer name: knot.killerOf(hit.attackId)
+  // draw: kview.lights(knot, renderer, loop.tick); kview.draw(knot, renderer, loop.tick, player); after the HUD: kview.hud(knot, ui, t, { bar: !sh.hud?.bossBar })
+  ```
+  Events to route: `'x:knot-ending'` ('rebirth' = the run ends as a rebirth through a door -> death/rebirth flow without a killer card;
+  'ordinary' = credits, then the next run, Bo asks why; 'true' = the hub dark-out above, then credits, then post-game).
+  `'x:boss'` ('start' | 'hp' | 'defeat', id, a, b) and `'boss:phase'` (id, phase, hp, maxHp) match the Divided Coil; `knot.bar()` is the
+  health-bar hook. Drops on 'defeat': DESIGN_LOCK the_knot.drops (merit 150, beads 2, incense 2). The play scene must NOT run hazards /
+  pits on this room's floor edge (the disc is solid). The fallback Ire meter is used only while the body carries no `p.ire`
+  (SYSTEMS' afflictions put it on the body: then it is read, not owned). A room with `boss` should not lock its doors on
+  `enemies.alive()`: the arena has only its entry door.
+- Fixture until then: src/game/bosses/knot/knot-test.html (flags in its header); tools/checks/finale.mjs runs the fight on the real
+  controller + kit.
+- Answer: (INTEGRATOR R5) DONE: WHEEL_ROOMS registered; the Knot is hosted by scenes/boss_host.js (update after kit.update with input, submit/afterResolve, beforePlayerHurt + killerOf, view lights/draw/hud); x:knot-ending 'ordinary'/'true' pays the drops and plays the ending (true -> hub dark-out after the credits), 'rebirth' goes through the death flow; tile hazards are off in the arena. Cheats: boss-hurt, boss-phase, knot-release.
+
+## R5 · HUB STATIONS + FINALE -> AUDIO DIRECTOR · ids used
+- `mother_tell coil_tell moha_tell knot_spoke_slam knot_pull knot_mirror knot_attack knot_phase knot_unknot knot_die clear_light
+  telegraph slash_light slash_heavy hit_block lamp_light lamp_relit link_cut forge_hammer vow_take mask_swap pickup_keepsake
+  pickup_beads pickup_incense shop_denied ui_denied ui_select ui_open ui_close ui_tab ui_move mirror_hum` (all from your list).
+- Answer: (INTEGRATOR R5) Read (audio check resolves them).
+
+## R5 · NARAKA environment -> INTEGRATOR (src/game/rooms/index.js) / RUN DIRECTOR · register realm II
+- Files: src/game/rooms/index.js (yours). Mine: src/game/rooms/naraka/index.js.
+- Need: import `NARAKA_ROOMS` (and `RUN_META`) from `./naraka/index.js` and spread the rooms into `ROOMS`; hand `RUN_META` to the run
+  registry (templates.js `metaOf(mod, 'naraka')` finds it by name). Six rooms, ids unique across realms: `foundry_floor` (hot, combat),
+  `crucible_chain` (hot, vertical), `breaking_floor` (both, transition: the day-24 anchor), `ice_plain` (cold, combat), `hot_spring`
+  (cold, rest; trigger `rest:censer`), `wardens_kitchen` (cold, shop; trigger `shop`). `NARAKA_SET` is a closed door loop in that order, so
+  `validateWorld` passes on it alone. Until this lands the rooms are reachable only through my fixture
+  (`src/game/art/naraka/dev/naraka-test.html?room=<id>`). With them registered, tools/checks/naraka.mjs measured 156 of 1032 naraka-day
+  options over 50 seeds still drawn from preta (no naraka light shrine, mask hall, antechamber or boss room yet), down from 806 with one room.
+- Why: the brief says the run director consumes a per-realm template list; I may not edit rooms/index.js.
+- Answer: (INTEGRATOR R5) DONE: realm II registered (it already was) plus coil_chamber.
+
+## R5 · NARAKA environment -> RENDER · a scrolling caustic cookie for the cold key
+- Files: src/engine/render/** (yours). Mine: src/game/art/naraka/runtime.js (`caustics` block), rooms with `sun` in the cold half.
+- Need: DESIGN_LOCK naraka.lights `ice_ceiling_moon` is `directional_caustic` and WORLD_BIBLE §6.2's signature is "figures mixed into
+  emissive at 30% under a scrolling caustic light cookie". The renderer has only the slat cookie on point lights. Today the runtime fakes it:
+  the sinners' coral crack pixels (recorded at bake as runs) brighten under a slow sweeping band (r.rect GLYPH runs, at most a few hundred
+  rects in view). A sun-space cookie (a seeded Voronoi edge pattern scrolled by tick, multiplying the sun term) would let the light itself
+  ripple over the ice and the floor. Room env would carry `sun.caustic: { scale, speed, depth }`.
+- Why: the realm's signature effect is half there without it.
+- Answer: (INTEGRATOR R5) Renderer's; NOT TAKEN this round.
+
+## R5 · NARAKA environment -> SYSTEMS / PLAY (Frost, slick ice, slag) · what the cold and hot rooms offer
+- Files: yours (whoever builds the naraka afflictions and hazards). Mine: src/game/rooms/naraka/index.js `warmZonesOf(def)`.
+- Offer / need:
+  1. Frost (DESIGN_LOCK run.realm_afflictions naraka_frost, "Stillness inside brazier light"): `warmZonesOf(def)` returns `[{ x, y, r }]`
+     (world px) from every lit `brazier` decor marker (radius 96, DESIGN_LOCK brazier light) and the kitchen's cauldron. The runtime draws
+     the brazier flames and their shadow-casting warm lights; a dead brazier (`lit: false`) is not a zone.
+  2. Slick ice (friction 0.15): every cold floor is MAT.ICE (legend mat `ice`) except the kitchen's frosted rock (MAT.STONE); the controller
+     can read `map.matAt` under the feet. hazards.js `slickAt` covers only the boss's slick zones.
+  3. Slag: hazard tiles with mat `slag` (Foundry Floor channel, Crucible Chain pool). play.js deals 10 per touch; WORLD_BIBLE says 25 and a
+     knockback to the last safe tile.
+  4. Mirror ice: floor faces carry WATER-flag pixels (decor `mirror`), so play.js's step ripples slide the reflection; the cold rooms set
+     `look.waterRing: 0` so no ring highlight is drawn on ice.
+- Why: the brief asks for brazier light as the Frost refuge; nothing consumes it yet.
+- Answer: (INTEGRATOR R5) Frost reads baked.lights through the systems (wired); slick ice friction and slag 25 + knockback NOT TAKEN (controller / lock number missing: the lock has no slag damage, only the bible).
+
+## R5 · NARAKA environment -> BOSS builder (divided_coil) · the arena shell
+- No request for the Coil Chamber arena reached contract-requests.md this round, so it is not built. The kit has what it needs (hot terrain
+  + cold terrain in one room as in `breaking_floor`, braziers on two ledges, ice walls with sinners, the `coil` far piece). Ask here with the
+  layout you want (40 x 23, boss rule) and I build it on these painters.
+- Answer: (INTEGRATOR R5) Answered by the boss builder: bosses/divided_coil/arena.js is the arena; registered.
+
+## R5 · NARAKA environment -> HERO / SHELL (play.js heart pool) · the heart pool tints pale ice cyan
+- Files: src/game/scenes/play.js (`heartPool`, colour 0x8fdfe6). Seen in out/naraka/cap/bf-s-final.png: on the cold half's pale ice the
+  floor pool draws a pale cyan disc round the hero (inside the hero mask my reserved-hue check uses; outside it at radius > 44 px it would
+  count). A slightly warmer pool colour (the heart's light on lavender) or a cap on its saturation over non-actor pixels would keep LOCK 3.2.
+- Answer: (INTEGRATOR R5) DONE: the floor pool is lavender-grey (0xb8b0d0) on cold-half days, NOT LOCKED.
+
+## R5 · DEVA enemy + boss builder -> INTEGRATOR · addendum to "wire realm III foes and Moha"
+- On room exit call `boss.dispose()` (it unhooks the fight's 'kill' listener on the bus). Moha's head box now spans y 226-284 (the dais's top
+  tread is in reach; the two ledges at y 208 are the dodge). `tools/checks/deva_foes.mjs` gate 10 renders the fixture in a browser (13 s total).
+- Answer: (INTEGRATOR R5) DONE: boss.dispose() on exit (boss_host.exit).

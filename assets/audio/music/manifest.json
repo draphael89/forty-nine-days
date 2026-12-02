@@ -1,0 +1,186 @@
+{
+  "title": {
+    "raw": "title-a-0.mp3",
+    "rawDur": 179.2,
+    "start": 32.078,
+    "loop": 72.00027,
+    "xfade": 4,
+    "bpm": 0,
+    "pulse": 0,
+    "onsetCorr": 0.387,
+    "levelDiff": 0.007,
+    "waveCorr": 0.778,
+    "loudnorm": {
+      "type": "linear",
+      "inI": -13.05,
+      "inTP": -0.23
+    },
+    "shipped": {
+      "I": -19.9,
+      "LRA": 3.7,
+      "peak": -6.9
+    },
+    "adaptive": false
+  },
+  "hub": {
+    "raw": "hub-b-0.mp3",
+    "rawDur": 179.59,
+    "start": 57.365,
+    "loop": 67.98957,
+    "xfade": 4,
+    "bpm": 0,
+    "pulse": 0,
+    "onsetCorr": 0.211,
+    "levelDiff": 0.012,
+    "waveCorr": 0.211,
+    "loudnorm": {
+      "type": "linear",
+      "inI": -10.72,
+      "inTP": -0.05
+    },
+    "shipped": {
+      "I": -19.9,
+      "LRA": 3.2,
+      "peak": -8.7
+    },
+    "adaptive": false
+  },
+  "preta": {
+    "raw": "preta-b-0.mp3",
+    "rawDur": 159.97,
+    "start": 46.939,
+    "loop": 72.33977,
+    "xfade": 3.282,
+    "bpm": 73.13,
+    "pulse": 1.03,
+    "onsetCorr": 0.974,
+    "levelDiff": 0.003,
+    "waveCorr": 0.64,
+    "loudnorm": {
+      "type": "linear",
+      "inI": -14.02,
+      "inTP": 0.1
+    },
+    "shipped": {
+      "I": -20,
+      "LRA": 2.2,
+      "peak": -5.3
+    },
+    "adaptive": true
+  },
+  "naraka_hot": {
+    "raw": "naraka-hot-a-0.mp3",
+    "rawDur": 179.57,
+    "start": 45.441,
+    "loop": 76,
+    "xfade": 2.004,
+    "bpm": 119.79,
+    "pulse": 0.96,
+    "onsetCorr": 0.492,
+    "levelDiff": 0.024,
+    "waveCorr": 0.781,
+    "loudnorm": {
+      "type": "linear",
+      "inI": -12.82,
+      "inTP": 0.16
+    },
+    "shipped": {
+      "I": -20,
+      "LRA": 4.2,
+      "peak": -5.8
+    },
+    "adaptive": true
+  },
+  "naraka_cold": {
+    "raw": "naraka-cold-a-0.mp3",
+    "rawDur": 177.21,
+    "start": 70.647,
+    "loop": 80.00871,
+    "xfade": 4,
+    "bpm": 0,
+    "pulse": 0,
+    "onsetCorr": 0.7,
+    "levelDiff": 0.009,
+    "waveCorr": 0.497,
+    "loudnorm": {
+      "type": "linear",
+      "inI": -10.55,
+      "inTP": 0.47
+    },
+    "shipped": {
+      "I": -19.9,
+      "LRA": 16,
+      "peak": -7
+    },
+    "adaptive": true
+  },
+  "deva": {
+    "raw": "deva-a-0.mp3",
+    "rawDur": 172.96,
+    "start": 42.446,
+    "loop": 79.41179,
+    "xfade": 2.826,
+    "bpm": 84.93,
+    "pulse": 0.98,
+    "onsetCorr": 0.358,
+    "levelDiff": 0.01,
+    "waveCorr": 0.199,
+    "loudnorm": {
+      "type": "linear",
+      "inI": -11.96,
+      "inTP": -0.16
+    },
+    "shipped": {
+      "I": -20,
+      "LRA": 1.6,
+      "peak": -7.9
+    },
+    "adaptive": true
+  },
+  "boss": {
+    "raw": "boss-a-0.mp3",
+    "rawDur": 123.12,
+    "start": 22.477,
+    "loop": 72,
+    "xfade": 2.002,
+    "bpm": 119.91,
+    "pulse": 0.97,
+    "onsetCorr": 0.349,
+    "levelDiff": 0.012,
+    "waveCorr": 0.728,
+    "loudnorm": {
+      "type": "linear",
+      "inI": -12.23,
+      "inTP": 0.35
+    },
+    "shipped": {
+      "I": -20,
+      "LRA": 3.2,
+      "peak": -7
+    },
+    "adaptive": false
+  },
+  "final": {
+    "raw": "final-a-0.mp3",
+    "rawDur": 181.16,
+    "start": 21.478,
+    "loop": 76.8,
+    "xfade": 2.387,
+    "bpm": 100.56,
+    "pulse": 1.05,
+    "onsetCorr": 0.835,
+    "levelDiff": 0.007,
+    "waveCorr": 0.893,
+    "loudnorm": {
+      "type": "linear",
+      "inI": -12.24,
+      "inTP": -0.11
+    },
+    "shipped": {
+      "I": -20,
+      "LRA": 1.8,
+      "peak": -7.5
+    },
+    "adaptive": false
+  }
+}

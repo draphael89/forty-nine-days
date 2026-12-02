@@ -21,9 +21,9 @@
 // pole), ik.hand_f = the far hand rides the pole's far-hand socket. `source.cleaned` is true on all.
 
 import { loadClip } from '../../../engine/anim/clips.js';
-import { FERRY_POLE, HAND, arcAngle } from '../../combat/weapons.js';
-import { key, ANKLE_Y as G, FAR_ARM_FRONT, NEAR_ARM_UNDER_HEAD, POLE_BEHIND } from './poses.js';
-import { POLE } from './rig.js';
+import { FERRY_POLE, SICKLE_MOONS, MILLSTONE, HAND, arcAngle } from '../../combat/weapons.js';
+import { key, ANKLE_Y as G, FAR_ARM_FRONT, FAR_BLADE_FRONT, NEAR_ARM_UNDER_HEAD, POLE_BEHIND } from './poses.js';
+import { POLE, MILL, SICKLE, HERO } from './rig.js';
 
 const D2R = Math.PI / 180;
 const TIP = FERRY_POLE.reach - HAND[0];              // the arc's tip radius about the hands
@@ -64,7 +64,7 @@ const both = (n) => ({ foot_n: [[0, n - 1]], foot_f: [[0, n - 1]] });
 // that lowers the body 1 px while the feet and the pole hand hold their place (ik.hand_n).
 {
   // R4-fix (characters critic 4): the boots stand apart with a see-through gap (they were one 6 px block)
-  const base = { root: [0, -15], spine: 3, neck: -2, fn: [2.5, G], ff: [-2.5, G], hn: [8, -17.5], pole: -88, slide: -3, af: [10, -25] };
+  const base = { root: [0, -15], spine: 3, neck: -2, fn: [2.5, G], ff: [-2.5, G], hn: [7.5, -15.5], pole: -88, slide: -1, af: [10, -25] };
   const hem = [[0, 0], [-1, 0], [-1, -1], [0, -1]];
   clip('idle', { loop: true, ref: 'S4b #12, S4a #3',
     keys: hem.map((h) => ({ ...base, t: 10, tr: { c_hb: h, c_hf: [h[0] * 0.5, 0] } })),
@@ -315,14 +315,8 @@ const twoHand = (n) => ({ ...both(n), hand_f: [[0, n - 1]] });
   ];
   clip('air_atk', { ref: 'S4b #10 (pole under the body)', keys, events: hitEvents(AIR, 'air_atk'), ik: { hand_f: [[0, total(keys) - 1]] } });
 }
-// The Vault (special): plant the pole ahead, push off; the flight pose holds until the apex.
+// The Vault (special): R5 rework below (vault, vault_swing); vault_fly carries the pole to the apex.
 {
-  const keys = [
-    { t: 3, ...stance, root: [0.5, -14], spine: 8, hn: [9, -17.5], pole: 10, hf: 'pole', grip: -6, z: FAR_ARM_FRONT },
-    { t: VAULT.startup - 3, ...stance, root: [1.5, -12.5], spine: 18, neck: -8, hn: [8.5, -16], pole: 38, slide: -0.6, hf: 'pole', grip: -6, z: FAR_ARM_FRONT },
-    { t: VAULT.active, root: [0, -15.5], spine: 30, neck: -18, fn: [-2, -2.5, 50], ff: [-5, -4.5, 60], hn: [4, -13], pole: 78, slide: -6, hf: 'pole', grip: -5, z: FAR_ARM_FRONT },
-  ];
-  clip('vault', { ref: 'DESIGN_LOCK weapons.ferry_pole.special', keys, events: [{ tick: VAULT.startup, type: 'vault_launch' }], ik: { foot_n: [[0, VAULT.startup - 1]], foot_f: [[0, VAULT.startup - 1]], hand_f: [[0, total(keys) - 1]] } });
   clip('vault_fly', { loop: true, speed: 250, vy: -200, ref: 'S4b #11 (the leap)', keys: [
     { t: 5, root: [0, -15.5], spine: 28, neck: -20, fn: [-1, -6, 40], ff: [-5, -5, 70], hn: [7, -17], pole: -25, af: [-60, -40] },
     { t: 5, root: [0, -15.5], spine: 28, neck: -20, fn: [-0.5, -6.5, 40], ff: [-5.5, -5.5, 70], hn: [7, -17], pole: -25, af: [-70, -35] },
@@ -407,6 +401,284 @@ clip('hurt', { ref: 'CRITIQUE hurt (interim spec)', critique: 'refs/motion/hurt/
     keys, events: [{ tick: 10, type: 'spawn' }], ik: { ...both(32), hand_n: [[0, 31]] } });
 }
 
+// =====================================================================================================================
+// R5 (HERO ANIMATOR): the vault over the planted pole, the other two weapons, the mask verbs, the quiet verbs.
+// Every strike takes startup / active / recovery and the arc from src/game/combat/weapons.js (SYSTEMS), so what is
+// drawn is what hits (tools/checks/hero.mjs `strings-on-arc`, `clip-timing`). No fal.ai motion clips were used: the
+// keys are hand-placed from S4b (poses), S4d (the weapons and masks) and the R2c critiques' rules (anticipation
+// opposite the swing, the torso commits on contact, a held follow-through, no pop back to the guard).
+// =====================================================================================================================
+
+// ---- the Vault, reworked (motion critic 14: "the body never swings over the planted tip") -------------------------
+// vault: startup 6 = the pole comes down ahead (3) and PLANTS (3: puppet.plantAt holds the tip on the floor ahead
+// from here), active 3 = the push-off, hands high on the shaft. vault_swing (8, hero_view plays it as the body leaves
+// the ground): the body swings up and over the planted tip, knees tucked, then lets go; vault_fly carries the pole.
+{
+  const keys = [
+    { t: 3, ...stance, root: [1, -13.8], spine: 14, neck: -6, hn: [8.5, -18], pole: 30, slide: 2, hf: 'pole', grip: -6, z: FAR_ARM_FRONT, tr: { c_hb: [1, 0.5] } },
+    { t: VAULT.startup - 3, ...stance, root: [2, -12], spine: 22, neck: -10, hn: [7.5, -20.5], pole: 68, slide: -4.6, hf: 'pole', grip: -5, z: FAR_ARM_FRONT, tr: { c_hb: [2, 1] } },
+    { t: VAULT.active, root: [1.5, -16.5], spine: 18, neck: -8, fn: [-3, -4.5, 60], ff: [-6, -6.5, 70], hn: [7, -13], pole: 72, slide: 0, hf: 'pole', grip: -5, z: FAR_ARM_FRONT, tr: { c_hb: [-1, -3], c_hf: [-1, -2] } },
+  ];
+  clip('vault', { ref: 'DESIGN_LOCK weapons.ferry_pole.special, S4b #11', fixes: ['R5: the tip is planted on the floor ahead from tick 3 (puppet plant) and the body springs up behind it (motion critic 14)'],
+    keys, events: [{ tick: 3, type: 'plant' }, { tick: VAULT.startup, type: 'vault_launch' }], ik: { foot_n: [[0, VAULT.startup - 1]], foot_f: [[0, VAULT.startup - 1]], hand_f: [[0, total(keys) - 1]] } });
+  clip('vault_swing', { ref: 'S4b #11 (the leap over the pole)', keys: [
+    { t: 4, root: [0, -16], spine: 30, neck: -14, fn: [7, -9.5, -10], ff: [4.5, -8, 10], hn: [6, -11.5], pole: 95, hf: 'pole', grip: -5, z: FAR_ARM_FRONT, tr: { c_hb: [-2, -3.5], c_hf: [0, -2.5], c_bk: [-0.5, -1.5] } },
+    { t: 4, root: [0, -15.5], spine: 34, neck: -16, fn: [8.5, -7, -20], ff: [6, -6, 0], hn: [4, -10], pole: 115, hf: 'pole', grip: -5, z: FAR_ARM_FRONT, tr: { c_hb: [1, -3], c_hf: [1, -2] } },
+  ], events: [{ tick: 7, type: 'release' }], ik: { hand_f: [[0, 7]] } });
+}
+
+// ---- Twin Sickle-Moons (S4d #8-9): one blade in each hand, the hits alternate hands -----------------------------
+const SK = SICKLE_MOONS, ML = MILLSTONE, SKT = SK.reach - HAND[0], MLT = ML.reach - HAND[0];
+/** steepest downward angle at which the blade's far edge stays above the floor line */
+const SK_FLOOR = Math.asin((-2.5 - HAND[1]) / SKT) / D2R;
+/** the blade in hand `side` ('n' | 'f') along world angle `deg`, its hand `rh` px out from the combat pivot */
+function sick(side, deg, rh = 11.5, ground = true) {
+  const d = ground ? Math.min(deg, SK_FLOOR) : deg, a = d * D2R, h = [HAND[0] + Math.cos(a) * rh, HAND[1] + Math.sin(a) * rh];
+  return side === 'n' ? { hn: h, pole: d } : { hf: h, fang: d };
+}
+const SK_N_REST = { hn: [5.5, -14.5], pole: 100 }, SK_F_REST = { hf: [2, -14.5], fang: 95 };
+const skGuard = { ...stance, root: [0, -14.4], spine: 6, neck: -3, ...SK_N_REST, ...SK_F_REST };
+/** z: the near blade and arm under the hood on overhead keys */
+const SKN_UNDER = { ...NEAR_ARM_UNDER_HEAD, skn_handle: NEAR_ARM_UNDER_HEAD.pole_shaft, skn_blade: NEAR_ARM_UNDER_HEAD.pole_ferrule };
+const skArc = (def, i) => arcAngle(def.arc, i / def.active);
+/**
+ * One sickle hit: wind-up against the swing (2 keys), one key per active tick on the hitbox arc, a held follow-through
+ * that lets go ('in4'), the guard. The free hand pulls back to the chest. `lungeX`: how far the front foot steps.
+ */
+function sickleHit(name, def, side, o = {}) {
+  const S = def.startup, A = def.active, R = def.recovery, dir = Math.sign(def.arc.a1 - def.arc.a0), hold = o.hold ?? 3;
+  const free = side === 'n' ? SK_F_REST : SK_N_REST, z = side === 'f' ? FAR_BLADE_FRONT : FAR_ARM_FRONT;
+  const feet = o.lunge ? lunge : stance, under = def.arc.a0 < -100 && side === 'n' ? SKN_UNDER : {};
+  const keys = [
+    { t: S - 1, ease: 'out2', ...stance, root: [-0.8, -14], spine: dir > 0 ? -8 : 12, neck: dir > 0 ? 4 : -6, ...free, ...sick(side, def.arc.a0 - dir * 30, 7), z: { ...z, ...under } },
+    { t: 1, ...stance, root: [-0.5, -14], spine: dir > 0 ? -6 : 10, ...free, ...sick(side, def.arc.a0, 9.5), z: { ...z, ...under } },
+  ];
+  for (let i = 1; i <= A; i++) keys.push({ t: 1, smear: i === 1, ...feet, root: [1 + i, -13.6 + (dir > 0 ? 0.4 * i : -0.2 * i)], spine: dir > 0 ? 6 + 5 * i : 2 - 3 * i, neck: dir > 0 ? -3 : 2, ...free, ...sick(side, skArc(def, i), 11.5), z });
+  keys.push({ t: hold, ease: 'in4', ...feet, root: [1 + A, dir > 0 ? -12.6 : -14.4], spine: dir > 0 ? 18 : -4, neck: dir > 0 ? -8 : 3, ...free, ...sick(side, def.arc.a1 + dir * 12, 10), z,
+    tr: { c_hb: [dir > 0 ? 2.5 : 1, -1.5], c_bk: [0.5, -0.6] } });
+  keys.push({ t: R - hold, ...skGuard });
+  clip(name, { ref: 'S4d #8-9 (the blades), S4b #7-9 (wind-up, contact, recovery)', fixes: [`R5: ${side === 'n' ? 'near' : 'far'} hand, arc ${def.arc.a0} -> ${def.arc.a1}`],
+    keys, events: hitEvents(def, name, o.events ?? []), ik: both(total(keys)) });
+}
+{
+  const [k1, k2, k3, k4, k5] = SK.combo;
+  sickleHit('sk1', k1, 'n', { lunge: true, events: [{ tick: k1.startup + k1.active, type: 'cancel_window_open', into: ['sk2', 'dash', 'jump'] }] });
+  sickleHit('sk2', k2, 'f', { events: [{ tick: k2.startup + k2.active, type: 'cancel_window_open', into: ['sk3', 'dash', 'jump'] }] });
+  sickleHit('sk3', k3, 'n', { lunge: true, events: [{ tick: k3.startup + k3.active, type: 'cancel_window_open', into: ['sk4', 'dash', 'jump'] }] });
+  sickleHit('sk4', k4, 'f', { events: [{ tick: k4.startup + k4.active, type: 'cancel_window_open', into: ['sk5', 'dash', 'jump'] }] });
+  // sk5, the finisher: both blades come from high behind the shoulder and cross low in front (6 | 3 | 16)
+  const both2 = (deg, rh) => ({ ...sick('n', deg, rh), ...sick('f', deg - 18, rh - 1.5) });
+  const keys = [
+    { t: k5.startup, ease: 'out2', ...stance, root: [-1.5, -14.6], spine: -14, neck: 8, ...both2(k5.arc.a0 - 15, 8), z: { ...FAR_BLADE_FRONT, ...SKN_UNDER }, tr: { c_hb: [-1, 1] } },
+    { t: 1, smear: true, ...lunge, root: [1, -14], spine: 0, ...both2(skArc(k5, 1), 10), z: { ...FAR_BLADE_FRONT, ...SKN_UNDER } },
+    { t: 1, ...lunge, root: [2.5, -13], spine: 14, neck: -6, ...both2(skArc(k5, 2), 11.5), z: FAR_BLADE_FRONT },
+    { t: 1, ...lunge, root: [3.5, -11.5], spine: 26, neck: -12, ...both2(skArc(k5, 3), 11.5), z: FAR_BLADE_FRONT, tr: { c_hb: [3, -2], c_bk: [0.5, -1] } },
+    { t: 6, ease: 'in4', ...lunge, root: [3.5, -10.5], spine: 32, neck: -16, ...both2(k5.arc.a1 + 8, 10), z: FAR_BLADE_FRONT, tr: { c_hb: [3.5, -1.5], c_bk: [0.5, -1] } },
+    { t: k5.recovery - 6, ...skGuard },
+  ];
+  clip('sk5', { ref: 'S4d #8-9 (both blades), S4b #9 (the slam)', keys, events: hitEvents(k5, 'sk5', [{ tick: k5.startup, type: 'camera_shake' }]), ik: both(total(keys)) });
+  // sk_air (3 | 3 | 6): the near blade sweeps from over the head to under the feet, legs tucked
+  const A2 = SK.air, air = { fn: [3, -6, 10], ff: [-2, -5, 30] }, akeys = [
+    { t: A2.startup, ...air, root: [0, -15.5], spine: -8, ...SK_F_REST, ...sick('n', A2.arc.a0 - 25, 8, false), z: SKN_UNDER },
+  ];
+  for (let i = 1; i <= A2.active; i++) akeys.push({ t: 1, smear: i === 1, ...air, root: [0, -15.5], spine: -4 + 7 * i, ...SK_F_REST, ...sick('n', skArc(A2, i), 11, false), z: FAR_ARM_FRONT });
+  akeys.push({ t: A2.recovery, fn: [3, -4, -5], ff: [-3, -4.5, 35], root: [0, -15.5], spine: 8, ...SK_N_REST, ...SK_F_REST });
+  clip('sk_air', { ref: 'S4b #10 (under the body)', keys: akeys, events: hitEvents(A2, 'sk_air') });
+  // crescent (5 | 1 | 9): both arms cross back over the far shoulder, then fling forward; the blades leave on the
+  // active tick (body.throwLive: hero_view empties the hands) and the arms follow through, open
+  const C = SK.special;
+  clip('crescent', { ref: 'S4d #8-9, DESIGN_LOCK sickle_moons.special (Crescent Throw)', keys: [
+    { t: 2, ease: 'out2', ...stance, root: [-0.5, -14.2], spine: -6, neck: 4, ...sick('n', -150, 6), ...sick('f', -160, 5), z: { ...FAR_BLADE_FRONT, ...SKN_UNDER } },
+    { t: C.startup - 2, ...stance, root: [-1.5, -14.6], spine: -14, neck: 8, ...sick('n', -175, 5.5), ...sick('f', -185, 4.5), z: { ...FAR_BLADE_FRONT, ...SKN_UNDER }, tr: { c_hb: [-1, 1] } },
+    { t: C.active, smear: true, ...lunge, root: [2, -13.6], spine: 18, neck: -8, ...sick('n', -12, 11.5), ...sick('f', -4, 10.5), z: FAR_BLADE_FRONT, tr: { c_hb: [3, -1.5] } },
+    { t: 4, ease: 'in4', ...lunge, root: [2.5, -13.2], spine: 22, neck: -10, hn: [13, -14], pole: 20, hf: [12, -13], fang: 25, z: FAR_ARM_FRONT, tr: { c_hb: [3, -1] } },
+    { t: C.recovery - 4, ...skGuard },
+  ], events: [{ tick: 0, type: 'sfx', id: 'swing_wind' }, { tick: C.startup, type: 'release' }], ik: both(C.startup + C.active + C.recovery) });
+}
+
+// ---- Millstone (S4d #10): a stone disc face-on on a long haft, two hands; weight before speed ----------------------
+/** steepest downward angle at which the disc's bottom edge stays on the floor line */
+const ML_FLOOR = Math.asin((-1.5 - MILL.r - HAND[1]) / (MLT - MILL.r)) / D2R;
+/** the stone at world angle `deg` (haft direction), both hands `rh` px out, slid so the disc's far edge is on the arc */
+function stone(deg, rh = 9, ground = true) {
+  const d = ground ? Math.min(deg, ML_FLOOR) : deg, a = d * D2R;
+  return { hn: [HAND[0] + Math.cos(a) * rh, HAND[1] + Math.sin(a) * rh], pole: d, slide: MLT - rh - (MILL.head + MILL.r), hf: 'pole', grip: -4 };
+}
+const ML_UNDER = { ...NEAR_ARM_UNDER_HEAD, ml_haft: NEAR_ARM_UNDER_HEAD.pole_shaft, ml_stone: NEAR_ARM_UNDER_HEAD.pole_ferrule, ml_hole: NEAR_ARM_UNDER_HEAD.pole_ferrule + 0.01 };
+const mlArc = (def, i) => arcAngle(def.arc, i / def.active);
+/** the stone's guard: resting low in front, the haft up through both hands */
+const mlGuard = { ...stance, root: [0, -14], spine: 8, neck: -3, ...stone(62, 5), z: FAR_ARM_FRONT };
+{
+  const [m1, m2] = ML.combo;
+  // ml1 (12 | 5 | 22): heave it up behind the shoulder, hang there, bring it over and down onto the floor in front
+  const k1 = [
+    { t: 4, ease: 'out2', ...stance, root: [-1, -13.4], spine: -4, neck: 2, ...stone(-120, 5), z: { ...FAR_ARM_FRONT, ...ML_UNDER } },
+    { t: m1.startup - 4, ...stance, root: [-2.5, -14.6], spine: -16, neck: 8, ...stone(m1.arc.a0, 6), z: { ...FAR_ARM_FRONT, ...ML_UNDER }, tr: { c_hb: [-1, 1] } },
+    { t: 2, ease: 'linear', smear: true, ...lunge, root: [0, -14], spine: 2, ...stone(mlArc(m1, 1), 8), z: { ...FAR_ARM_FRONT, ...ML_UNDER } },
+    { t: 2, ease: 'linear', ...lunge, root: [2.5, -12], spine: 22, neck: -10, ...stone(mlArc(m1, 3.3), 9), z: FAR_ARM_FRONT },
+    { t: 9, ease: 'in4', ...lunge, root: [3.5, -10], spine: 34, neck: -16, ...stone(m1.arc.a1, 9), z: FAR_ARM_FRONT, tr: { c_hb: [3, -2], c_bk: [0.5, -1] } },
+    { t: m1.recovery - 8, ...mlGuard },
+  ];
+  clip('ml1', { ref: 'S4d #10, S4b #7 (wind-up) -> #9 (slam)', keys: k1,
+    events: hitEvents(m1, 'ml1', [{ tick: m1.startup + 2, type: 'camera_shake' }, { tick: m1.startup + m1.active - 1, type: 'land_heavy' }]), ik: twoHand(total(k1)) });
+  // ml2 (16 | 6 | 30): from the floor in front, dragged back, then all the way up and over the head
+  const k2 = [
+    { t: 6, ease: 'out2', ...stance, root: [-0.5, -12.6], spine: 18, neck: -8, ...stone(m2.arc.a0, 6), z: FAR_ARM_FRONT },
+    { t: m2.startup - 6, ...stance, root: [-1.5, -11.5], spine: 26, neck: -12, ...stone(m2.arc.a0 + 30, 4), z: FAR_ARM_FRONT, tr: { c_hb: [1, 1] } },
+    { t: 3, ease: 'linear', smear: true, ...lunge, root: [1.5, -13], spine: 10, ...stone(mlArc(m2, 1), 8), z: FAR_ARM_FRONT },
+    { t: 3, ease: 'linear', ...lunge, root: [3.5, -14], spine: -6, neck: 4, ...stone(mlArc(m2, 4), 9), z: { ...FAR_ARM_FRONT, ...ML_UNDER } },
+    { t: 10, ease: 'in4', ...lunge, root: [3.5, -14], spine: -18, neck: 10, ...stone(m2.arc.a1 - 10, 8), z: { ...FAR_ARM_FRONT, ...ML_UNDER }, tr: { c_hb: [-1.5, -2], c_hf: [1, -2] } },
+    { t: m2.recovery - 10, ...mlGuard },
+  ];
+  clip('ml2', { ref: 'S4d #10, S4b #9 -> #7 reversed', keys: k2, events: hitEvents(m2, 'ml2', [{ tick: m2.startup + 3, type: 'camera_shake' }]), ik: twoHand(total(k2)) });
+  // ml_air (8 | 5 | 12): overhead to under the feet
+  const A3 = ML.air, air = { fn: [3, -6, 10], ff: [-2, -5, 30] };
+  const k3 = [
+    { t: A3.startup, ease: 'out2', ...air, root: [0, -15.5], spine: -10, ...stone(A3.arc.a0 - 15, 6, false), z: { ...FAR_ARM_FRONT, ...ML_UNDER } },
+    { t: 2, ease: 'linear', smear: true, ...air, root: [0, -15.5], spine: 0, ...stone(mlArc(A3, 1), 8, false), z: FAR_ARM_FRONT },
+    { t: 2, ease: 'linear', ...air, root: [0, -15.5], spine: 14, ...stone(mlArc(A3, 3), 9, false), z: FAR_ARM_FRONT },
+    { t: A3.recovery + 1, fn: [2.5, -7, 10], ff: [-2.5, -6, 30], root: [0, -15.5], spine: 20, neck: -8, ...stone(A3.arc.a1, 8, false), z: FAR_ARM_FRONT },
+  ];
+  clip('ml_air', { ref: 'S4b #10', keys: k3, events: hitEvents(A3, 'ml_air'), ik: { hand_f: [[0, total(k3) - 1]] } });
+  // grind (14 | 4 | 24): Grind Down. The stone goes straight up over the head on tiptoe, then down flat on the floor
+  // in front on active f1 (the shockwave is the FX owner's), the body folds over it and holds, then heaves it back up
+  const GD = ML.special;
+  const k4 = [
+    { t: 6, ease: 'out2', ...stance, root: [-0.5, -13], spine: 6, neck: -2, ...stone(-80, 4), z: { ...FAR_ARM_FRONT, ...ML_UNDER } },
+    { t: GD.startup - 6, fn: [3, G], ff: [-3.5, -2.2, 25], root: [-1, -16], spine: -10, neck: 6, ...stone(-105, 6), z: { ...FAR_ARM_FRONT, ...ML_UNDER }, tr: { c_hb: [-0.5, 1.5] } },
+    { t: 1, smear: true, ...lunge, root: [1, -13], spine: 14, neck: -6, ...stone(-20, 8), z: FAR_ARM_FRONT },
+    { t: GD.active - 1, ...lunge, root: [2.5, -9.5], spine: 38, neck: -18, ...stone(ML_FLOOR, 7), z: FAR_ARM_FRONT, tr: { c_hb: [3, -2.5], c_bk: [0.5, -1.2] } },
+    { t: 10, ease: 'in4', ...lunge, root: [2.5, -9.8], spine: 36, neck: -16, ...stone(ML_FLOOR, 7), z: FAR_ARM_FRONT, tr: { c_hb: [2.5, -1.5] } },
+    { t: GD.recovery - 10, ...mlGuard },
+  ];
+  clip('grind', { ref: 'S4d #10, DESIGN_LOCK millstone.special (Grind Down)', keys: k4,
+    events: [{ tick: 0, type: 'sfx', id: 'swing_wind' }, { tick: GD.startup, type: 'slam' }, { tick: GD.startup, type: 'camera_shake' }, { tick: GD.startup, type: 'land_heavy' }], ik: twoHand(total(k4)) });
+}
+
+// ---- swap strike (2,2,3,3,4,6): the incoming mask goes on with a sweep to both sides ---------------------------
+// The far hand pulls the old face off (keys 0-1, the mask flares), the body ducks and the cloak flies out on both sides
+// while both arms sweep wide (keys 2-3 = the systems' 6 active ticks), then it settles. Weapon-agnostic.
+{
+  const flare = { mask: 4, ...Object.fromEntries(HERO.parts.filter((q) => q.name.startsWith('mask_')).map((q) => [q.name, 4])) };
+  clip('swap_strike', { ref: 'DESIGN_LOCK swap_strike, WORLD_BIBLE §9.2 (Skul\'s swap)', keys: [
+    { t: 2, ...stance, root: [-0.5, -14.4], spine: -4, neck: 6, head: 10, hn: [6, -15], pole: -80, hf: [6, -24], bf: 1, z: FAR_ARM_FRONT },
+    { t: 2, ...stance, root: [-1, -14], spine: -8, neck: 8, head: 4, hn: [5.5, -15], pole: -78, hf: [-3, -25], bf: 1, emis: flare, z: FAR_ARM_FRONT, tr: { c_hb: [-1, 1] } },
+    { t: 3, smear: true, fn: [5, G], ff: [-5.5, G], root: [0, -11.5], spine: 22, neck: -10, hn: [12, -14], pole: 5, af: [-120, -10], emis: flare, z: FAR_ARM_FRONT, tr: { c_hb: [-3, -3.5], c_hf: [3, -2.5], c_bk: [-1, -1.5] } },
+    { t: 3, fn: [5, G], ff: [-5.5, G], root: [0, -11.2], spine: 26, neck: -12, hn: [11, -12], pole: 15, af: [-160, 0], emis: { mask: 2 }, z: FAR_ARM_FRONT, tr: { c_hb: [-3.5, -3], c_hf: [3.5, -2.5], c_bk: [-1, -1.5] } },
+    { t: 4, ease: 'in4', fn: [4.5, G], ff: [-5, G], root: [0, -12], spine: 18, neck: -8, hn: [9, -13.5], pole: -40, af: [-60, -40], tr: { c_hb: [-1.5, -1.5], c_hf: [1.5, -1] } },
+    { t: 6, ...stance, root: [0, -14.5], spine: 4, hn: [7.5, -15.5], pole: -86, slide: -1, af: [10, -25] },
+  ], events: [{ tick: 4, type: 'swap_flash' }], ik: both(20) });
+}
+
+// ---- mask skills (skill_cast state; body.skillId picks the clip, hero_view.js) ---------------------------------------
+// skill_cast (above, 32) stays the generic cast (Lamp-Bearer and Monkey use their own variants of the same timing).
+{
+  const st = { fn: [2, G], ff: [-2.5, G], hn: [-4, -16.5], pole: -96, slide: -2.5, z: { ...FAR_ARM_FRONT, ...POLE_BEHIND }, show: ['cast_glow'] };
+  // Lamp-Bearer: kneel and set a lamp on the floor in front (the light is the systems' on tick 10), rise
+  clip('skill_lamp', { ref: 'DESIGN_LOCK mask_skill 4,3,3,3,3,16; skills.wayside_lamp', keys: [
+    { t: 4, ...st, root: [-0.5, -12.5], spine: 16, neck: -6, hf: [7, -16], emis: { cast_glow: 0.5 } },
+    { t: 3, ...st, fn: [3, G], ff: [-3.5, -1.2, 180], root: [0, -9], spine: 24, neck: -10, hf: [9, -9], emis: { cast_glow: 0.8 } },
+    { t: 3, ...st, fn: [3, G], ff: [-3.5, -1.2, 180], root: [0.5, -8], spine: 30, neck: -12, hf: [10.5, -3], emis: { cast_glow: 1 } },
+    { t: 3, ...st, fn: [3, G], ff: [-3.5, -1.2, 180], root: [0, -8.2], spine: 22, neck: -8, hf: [8, -5], emis: { cast_glow: 0.4 } },
+    { t: 3, ...st, fn: [3, G], ff: [-3.5, -1.2, 180], root: [-0.5, -9.5], spine: 14, neck: -4, hf: [5, -11], emis: { cast_glow: 0 } },
+    { t: 16, ...st, root: [0, -14.5], spine: 3, hf: [4, -14], emis: { cast_glow: 0 } },
+  ], events: [{ tick: 10, type: 'spawn' }], ik: { ...both(32), hand_n: [[0, 31]] } });
+  // Monkey: the far hand passes over the mask and out to the side (the clone peels away there), the body steps back
+  clip('skill_mimic', { ref: 'DESIGN_LOCK mask_skill; skills.mimic', keys: [
+    { t: 4, ...st, root: [0, -14.4], spine: -2, neck: 4, hf: [6, -25], bf: 1, emis: { cast_glow: 0.4 } },
+    { t: 3, ...st, root: [-0.5, -14.2], spine: -4, neck: 6, hf: [2, -26], bf: 1, emis: { cast_glow: 0.8 } },
+    { t: 3, ...st, root: [-1, -14], spine: -6, neck: 4, hf: [-6, -22], bf: 1, emis: { cast_glow: 1 } },
+    { t: 3, ...st, fn: [1, G], ff: [-4.5, G], root: [-2, -14], spine: -8, neck: 2, hf: [-10, -18], emis: { cast_glow: 0.8 } },
+    { t: 3, ...st, fn: [1, G], ff: [-4.5, G], root: [-2, -14.2], spine: -4, hf: [-8, -16], emis: { cast_glow: 0.3 } },
+    { t: 16, ...st, root: [0, -14.5], spine: 2, hf: [4, -14.5], emis: { cast_glow: 0 } },
+  ], events: [{ tick: 10, type: 'spawn' }], ik: { ...both(32), hand_n: [[0, 31]] } });
+  // Fisher (gaff, 6 | 4 | 10): an overhand throw of the hook from the far hand
+  clip('skill_gaff', { ref: 'skills.gaff (a hook to 128 px)', keys: [
+    { t: 3, ...st, root: [-0.5, -14.4], spine: -6, neck: 4, hf: [-2, -26], bf: 1, emis: { cast_glow: 0.6 } },
+    { t: 3, ...st, root: [-1.5, -14.6], spine: -12, neck: 6, hf: [-7, -24], bf: 1, emis: { cast_glow: 1 } },
+    { t: 1, smear: true, ...st, fn: [4, G], ff: [-3.5, G], root: [1, -14], spine: 10, neck: -4, hf: [12, -22], emis: { cast_glow: 1 } },
+    { t: 3, ...st, fn: [4, G], ff: [-3.5, G], root: [1.5, -13.8], spine: 16, neck: -6, hf: [13, -17], emis: { cast_glow: 0.3 } },
+    { t: 10, ...st, root: [0, -14.5], spine: 4, hf: [5, -14.5], emis: { cast_glow: 0 } },
+  ], events: [{ tick: 6, type: 'spawn' }], ik: { ...both(20), hand_n: [[0, 19]] } });
+  // Ox (gore, 8 | 18 | 8): the head drops, the shoulder leads, short driving steps under a low body
+  const drive = (i) => ({ t: 3, root: [3, -12 + (i % 2 ? 0.6 : 0)], spine: 44, neck: -30, head: -6, fn: i % 2 ? [8, G] : [2, -3.5, 30], ff: i % 2 ? [-6, -3, 40] : [-2, G], hn: [5, -14], pole: -150, slide: -2, af: [-30, -40],
+    z: POLE_BEHIND, tr: { c_hb: [4.5, -2], c_hf: [2, -2], c_bk: [1, -1.5] } });
+  clip('skill_gore', { ref: 'skills.gore (charge 96 px over 18 f with super armour)', keys: [
+    { t: 4, ease: 'out2', ...stance, root: [-1, -13], spine: 18, neck: -8, head: -4, hn: [5, -15], pole: -120, slide: -2, af: [0, -60], z: POLE_BEHIND },
+    { t: 4, ...stance, root: [-1.5, -12], spine: 34, neck: -22, head: -6, hn: [4, -14], pole: -145, slide: -2, af: [-20, -50], z: POLE_BEHIND, tr: { c_hb: [1, 0] } },
+    drive(0), drive(1), drive(2), drive(3), drive(4), drive(5),
+    { t: 4, ...stance, root: [1, -12.6], spine: 24, neck: -14, hn: [6, -15], pole: -120, af: [0, -50], z: POLE_BEHIND, tr: { c_hb: [2, -1] } },
+    { t: 4, ...stance, root: [0, -14.4], spine: 6, neck: -2, hn: [7.5, -15.5], pole: -90, slide: -1, af: [10, -25] },
+  ], events: [{ tick: 8, type: 'spawn' }, { tick: 8, type: 'dust' }, { tick: 14, type: 'dust' }, { tick: 20, type: 'dust' }] });
+  // Hawk (stoop): crouch (6), the leap rises (held while the body climbs), the dive-kick (loop), the landing (land_heavy)
+  clip('skill_stoop', { ref: 'skills.stoop (leap 3 tiles up, then dive-kick)', keys: [
+    { t: 6, ease: 'out2', ...stance, root: [0, -11], spine: 22, neck: -12, hn: [7, -13], pole: -70, af: [40, -60] },
+    { t: 6, root: [0, -15.5], spine: 6, neck: -4, fn: [2.5, -5.5, 30], ff: [0, -4, 50], hn: [7, -21], pole: -84, af: [-150, -10], tr: { c_hb: [1.5, 2], c_hf: [1, 1] } },
+  ], events: [{ tick: 6, type: 'spawn' }], ik: both(6) });
+  clip('skill_stoop_dive', { loop: true, vy: 480, ref: 'skills.stoop (the dive-kick), S4b #10', keys: [
+    // feet first: the body leans back off the kick, the near leg drives down and forward, the far leg tucked
+    { t: 3, root: [0, -15.5], rootRot: -28, spine: 6, neck: 10, fn: [9, -2.5, 30], ff: [1.5, -8, 30], hn: [-4, -18], pole: -150, af: [-140, -10], z: POLE_BEHIND, tr: { c_hb: [3, -4.5], c_hf: [1.5, -2.5], c_bk: [0.5, -2] } },
+    { t: 3, root: [0, -15.5], rootRot: -28, spine: 6, neck: 10, fn: [9.5, -2.2, 30], ff: [1.5, -8.5, 30], hn: [-4, -18], pole: -150, af: [-150, -5], z: POLE_BEHIND, tr: { c_hb: [3.5, -5], c_hf: [1.5, -2.8], c_bk: [0.5, -2.4] } },
+  ] });
+  // Closed Lotus (4 | 120 | 8): down onto both knees, the pole upright in the crook of the arm, hands at the heart; the
+  // heart beats slow and bright (keyed emissive) under the shut eye; then up
+  const kneel = { fn: [-1.5, -1.2, 180], ff: [-2.5, -1.2, 180] }, beat = [1, 0.7, 0.45, 0.6, 1, 0.8, 0.5, 0.4, 0.6, 0.9];
+  clip('skill_lotus', { ref: 'skills.closed_lotus, S4b #13 (stillness) + #14 (kneel)', keys: [
+    { t: 4, ease: 'out2', ...stance, root: [-0.5, -11], spine: 10, neck: 2, hn: [7, -14], pole: -88, hf: [5, -15], bf: 1, emis: { heart: 1 } },
+    ...beat.map((e, i) => ({ t: 12, ...kneel, root: [0, -7.4 + (i % 5 === 2 ? 0.4 : 0)], spine: 2, neck: 4, head: 10, hn: [5.5, -11.5], pole: -90, slide: 3.5, hf: [4.5, -12.5], bf: 1, shut: true, emis: { heart: 1.0 * e + 0.2 },
+      tr: { c_hb: [1, 4 + (i % 2 ? 0.4 : 0)], c_bk: [0, 2], c_hf: [0.5, 3] } })),
+    { t: 4, ease: 'out2', ...stance, root: [0, -11], spine: 8, hn: [7, -14], pole: -88, af: [20, -40] },
+    { t: 4, ...stance, root: [0, -14.4], spine: 4, hn: [7.5, -15.5], pole: -88, slide: -1, af: [10, -25] },
+  ], events: [{ tick: 4, type: 'spawn' }], ik: { ...both(4) } });
+}
+
+// ---- the quiet verbs: Let Go (6,6,6,6 loop), the idle fidget (60, 6 frames), resurface (60, 8 frames) ----------------
+// Let Go: head bowed, the pole leaning in the crook of the near arm, the far hand open low and turned down, letting the
+// Joss fall (the motes are the kit's); the hand trembles open-closed 1 px, the hem settles.
+clip('let_go', { loop: true, ref: 'DESIGN_LOCK let_go 6,6,6,6; WORLD_BIBLE (Let Go)', keys: [0, 1, 2, 3].map((i) => ({
+  t: 6, root: [0, -14.6 + (i === 2 ? 0.4 : 0)], spine: 12, neck: 10, head: 14, fn: [2.5, G], ff: [-2.5, G], hn: [6, -15], pole: -80, slide: -1, hf: [8 + (i % 2) * 0.8, -11 + (i === 1 ? 0.6 : 0)], bf: 1, z: FAR_ARM_FRONT,
+  tr: { c_hb: [0, i < 2 ? 0.5 : 1], c_bk: [0, 0.4] } })), ik: { ...both(24), hand_n: [[0, 23]] } });
+// idle fidget: the pole is rolled in the hand and tipped, the head turns down to it, then back over the shoulder, and
+// the far hand tugs the hood straight (S4b #12 pose throughout; hero_view plays it after a long idle)
+{
+  const b = { root: [0, -15], spine: 3, neck: -2, fn: [2.5, G], ff: [-2.5, G], hn: [7.5, -15.5], pole: -88, slide: -1, af: [10, -25] };
+  clip('idle_fidget', { ref: 'DESIGN_LOCK idle_fidget (6 frames, 60)', keys: [
+    { ...b, t: 10, ease: 'out2', neck: 6, head: 12, pole: -80 },
+    { ...b, t: 10, ease: 'linear', neck: 8, head: 14, pole: -96, hn: [7, -16] },
+    { ...b, t: 10, ease: 'out2', neck: -10, head: -14, spine: 0, pole: -86 },
+    { ...b, t: 10, neck: -12, head: -16, spine: -2, pole: -88, hf: [5, -26], bf: 1 },
+    { ...b, t: 10, ease: 'in2', neck: -4, head: -4, spine: 2, hf: [6, -27], bf: 1, tr: { hood_tip: [0.5, 0.6] } },
+    { ...b, t: 10 },
+  ], ik: { ...both(60), hand_n: [[0, 59]] } });
+}
+// resurface (8 frames, 60): Bardo rebirth on the Shore. Up out of the pool on all fours, coughing (two jolts), one knee,
+// the pole found and planted, pushed up on it, stood hunched, the hood and hem shaken out, upright
+{
+  const kneel = { fn: [-1.5, -1.2, 180], ff: [-2.5, -1.2, 180] };
+  clip('resurface', { ref: 'DESIGN_LOCK resurface (8 frames, 60); WORLD_BIBLE §3 "At each death"', keys: [
+    { t: 8, ...kneel, root: [-0.5, -7], spine: 58, neck: 14, head: 22, hn: [9, -2], pole: 0, slide: -3, af: [-60, -10], shut: true, emis: { heart: 0.2 }, tr: { c_hb: [1, 6], c_bk: [0, 3] } },
+    { t: 6, ...kneel, root: [-0.5, -7.6], spine: 52, neck: 6, head: 12, hn: [9, -2.5], pole: 0, slide: -3, af: [-60, -10], emis: { heart: 0.5 }, tr: { c_hb: [1, 5.5], c_bk: [0, 2.6] } },
+    { t: 6, ...kneel, root: [-0.5, -7], spine: 60, neck: 16, head: 22, hn: [9, -2], pole: 0, slide: -3, af: [-60, -10], emis: { heart: 0.4 }, tr: { c_hb: [1, 6], c_bk: [0, 3] } },
+    { t: 8, fn: [3.5, G], ff: [-2.5, -1.2, 180], root: [0, -8.5], spine: 30, neck: 6, head: 10, hn: [8, -10.5], pole: -60, slide: 3.5, af: [-40, -40], emis: { heart: 0.7 }, tr: { c_hb: [1, 3], c_bk: [0, 1.5] } },
+    { t: 8, fn: [3.5, G], ff: [-2.5, G], root: [0, -11.5], spine: 22, neck: 2, head: 6, hn: [8, -13], pole: -84, slide: 0.5, af: [-20, -40], emis: { heart: 0.9 } },
+    { t: 8, fn: [2.5, G], ff: [-2.5, G], root: [0, -13.8], spine: 12, neck: -2, hn: [7.5, -15], pole: -88, af: [0, -30] },
+    { t: 8, fn: [2.5, G], ff: [-2.5, G], root: [0, -14.6], spine: 2, neck: -6, head: -6, hn: [7.5, -15.5], pole: -88, slide: -1, af: [20, -30], tr: { c_hb: [-1.5, -1.5], c_hf: [1, -1], hood_tip: [-1, 0] } },
+    { t: 8, fn: [2.5, G], ff: [-2.5, G], root: [0, -15], spine: 3, neck: -2, hn: [7.5, -15.5], pole: -88, slide: -1, af: [10, -25] },
+  ], events: [{ tick: 0, type: 'splash' }, { tick: 8, type: 'cough' }, { tick: 20, type: 'cough' }], ik: { foot_n: [[28, 59]], foot_f: [[36, 59]] } });
+}
+
+/** R5: clips authored for each non-pole weapon's own grip; any other clip gets the weapon's CARRY grip (puppet.js) */
+export const WEAPON_CLIPS = Object.freeze({
+  ferry_pole: new Set(),
+  sickle_moons: new Set(['sk1', 'sk2', 'sk3', 'sk4', 'sk5', 'sk_air', 'crescent']),
+  millstone: new Set(['ml1', 'ml2', 'ml_air', 'grind']),
+});
+/** R5: the carry grips (world angles of the near / far implement, slide): the stone over the shoulder, blades down */
+export const CARRY = Object.freeze({
+  sickle_moons: Object.freeze({ near: 100, far: 96, slide: 0 }),
+  millstone: Object.freeze({ near: -148, far: 0, slide: -2 }),
+});
+
 /** Clip JSON (joint angles): what the tools dump and refs/motion/<clip>/<clip>.clean.json holds. */
 export const heroClipJSON = (name) => JSON.parse(JSON.stringify(SRC[name]));
 export const HERO_CLIP_NAMES = Object.freeze(Object.keys(SRC));
@@ -420,10 +692,17 @@ export const CLEAN_FILES = Object.freeze({
   'wall_jump/wall_jump.clean.json': ['wall_slide', 'wall_jump'], 'atk1/atk1.clean.json': ['atk1'], 'atk2/atk2.clean.json': ['atk2'], 'atk3/atk3.clean.json': ['atk3'],
   'air_atk/air_atk.clean.json': ['air_atk'], 'vault/vault.clean.json': ['vault', 'vault_fly'], 'plunge/plunge.clean.json': ['plunge_hang', 'plunge_fall', 'plunge_land'],
   'hurt/hurt.clean.json': ['hurt'], 'death/death.clean.json': ['death'], 'skill_cast/skill_cast.clean.json': ['skill_cast'],
+  // R5
+  'vault/vault_r5.clean.json': ['vault_swing'], 'sickle_moons/sickle_moons.clean.json': ['sk1', 'sk2', 'sk3', 'sk4', 'sk5', 'sk_air', 'crescent'],
+  'millstone/millstone.clean.json': ['ml1', 'ml2', 'ml_air', 'grind'], 'swap_strike/swap_strike.clean.json': ['swap_strike'],
+  'skills/skills.clean.json': ['skill_lamp', 'skill_mimic', 'skill_gaff', 'skill_gore', 'skill_stoop', 'skill_stoop_dive', 'skill_lotus'],
+  'quiet/quiet.clean.json': ['let_go', 'idle_fidget', 'resurface'],
 });
 
 /** DESIGN_LOCK player.animations id -> the clip(s) that implement it (tools/checks/hero.mjs compares the ticks). */
 export const LOCK_ANIMS = Object.freeze({
   idle: 'idle', stillness: 'stillness', run: 'run', run_start: 'run_start', run_stop: 'skid', turn: 'turn', double_jump: 'double_jump', jump_takeoff: 'takeoff', jump_rise: 'rise', jump_apex: 'apex', jump_fall: 'fall',
   land: 'land', land_heavy: 'land_heavy', wall_slide: 'wall_slide', wall_jump: 'wall_jump', hurt: 'hurt', death: 'death', mask_skill: 'skill_cast', air_attack: 'air_atk',
+  // R5
+  swap_strike: 'swap_strike', let_go: 'let_go', idle_fidget: 'idle_fidget', resurface: 'resurface',
 });

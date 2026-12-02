@@ -38,6 +38,10 @@ export default {
     // the healing censer (the game layer turns this trigger into the rest interaction)
     { type: 'trigger', id: 'rest:censer', x: 18.5, y: 14, w: 3, h: 4 },
 
+    // R5 (style-preta M2 for the garden: no mid plane, filled 60%): the soot stall row in front of the mist, and far strings
+    d('midrow', 0, 286, { plane: 'far2', gapK: 0.34, hMin: 50, hMax: 96 }),
+    far('far2', 'farstring', 0, 330, 220, { to: [560, 206], sag: 14, n: 6, big: true, front: true }),
+    far('far1', 'skullstack', 0, 100, 250, { height: 170, w: 50, r: 5 }),
     d('haze', 0, 0, { plane: 'far0', glows: [{ x: 340, w: 110, k: 1.05 }], curtains: [{ x: 70, w: 80, len: 100 }, { x: 590, w: 70, len: 90 }], mist: [236, 258] }),
     far('far1', 'skullstack', 0, 236, 250, { height: 250, w: 74, r: 6 }),
     far('far1', 'skullstack', 0, 420, 230, { height: 150, w: 54, r: 5 }),

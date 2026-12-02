@@ -15,8 +15,8 @@
      "rot": {
       "spine": 14,
       "neck": -8,
-      "shoulder_n": -22.11,
-      "elbow_n": -79.27,
+      "shoulder_n": -26.97,
+      "elbow_n": -89.57,
       "shoulder_f": 40,
       "elbow_f": -50,
       "hip_n": -43.11,
@@ -25,7 +25,7 @@
       "hip_f": -29.77,
       "knee_f": 75.07,
       "ankle_f": -45.3,
-      "weapon": -82.63
+      "weapon": -67.45
      },
      "tr": {
       "pole": [
@@ -83,8 +83,8 @@
      "rot": {
       "spine": 4,
       "neck": -2,
-      "shoulder_n": -28.97,
-      "elbow_n": -78.99,
+      "shoulder_n": -35.33,
+      "elbow_n": -86.79,
       "shoulder_f": -140,
       "elbow_f": -10,
       "hip_n": -66.17,
@@ -93,7 +93,7 @@
       "hip_f": -45.16,
       "knee_f": 76.73,
       "ankle_f": 8.44,
-      "weapon": -70.04
+      "weapon": -55.88
      },
      "tr": {
       "c_hf": [
@@ -118,8 +118,8 @@
      "rot": {
       "spine": 4,
       "neck": -2,
-      "shoulder_n": -28.97,
-      "elbow_n": -78.99,
+      "shoulder_n": -35.33,
+      "elbow_n": -86.79,
       "shoulder_f": -150,
       "elbow_f": -5,
       "hip_n": -70.96,
@@ -128,7 +128,7 @@
       "hip_f": -43.45,
       "knee_f": 70.79,
       "ankle_f": 12.67,
-      "weapon": -70.04
+      "weapon": -55.88
      },
      "tr": {
       "c_hf": [
@@ -187,8 +187,8 @@
       "spine": 8,
       "neck": -2,
       "head": 6,
-      "shoulder_n": -31.17,
-      "elbow_n": -69.88,
+      "shoulder_n": -36,
+      "elbow_n": -79.38,
       "shoulder_f": 50,
       "elbow_f": -50,
       "hip_n": -68.32,
@@ -197,7 +197,7 @@
       "hip_f": -46.87,
       "knee_f": 76.01,
       "ankle_f": 2.86,
-      "weapon": -72.95
+      "weapon": -58.62
      },
      "tr": {
       "c_hf": [
@@ -223,8 +223,8 @@
       "spine": 10,
       "neck": -2,
       "head": 6,
-      "shoulder_n": -30.15,
-      "elbow_n": -74.88,
+      "shoulder_n": -35.87,
+      "elbow_n": -83.34,
       "shoulder_f": 60,
       "elbow_f": -40,
       "hip_n": -73.37,
@@ -233,7 +233,7 @@
       "hip_f": -47.97,
       "knee_f": 81.82,
       "ankle_f": -1.85,
-      "weapon": -70.97
+      "weapon": -56.8
      },
      "tr": {
       "c_hf": [
@@ -291,8 +291,8 @@
      "rot": {
       "spine": -4,
       "neck": 4,
-      "shoulder_n": -30.37,
-      "elbow_n": -76.6,
+      "shoulder_n": -36.51,
+      "elbow_n": -84.5,
       "shoulder_f": -150,
       "elbow_f": -20,
       "hip_n": -30.25,
@@ -301,7 +301,7 @@
       "hip_f": -23.5,
       "knee_f": 59.25,
       "ankle_f": -3.76,
-      "weapon": -67.03
+      "weapon": -52.99
      },
      "tr": {
       "c_hf": [
@@ -326,8 +326,8 @@
      "rot": {
       "spine": -4,
       "neck": 4,
-      "shoulder_n": -30.37,
-      "elbow_n": -76.6,
+      "shoulder_n": -36.51,
+      "elbow_n": -84.5,
       "shoulder_f": -160,
       "elbow_f": -10,
       "hip_n": -25.67,
@@ -336,7 +336,7 @@
       "hip_f": -24.12,
       "knee_f": 64.77,
       "ankle_f": -4.65,
-      "weapon": -67.03
+      "weapon": -52.99
      },
      "tr": {
       "c_hf": [
@@ -393,8 +393,8 @@
      "rot": {
       "spine": 16,
       "neck": -8,
-      "shoulder_n": -33,
-      "elbow_n": -69.31,
+      "shoulder_n": -38.13,
+      "elbow_n": -78.23,
       "shoulder_f": 30,
       "elbow_f": -70,
       "hip_n": -54.55,
@@ -403,7 +403,7 @@
       "hip_f": -28.55,
       "knee_f": 85.17,
       "ankle_f": -56.62,
-      "weapon": -87.69
+      "weapon": -73.64
      }
     },
     "land_1": {
@@ -414,8 +414,8 @@
      "rot": {
       "spine": 9,
       "neck": -4,
-      "shoulder_n": -33.09,
-      "elbow_n": -62.54,
+      "shoulder_n": -36.69,
+      "elbow_n": -73.61,
       "shoulder_f": 20,
       "elbow_f": -50,
       "hip_n": -43.38,
@@ -424,7 +424,7 @@
       "hip_f": -20.53,
       "knee_f": 65.59,
       "ankle_f": -45.06,
-      "weapon": -89.37
+      "weapon": -74.7
      },
      "tr": {
       "pole": [
@@ -441,8 +441,8 @@
      "rot": {
       "spine": 4,
       "neck": -2,
-      "shoulder_n": -34.11,
-      "elbow_n": -53.23,
+      "shoulder_n": -35.66,
+      "elbow_n": -67.36,
       "shoulder_f": 10,
       "elbow_f": -30,
       "hip_n": -28.56,
@@ -451,7 +451,7 @@
       "hip_f": -12.37,
       "knee_f": 42.36,
       "ankle_f": -29.99,
-      "weapon": -94.66
+      "weapon": -78.98
      },
      "tr": {
       "pole": [
@@ -525,8 +525,8 @@
      "rot": {
       "spine": 26,
       "neck": -14,
-      "shoulder_n": -23.57,
-      "elbow_n": -98.47,
+      "shoulder_n": -33.23,
+      "elbow_n": -103.69,
       "shoulder_f": -20,
       "elbow_f": -70,
       "hip_n": -70.58,
@@ -535,7 +535,7 @@
       "hip_f": -23.73,
       "knee_f": 100.58,
       "ankle_f": -76.86,
-      "weapon": -77.96
+      "weapon": -63.08
      },
      "tr": {
       "pole": [
@@ -552,8 +552,8 @@
      "rot": {
       "spine": 22,
       "neck": -12,
-      "shoulder_n": -24.6,
-      "elbow_n": -87.76,
+      "shoulder_n": -31.98,
+      "elbow_n": -95,
       "shoulder_f": -10,
       "elbow_f": -70,
       "hip_n": -65.75,
@@ -562,7 +562,7 @@
       "hip_f": -22.15,
       "knee_f": 93.69,
       "ankle_f": -71.54,
-      "weapon": -83.64
+      "weapon": -69.02
      },
      "tr": {
       "pole": [
@@ -579,8 +579,8 @@
      "rot": {
       "spine": 12,
       "neck": -6,
-      "shoulder_n": -31.31,
-      "elbow_n": -69.25,
+      "shoulder_n": -36.03,
+      "elbow_n": -78.89,
       "shoulder_f": 10,
       "elbow_f": -50,
       "hip_n": -48.33,
@@ -589,7 +589,7 @@
       "hip_f": -19.66,
       "knee_f": 69.57,
       "ankle_f": -49.91,
-      "weapon": -87.44
+      "weapon": -73.08
      },
      "tr": {
       "pole": [
@@ -606,8 +606,8 @@
      "rot": {
       "spine": 4,
       "neck": -2,
-      "shoulder_n": -34.11,
-      "elbow_n": -53.23,
+      "shoulder_n": -35.66,
+      "elbow_n": -67.36,
       "shoulder_f": 10,
       "elbow_f": -30,
       "hip_n": -28.56,
@@ -616,7 +616,7 @@
       "hip_f": -12.37,
       "knee_f": 42.36,
       "ankle_f": -29.99,
-      "weapon": -94.66
+      "weapon": -78.98
      },
      "tr": {
       "pole": [
@@ -692,8 +692,8 @@
       "spine": 18,
       "neck": 8,
       "head": 10,
-      "shoulder_n": 2.33,
-      "elbow_n": -119.41,
+      "shoulder_n": -8.53,
+      "elbow_n": -128.59,
       "shoulder_f": 50,
       "elbow_f": -70,
       "hip_n": -77.93,
@@ -702,7 +702,7 @@
       "hip_f": -59.84,
       "knee_f": 98.28,
       "ankle_f": -8.44,
-      "weapon": -62.92
+      "weapon": -42.88
      }
     },
     "double_jump_1": {
@@ -715,7 +715,7 @@
       "spine": 26,
       "neck": 8,
       "head": 10,
-      "shoulder_n": -68.68,
+      "shoulder_n": -74.34,
       "elbow_n": -0.53,
       "shoulder_f": 50,
       "elbow_f": -70,
@@ -725,7 +725,7 @@
       "hip_f": -35.04,
       "knee_f": 0.43,
       "ankle_f": 60.61,
-      "weapon": -118.79
+      "weapon": -113.14
      },
      "hide": [
       "mask"
@@ -741,7 +741,7 @@
       "spine": 26,
       "neck": 8,
       "head": 10,
-      "shoulder_n": -31.5,
+      "shoulder_n": -33.87,
       "elbow_n": -0.53,
       "shoulder_f": 50,
       "elbow_f": -70,
@@ -751,7 +751,7 @@
       "hip_f": -5.66,
       "knee_f": 0.43,
       "ankle_f": 31.22,
-      "weapon": -155.98
+      "weapon": -153.6
      }
     },
     "double_jump_3": {
@@ -764,8 +764,8 @@
       "spine": 26,
       "neck": 8,
       "head": 10,
-      "shoulder_n": 3.12,
-      "elbow_n": -0.53,
+      "shoulder_n": 13.6,
+      "elbow_n": -21.82,
       "shoulder_f": 50,
       "elbow_f": -70,
       "hip_n": -12.78,
@@ -774,7 +774,7 @@
       "hip_f": 8.85,
       "knee_f": 24.2,
       "ankle_f": -7.04,
-      "weapon": 169.41
+      "weapon": -179.78
      },
      "hide": [
       "mask"
@@ -788,8 +788,8 @@
      "rot": {
       "spine": 6,
       "neck": -2,
-      "shoulder_n": -30.03,
-      "elbow_n": -87.62,
+      "shoulder_n": -38.48,
+      "elbow_n": -92.88,
       "shoulder_f": -140,
       "elbow_f": -10,
       "hip_n": -69.78,
@@ -798,7 +798,7 @@
       "hip_f": -48.65,
       "knee_f": 83.05,
       "ankle_f": 5.6,
-      "weapon": -62.35
+      "weapon": -48.64
      },
      "tr": {
       "c_hf": [

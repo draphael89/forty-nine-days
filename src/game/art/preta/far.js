@@ -26,11 +26,13 @@ const put = (b, x, y, c, e = 0) => b.set(x, y, c, M, 0, e);
  */
 export const FAR_TONES = Object.freeze({
   haze: R.teal,                                                        // the field picks steps 3..6 around base 4
-  far: { d: R.teal[2], s: R.teal[2], b: R.teal[3], l: R.teal[4] },
-  far_dim: { d: R.teal[1], s: R.teal[2], b: R.teal[2], l: R.teal[3] }, // the second shade step of a skull cluster
+  // R5: FAR1 one step down (body teal 2 #2b3a3d, a mid value) and the mist banks with it, so the far planes carry the
+  // master's mid band instead of a flat light one; the haze behind (teal 3) stays one step lighter than them
+  far: { d: R.teal[0], s: R.teal[1], b: R.teal[2], l: R.teal[2] },   // the lit step stays under the haze's teal 3 (no fused outline)
+  far_dim: { d: R.teal[0], s: R.teal[1], b: R.teal[1], l: R.teal[2] }, // the second shade step of a skull cluster
   mid: { d: R.teal[0], s: R.teal[0], b: R.teal[1], l: R.teal[2] },
   near: { d: R.soot[2], s: R.soot[2], b: R.soot[3], l: R.soot[4] },
-  mist1: R.teal[4], mist2: R.teal[3], crest1: R.teal[5], crest2: R.teal[4],
+  mist1: R.teal[3], mist2: R.teal[2], crest1: R.teal[4], crest2: R.teal[3],
 });
 
 /**
@@ -44,16 +46,21 @@ export const FAR_TONES = Object.freeze({
 export function paintHaze(b, seed, o = {}) {
   const { w, h } = b, T = FAR_TONES.haze, glows = o.glows ?? [], curtains = o.curtains ?? [];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let v = 4.1;                                                   // teal step 4 = incense_smoke[2] (#455a5b)
+    // R5 (style-preta: the mid band was 22-25% against the master's 34.5%, the haze sat entirely in the light band):
+    // the field rests on teal 3 (#374a4c) away from the grates; the mid band comes from FAR1 and the mist banks one step down
+    let v = 3.45;
     for (const g of glows) {
       const dx = (x - g.x) / g.w, lean = (y / h) * 0.35;        // the bank drifts down-left with the shaft
       const d = dx + lean;
       v += (g.k ?? 1) * 2.0 * Math.exp(-d * d * 1.6) * (1.05 - 0.45 * (y / h));
     }
     v += (fbm(seed >>> 0, x, y * 1.6, 130, 2) - 0.5) * 2.2;
+    // R5: drifting smoke ribbons inside the banks (long, thin, sloped with the shaft): more step edges at the 8 px
+    // scale for the eye to read as moving incense, still flat palette steps (no per-pixel speckle, LOCK 1.4)
+    v += (fbm(seed + 77 >>> 0, x + y * 0.6, y * 4.5, 46, 2) - 0.5) * 1.3;
     v -= Math.max(0, 1 - y / 80) * 1.5;                          // cave roof far above: darker
     v += Math.max(0, (y - h * 0.62) / (h * 0.38)) * 0.9;         // smoke settles low
-    put(b, x, y, T[clampi(Math.round(v), 3, 6)]);
+    put(b, x, y, T[clampi(Math.round(v), 3, 6)]);   // never teal 2: that is FAR1's body, and the silhouettes would fuse
   }
   // rock curtains from the roof: big dark masses with a ragged lower edge
   for (const c of curtains) {

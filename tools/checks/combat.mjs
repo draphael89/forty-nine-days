@@ -769,12 +769,17 @@ let comboRun = null;
     return { dash: w.sim.findIndex((s) => s.dash), swings: runs(w.sim).length, active: runs(w.sim)[0]?.len ?? 0 };
   };
   const rec1 = S[2] + A[2];                                 // sim index of the finisher's recovery f1
-  for (const at of [2, 4, 7, 9, 12]) {                      // startup f3, f5, f8, active f1, f4
+  for (const at of [4, 7, 9, 12]) {                         // startup f5, f8, active f1, f4
     const r = run(at);
     if (r.dash !== rec1 || r.swings !== 1 || r.active !== A[2]) problems.push(`dash pressed on finisher tick ${at + 1}: dash at sim ${r.dash} (want recovery f1 = ${rec1}), ${r.swings} swing, ${r.active} active frames`);
   }
   // startup f1-2 still cancel at once (the lock's rule), and a held press does not outlive a hurt
   { const r = run(1); if (r.dash !== 1 || r.swings !== 0) problems.push(`dash on startup f2: dash at ${r.dash}, ${r.swings} swing(s)`); }
+  // R5 (SYSTEMS, combat-feel F5 still open): the FINISHER's startup f3-4 cancel at once too (TUNING.combat.dashCancelFinisherStartupF 4);
+  // control: at the lock's 2 the f3 press waits for recovery f1 again
+  for (const at of [2, 3]) { const r = run(at); if (r.dash !== at || r.swings !== 0) problems.push(`dash on finisher startup f${at + 1}: dash at ${r.dash} (want ${at}, at once), ${r.swings} swing(s)`); }
+  const ctlFin = run(2, { tuning: { ...TUNING, combat: { ...TUNING.combat, dashCancelFinisherStartupF: 2 } } });
+  if (ctlFin.dash !== rec1) problems.push(`CONTROL: with the finisher window at 2 a dash on f3 came out at ${ctlFin.dash}, want ${rec1}`);
   {
     const w = world({ dummy: null }); w.p.comboNext = 2; w.p.comboIdle = 0; w.settle();
     w.tap('attack'); w.simTicks(4); w.tap('dash'); w.simTicks(2); w.kit.hurtPlayer(w.p, 5, w.p.x + 40, w.p.y); w.simTicks(40);
@@ -784,7 +789,7 @@ let comboRun = null;
   const ctl = run(4, { tuning: { ...TUNING, combat: { ...TUNING.combat, dashHoldF: -1 } } });
   if (problems.length) fail('dash-hold', problems.join('; '));
   else if (ctl.dash !== -1) fail('dash-hold', `CONTROL: with the hold off a dash pressed on finisher tick 5 still came out (sim ${ctl.dash})`);
-  else pass('dash-hold', `a dash pressed on finisher ticks 3, 5, 8, 10 or 13 starts on recovery f1 (sim ${rec1}); startup f2 still cancels at once; a hurt drops the held press; hold-off control never dashed and was caught`);
+  else pass('dash-hold', `a dash pressed on finisher ticks 5, 8, 10 or 13 starts on recovery f1 (sim ${rec1}); startup f2 cancels at once, and the finisher's f3-4 too (window-2 control waits to ${rec1}); a hurt drops the held press; hold-off control never dashed and was caught`);
 }
 
 // ---- 17. combat FX: damage numbers, the hurt spray, the i-frame dim --------------------------------------------------

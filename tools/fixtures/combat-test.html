@@ -33,6 +33,9 @@
 //   crit=<0..1>  crit chance (default 0, so strips show exact frame data; the game uses 0.05)
 //   poise=<n>    the dummy's poise (default 0 = fodder)   dummyhp=<n> (default 60)
 //   feel=0       feel bridge off (no hitstop, no shake): the negative control for the strips
+//   R5 (SYSTEMS): weapon=ferry_pole|sickle_moons|millstone · boons=kindling_strike:1,temple_chime (id[:rarity 0..2])
+//   masks=ox,lamp (skill1 casts, skill2 swaps) · realm=preta|naraka|deva (+ half=cold): the realm's affliction
+//   cheats 'boons' "a:1,b", 'weapon' id, 'masks' "ox,lamp", 'status' kind n (burn 3, chill 2, mark, weight 2, res 4, freeze 120)
 // Cheats (__game.cheat): 'hurt' n | 'strike' n (an enemy box on the hero for 1 tick) | 'kill' |
 //   'reset' | 'dummy' {x, hp, poise} | 'ember' n | 'hp' n | 'teleport' x y
 // HUD row (top-left, debug only): hp + fading, Ember pips, combo pips, then the current attack's
@@ -224,10 +227,17 @@ try {
   const hitLog = [];
   events.on('hit', (a, b, dmg, f) => { hitLog.push({ tick: loop.tick, target: b, damage: dmg, flags: f }); if (hitLog.length > 16) hitLog.shift(); });
 
+  // R5: the run the systems bind (boons, masks, the weapon)
+  const qs = new URLSearchParams(location.search);
+  const parseBoons = (t) => (t ? t.split(',').filter(Boolean).map((x) => { const [id, r] = x.split(':'); return { id, rarity: ['common', 'rare', 'radiant'][Number(r) || 0] }; }) : []);
+  const run = { seed: flags.seed, boons: parseBoons(qs.get('boons')), masks: (qs.get('masks') ?? '').split(',').filter(Boolean).concat([null, null]).slice(0, 2), activeMask: 0, joss: 0, merit: 0 };
+  let weaponId = qs.get('weapon') || 'ferry_pole';
   function reset(o = {}) {
     kit.reset(flags.seed);
     player = createPlayerBody(o.x ?? 300, FLOOR_Y, controller.T);
     kit.initPlayer(player);
+    kit.systems.enterRoom({ run, room: { realm: qs.get('realm') ?? '', half: qs.get('half') ?? '' }, seed: flags.seed });
+    kit.setWeapon(player, weaponId);
     player.contacts(map);
     dummy = createDummy({ kit, x: o.dummyX ?? 342, y: FLOOR_Y, hp: o.hp ?? num('dummyhp', 60), poise: o.poise ?? num('poise', 0), respawnF: 70, joss: [1, 3] });
     camera.snapTo(player.x + 6, player.y + 28 - 40);
@@ -309,7 +319,7 @@ try {
     scene: 'combat-test', realm: 'preta', room: 'fixture', seed: flags.seed, cam: { x: Math.round(camera.x * 100) / 100, y: Math.round(camera.y * 100) / 100 },
     player: { x: player.x, y: player.y, vx: Math.round(player.vx * 100) / 100, vy: Math.round(player.vy * 100) / 100, state: player.state, hp: Math.round(player.hp * 100) / 100, maxHp: player.maxHp, facing: player.facing, grounded: player.grounded, ...(hero ? hero.info() : { anim: 'stand-in', frame: 0 }) },
     enemies: [{ id: dummy.target.id, type: 'dummy', x: dummy.target.x, y: dummy.target.y, hp: dummy.target.hp, state: dummy.target.dead ? 'dead' : dummy.target.hitstun > 0 ? 'hurt' : 'idle' }],
-    combat: kit.info(player), fx: fx.info(), feel: { enabled: feel.enabled, stops: feel.stops, frames: feel.frames, last: feel.lastStop, trauma: Math.round(camera.trauma * 100) / 100 },
+    combat: kit.info(player), fx: fx.info(), weapon: weaponId, feel: { enabled: feel.enabled, stops: feel.stops, frames: feel.frames, last: feel.lastStop, trauma: Math.round(camera.trauma * 100) / 100 },
     hitstopLeft: loop.hitstopLeft(), hits: hitLog.slice(), hero: hero ? 'hero_view' : 'stand-in',
     render: { ...renderer.stats, view: renderer.view, palette: renderer.paletteInfo() },
   }));
@@ -324,6 +334,14 @@ try {
   handle.provide.cheat('reset', (o = {}) => { reset(o); return { ok: true }; });
   handle.provide.cheat('dummy', (o = {}) => { const t = dummy.target; if (o.x !== undefined) { t.x = t.prevX = Math.round(o.x - t.w / 2); } if (o.hp !== undefined) { t.hp = t.maxHp = o.hp; } if (o.poise !== undefined) t.poise = o.poise; if (o.knockMult !== undefined) t.knockMult = o.knockMult; return { x: t.x, hp: t.hp, poise: t.poise }; });
   handle.provide.cheat('teleport', (x, y) => { const p = P_(); p.x = p.prevX = Math.round(Number(x)); p.y = p.prevY = Math.round(Number(y)); p.rx = p.ry = 0; p.vx = p.vy = 0; p.contacts(map); return { x: p.x, y: p.y }; });
+  handle.provide.cheat('boons', (t = '') => { run.boons = parseBoons(String(t)); kit.systems.bind(run); return { boons: run.boons.map((b) => b.id), mods: kit.systems.mods.changed() }; });
+  handle.provide.cheat('weapon', (id = 'ferry_pole') => { weaponId = String(id); kit.setWeapon(P_(), weaponId); return { weapon: weaponId }; });
+  handle.provide.cheat('masks', (t = '') => { run.masks = String(t).split(',').filter(Boolean).concat([null, null]).slice(0, 2); kit.systems.bind(run); return { masks: run.masks }; });
+  handle.provide.cheat('status', async (kind = 'burn', n = 1) => {
+    const S = await import('../../src/game/systems/status.js'), t = dummy.target, k = Number(n);
+    const bits = kind === 'burn' ? S.applyBurn(t, k) : kind === 'chill' ? S.applyChill(t, k) : kind === 'mark' ? S.applyMark(t) : kind === 'weight' ? S.applyWeight(t, k) : kind === 'res' ? S.applyResonance(t, k) : kind === 'freeze' ? S.freeze(t, k) : 0;
+    return { bits, st: S.statusInfo(t) };
+  });
   window.__game = handle;
   loop.pause(flags.paused);
   loop.render();

@@ -15,7 +15,8 @@ depend on it.
 | `x=<px>&y=<px>` | spawn position override |
 | `view=final\|lit\|albedo\|normal\|height\|emissive\|light\|shadow\|fog\|layer\|material\|occluder\|depth\|bloom\|water` | debug view shown on screen (`__game.views()` is authoritative; `lit` = composite before the palette snap) |
 | `nohud=1` | hide HUD |
-| `q=low\|med\|high` | quality tier. **`high` currently renders byte-identically to `med`** (only a radiance-cascades stub differs), so a `high` perf number measures `med`. With no `q`, the saved Quality setting applies |
+| `day=<n>&option=<k>` | R5: with `scene=room` and no `room=`, start a director run on itinerary day n through door k (INTEGRATOR R5 passes `option` through main.js) |
+| `q=low\|med\|high` | quality tier. R5: `high` adds contact-hardening point shadows (render.mjs `q-high`); the radiance-cascades stub is gone. With no `q`, the saved Quality setting applies |
 | `save=0` | saves and settings live in memory only (R3). Use it whenever a browser profile is reused: saved deaths, seen lines and settings change hub HUD text and dialogue, so frames differ across loads otherwise. The gate tools use fresh profiles |
 | `mute=1` | no audio |
 | `god=1` | player takes no damage |
@@ -40,6 +41,9 @@ info(): object                       JSON-safe: { scene, realm, room, seed, tick
                                      enemies:[{ id, type, x, y, hp, state }], boss?:{...}, run?:{...} }
 goto(scene, opts?): Promise<void>    e.g. goto('room', { realm: 'ossuary', room: 'r03', seed: 7 })
 cheat(cmd, ...args): any             'god' | 'kill-all' | 'hp' n | 'boon' id | 'heal' | 'teleport' x y
+                                     R5: 'day' n k (a run day) | 'itinerary' | 'warp' reward|door0|door1|<trigger> | 'boss-hurt' n
+                                     (damage through the room boss's own path) | 'boss-phase' n (the Knot) | 'knot-release' (Knot P3:
+                                     every segment let go -> clear light, Reflection, ending) | 'meta' {merit,beads,incense,links,lamps}
 perf(): object                       { fps, frameMs, simMs, renderMs, drawCalls, lights, quality }
 ```
 

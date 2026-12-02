@@ -20,6 +20,8 @@ import { ELITE } from '../data.js';
 import { NARAKA_DATA, NARAKA_TUNING } from './data.js';
 
 const PLACEHOLDER = 'needle_neck', NO_BEH = Object.freeze({ update() {} });
+/** behaviour sub label -> the sound id of its tell (src/engine/audio ids, contract-requests R5 AUDIO DIRECTOR) */
+export const TELL_SFX = Object.freeze({ paw: 'ox_skull_warden_tell', measure: 'line_snap', raise: 'linewright_tell', bloom: 'lotus_penitent_tell', lastbloom: 'ice_bloom' });
 
 export class NarakaEnemy extends Enemy {
   /**
@@ -48,6 +50,18 @@ export class NarakaEnemy extends Enemy {
     this.speedMult = this.trait === 'swift' ? 1.4 : 1;
     this.ward = this.trait === 'shielded' ? 1 : 0;
     beh.init?.(this);
+  }
+
+  /**
+   * The base wind-up, but the 'telegraph' event carries the AUDIO DIRECTOR's sound id for the tell (contract-requests
+   * R5 AUDIO: any sfx id is a valid kind) instead of the behaviour's sub label, so every tell sounds on its first frame.
+   */
+  startWindup(kind, sub, lockFrac) {
+    const ev = this.sys.events, self = this;
+    if (!ev) return super.startWindup(kind, sub, lockFrac);
+    const emit = ev.emit;
+    ev.emit = function (type, a, b, c, d) { return emit.call(this, type, a, type === 'telegraph' && a === self.id ? (TELL_SFX[b] ?? b) : b, c, d); };
+    try { return super.startWindup(kind, sub, lockFrac); } finally { ev.emit = emit; }
   }
 
   updateDead(world) {

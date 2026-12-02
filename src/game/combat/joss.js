@@ -2,6 +2,9 @@
 // A fixed pool of motes that pop out of a kill, fall, settle, then fly to the player and are
 // collected ('pickup', 'joss', amount). DOM-free, allocation-free per tick, seeded per drop.
 // Owner: COMBAT (R4). The pop arc, magnet radius and delay are NOT LOCKED (COMBAT choices).
+// R5 (SYSTEMS): `income(n)` scales every drop (Thin Throat, Bo's Counting Stone; the kit sets it from the systems),
+// `isFalse(sourceId, k)` marks Craving's false motes (a 6 f vermilion flicker every 60 f; collecting one calls
+// `onFalse(x, y)`: the kit burns the hero for 6 instead of paying).
 //
 // The enemy system has its own simple drop list; an integrator who wants these instead passes
 //   createEnemySystem({ onDropJoss: (x, y, n, id) => { kit.joss.drop(x, y, n, id); return true; } })
@@ -13,24 +16,31 @@ import { LAYER } from '../../engine/render/layers.js';
 
 const CAP = 96, GRAV = 700, HOLD_F = 22, MAGNET_PX = 56, PULL = 520, LIFE_F = 60 * 20;
 const PEARL = rampAt('ui.pickup_pearl', 1), PEARL_D = rampAt('ui.pickup_pearl', 0);
+/** Craving's tell (DESIGN_LOCK run.realm_afflictions.preta_craving.false_joss_tell "6 f vermilion flicker every 60 f") */
+const VERM = rampAt('ui.light_fire_red', 2), VERM_D = rampAt('ui.light_fire_red', 1), TELL_ON = 6, TELL_EVERY = 60;
 
 /** @param {{ events: any, seed?: number }} o */
 export function createJoss(o) {
   const x = new Float32Array(CAP), y = new Float32Array(CAP), vx = new Float32Array(CAP), vy = new Float32Array(CAP);
-  const age = new Int32Array(CAP), rest = new Uint8Array(CAP), ph = new Uint8Array(CAP);
+  const age = new Int32Array(CAP), rest = new Uint8Array(CAP), ph = new Uint8Array(CAP), fake = new Uint8Array(CAP);
   let n = 0, serial = 0;
   const J = {
     get count() { return n; },
     /** collected since reset */
-    collected: 0, dropped: 0, seed: (o.seed ?? 1) >>> 0,
-    reset(seed = J.seed) { n = 0; serial = 0; J.collected = 0; J.dropped = 0; J.seed = seed >>> 0; },
+    collected: 0, dropped: 0, seed: (o.seed ?? 1) >>> 0, falseCollected: 0,
+    /** R5 hooks (see the header) */
+    income: /** @type {(n: number) => number} */ ((n) => n),
+    isFalse: /** @type {(id: number, k: number) => boolean} */ (() => false),
+    onFalse: /** @type {(x: number, y: number) => void} */ (() => {}),
+    reset(seed = J.seed) { n = 0; serial = 0; J.collected = 0; J.dropped = 0; J.falseCollected = 0; J.seed = seed >>> 0; },
     /** @param {number} px @param {number} py @param {number} amount @param {number} [sourceId] */
     drop(px, py, amount, sourceId = 0) {
+      amount = J.income(amount);
       for (let k = 0; k < amount && n < CAP; k++) {
         const i = n++, h = hash3(J.seed, sourceId, serial++);
         x[i] = px; y[i] = py;
         vx[i] = ((h & 255) / 255 - 0.5) * 150; vy[i] = -110 - ((h >>> 8) & 255) / 255 * 90;
-        age[i] = 0; rest[i] = 0; ph[i] = (h >>> 16) & 7;
+        age[i] = 0; rest[i] = 0; ph[i] = (h >>> 16) & 63; fake[i] = J.isFalse(sourceId, k) ? 1 : 0;
         J.dropped++;
       }
     },
@@ -41,7 +51,10 @@ export function createJoss(o) {
         const pcx = p ? p.x + p.w / 2 : 0, pcy = p ? p.y + p.h / 2 : 0;
         const dx = pcx - x[i], dy = pcy - y[i], d2 = dx * dx + dy * dy;
         const live = p && !p.dead && age[i] > HOLD_F;
-        if (live && d2 < 9 * 9) { J.collected++; o.events.emit('pickup', 'joss', 1); kill(i); continue; }
+        if (live && d2 < 9 * 9) {
+          if (fake[i]) { J.falseCollected++; const fx = x[i], fy = y[i]; kill(i); J.onFalse(fx, fy); continue; }
+          J.collected++; o.events.emit('pickup', 'joss', 1); kill(i); continue;
+        }
         if (age[i] > LIFE_F) { kill(i); continue; }
         if (live && d2 < MAGNET_PX * MAGNET_PX) {
           const d = Math.sqrt(d2) || 1;
@@ -64,14 +77,15 @@ export function createJoss(o) {
     draw(r, tick) {
       for (let i = 0; i < n; i++) {
         const X = Math.round(x[i]), Y = Math.round(y[i]), tw = ((tick + ph[i] * 7) % 32) < 3;
-        r.rect(X - 1, Y - 1, 2, 2, LAYER.FRONT, 190, PEARL, MAT.FX, tw ? 0.3 : 0.1, 0);
-        r.rect(X, Y, 1, 1, LAYER.FRONT, 191, PEARL_D, MAT.FX, 0.05, 0);
+        const tell = fake[i] && ((tick + ph[i]) % TELL_EVERY) < TELL_ON;
+        r.rect(X - 1, Y - 1, 2, 2, LAYER.FRONT, 190, tell ? VERM : PEARL, MAT.FX, tw || tell ? 0.3 : 0.1, 0);
+        r.rect(X, Y, 1, 1, LAYER.FRONT, 191, tell ? VERM_D : PEARL_D, MAT.FX, 0.05, 0);
         if (tw) { r.rect(X - 2, Y - 1, 1, 1, LAYER.FRONT, 191, PEARL, MAT.FX_SPARK, 0.3, 0); r.rect(X + 1, Y - 2, 1, 1, LAYER.FRONT, 191, PEARL, MAT.FX_SPARK, 0.3, 0); }
       }
     },
     /** positions for checks */
-    at(i) { return { x: x[i], y: y[i], age: age[i], rest: rest[i] }; },
+    at(i) { return { x: x[i], y: y[i], age: age[i], rest: rest[i], fake: fake[i] }; },
   };
-  function kill(i) { const l = --n; x[i] = x[l]; y[i] = y[l]; vx[i] = vx[l]; vy[i] = vy[l]; age[i] = age[l]; rest[i] = rest[l]; ph[i] = ph[l]; }
+  function kill(i) { const l = --n; x[i] = x[l]; y[i] = y[l]; vx[i] = vx[l]; vy[i] = vy[l]; age[i] = age[l]; rest[i] = rest[l]; ph[i] = ph[l]; fake[i] = fake[l]; }
   return J;
 }

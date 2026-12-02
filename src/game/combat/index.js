@@ -39,18 +39,27 @@
 // HITSTOP TIERS (DESIGN_LOCK player.tuning.hitstop_f): light 3, finisher 6, heavy / plunge 8, crit or
 //   elite kill 10, player hurt 8. SHAKE (shake_trauma): light 0, finisher 0.5, heavy 0.65, hurt 0.7.
 // CRIT: decided by hash(seed, swing count, target id), never by draw order (crit.base_chance 0.05).
+// R5 (SYSTEMS): the kit builds the systems runtime (src/game/systems/runtime.js) as kit.systems: the modifier record
+//   (boons, keepsake, lamps, links, vows), statuses and procs, masks (skill1 = the worn mask's skill, skill2 = swap +
+//   swap strike), afflictions, Stillness and Let Go. Step 1 of the pipeline (canHit) runs sys.outgoing (crit + Mark,
+//   Shatter, the damage modifiers), step 3 runs sys.dealt (the slot's statuses). The hit system's beginTick / hurtbox are
+//   wrapped so the systems know every ENEMY hurtbox of the tick (kit.systems.registry). A play scene makes ONE more call:
+//   kit.systems.enterRoom({ run, meta, room, baked, seed, dropBait }) after kit.reset (docs/contract-requests.md).
+//   kit.setWeapon(p, id) changes the weapon; kit.wear(p, maskId) puts a mask on.
 
 import { createHitSystem, TEAM, HITF } from '../../engine/phys/hitbox.js';
 import { hash3 } from '../../engine/core/rng.js';
 import { createPlayerCombat, PLAYER_ID } from '../player/combat.js';
-import { FERRY_POLE, HITX } from './weapons.js';
+import { FERRY_POLE, HITX, WEAPONS } from './weapons.js';
+import { createSystems } from '../systems/runtime.js';
 import { strike, stepTarget } from './target.js';
 import { createJoss } from './joss.js';
 import { heartLight } from './health.js';
 import { flashAmt } from './poise.js';
+import { falseJoss, CRAVING } from '../systems/afflictions.js';
 
 export { PLAYER_ID, COMBAT_STATES, END } from '../player/combat.js';
-export { FERRY_POLE, WEAPON_SOURCE, ATK, ATK_NAME, HITX, HAND, ARC_INNER, sectorBox, arcAngle } from './weapons.js';
+export { FERRY_POLE, SICKLE_MOONS, MILLSTONE, WEAPONS, WEAPON_IDS, WEAPON_SOURCE, ATK, ATK_NAME, HITX, HAND, ARC_INNER, sectorBox, arcAngle, defsOf } from './weapons.js';
 export { attachFeel } from './feel.js';
 export { HEART_LIGHT, heartRadius, heartLight, takeDamage, tickFading, restoreOnDealt } from './health.js';
 export { REACT, POISE, applyPoise, decayPoise, startKnock, stepKnock, flashAmt } from './poise.js';
@@ -89,20 +98,30 @@ export function createCombatKit(o) {
     if (kx !== 0 || ky !== 0) { stats.lastKickX = kx; stats.lastKickY = ky; stats.kicks++; events.emit('kick', kx, ky); }
   }
 
-  const pc = createPlayerCombat({ controller, events, hits, weapon: o.weapon ?? FERRY_POLE, feel, god });
+  /** @type {any} */ let pc = null;
+  let inTick = false;
+  const sys = createSystems({ events, T, hits, controller, seed, critChance: () => kit.critChance ?? T.crit.baseChance,
+    player: () => player, pc: () => pc, resolving: () => resolving, stats });
+  pc = createPlayerCombat({ controller, events, hits, weapon: o.weapon ?? FERRY_POLE, feel, god, M: sys.M,
+    hooks: { incoming: (p, d) => sys.incoming(p, d), onHurt: (p, d) => sys.onHurt(p, d), started: (p, def) => sys.started(p, def) } });
   const cx = { tick: 0, events, seed, poiseMult: 1, hitstun: 14, dropJoss: (x, y, n, id) => joss.drop(x, y, n, id) };
+  // the systems' registry: every ENEMY hurtbox of the tick (kit targets and the enemy system both submit through these)
+  const beginTick0 = hits.beginTick, hurtbox0 = hits.hurtbox;
+  hits.beginTick = () => { sys.regClear(); beginTick0(); };
+  hits.hurtbox = (owner, team, x, y, w, h, target = null) => { if (team === TEAM.ENEMY) sys.regAdd(target, owner, x, y, w, h); return hurtbox0(owner, team, x, y, w, h, target); };
+  // joss: income modifiers, Craving's false motes
+  joss.income = (n) => sys.jossIncome(n, true);
+  joss.isFalse = (id, k) => sys.has('craving') && falseJoss(seed, id, k);
+  joss.onFalse = (x, y) => { sys.stats.falseJoss++; events.emit('x:false-joss', Math.round(x), Math.round(y)); events.emit('sfx', 'false_joss', Math.round(x), Math.round(y)); if (player) kit.hurtPlayer(player, CRAVING.false_joss_damage, x, y); };
+  events.on('kill', (id, x, y) => { if (inTick) sys.onKill(id, x, y); });
 
   hits.canHit = (t, hit) => {
     hit.blocked = false;                                    // the hit record is reused: a target sets this when it blocks
+    hit.poiseMult = 1;
     if (!t || t.dead || t.dying || t.invuln || t.iframes > 0) return false;
-    if (t === player && god()) return false;
-    if (hit.attackerId === PLAYER_ID && player) {
-      const chance = kit.critChance ?? T.crit.baseChance;
-      if (chance > 0 && hash3(seed, player.swings, hit.targetId) / 4294967296 < chance) {
-        hit.damage *= T.crit.mult; hit.flags |= HITF.CRIT;
-        if (hit.hitstop < T.hitstop.critParryEliteKill) hit.hitstop = T.hitstop.critParryEliteKill;
-      }
-    }
+    if (t === player && (god() || player.sysInvulnT > 0)) return false;
+    // a PLAYER hit: every outgoing modifier and the crit roll (src/game/systems/runtime.js outgoing)
+    if (hit.attackerId === PLAYER_ID && player) sys.outgoing(t, hit);
     return true;
   };
 
@@ -133,6 +152,7 @@ export function createCombatKit(o) {
     const boxed = !!tb && typeof tb.x === 'number' && typeof tb.y === 'number' && (tg.w ?? tb.w) > 0;
     events.emit('x:dmg', Math.round(boxed ? tb.x + (tg.w ?? tb.w) / 2 : hit.x), Math.round(boxed ? tb.y : hit.y - 12), dmg, f);
     pc.onDealt(player, hit);
+    sys.dealt(hit);
   };
 
   /** the player's own onHit: an enemy box reached the hurtbox */
@@ -142,29 +162,34 @@ export function createCombatKit(o) {
     if (o.beforePlayerHurt) { const d = o.beforePlayerHurt(hit, p); if (typeof d === 'number') dmg = d; }
     // the blow came from the side the knockback points away from
     const from = p.x + p.w / 2 - (Math.sign(hit.knockX) || 1) * 8;
+    sys.attackedBy(hit.attackerId);
     if (dmg > 0 && pc.hurt(p, dmg, from, hit.y)) { hit.damage = dmg; stats.hurts++; }
     else hit.damage = 0;
     return true;
   }
   function targetOnHit(hit) {
-    const m = pc.meta;
+    const m = pc.meta, i = m.find(hit.attackId);
     cx.tick = tick; cx.seed = seed;
-    if (hit.attackId === m.id0) { cx.poiseMult = m.poise0; cx.hitstun = m.stun0; }
-    else if (hit.attackId === m.id1) { cx.poiseMult = m.poise1; cx.hitstun = m.stun1; }
+    if (i >= 0) { cx.poiseMult = m.poise[i]; cx.hitstun = m.stun[i]; }
     else { cx.poiseMult = 1; cx.hitstun = 14; }
+    cx.poiseMult *= hit.poiseMult ?? 1;                       // Weight: +25 % poise damage per stack
     strike(this, hit, cx);
     return true;
   }
 
   const kit = {
-    T, hits, joss, player: pc, targets, stats,
+    T, hits, joss, player: pc, targets, stats, systems: sys,
     /** null = TUNING.crit.baseChance; 0 turns crits off (checks, the fixture's exact-frame strips) */
     critChance: /** @type {number | null} */ (o.critChance ?? null),
 
     /** New room: forget hit-once sets, kit targets and drops; reseed crits and drops. @param {number} [s] */
-    reset(s = seed) { seed = s >>> 0; hits.reset(); targets.length = 0; joss.reset(seed); stopReq = traumaReq = 0; kickXReq = kickYReq = 0; },
+    reset(s = seed) { seed = s >>> 0; hits.reset(); targets.length = 0; joss.reset(seed); stopReq = traumaReq = 0; kickXReq = kickYReq = 0; sys.enterRoom({ seed }); events.emit('x:systems', sys); },
     /** Combat fields + the hit handler on a body (idempotent). @param {any} p */
-    initPlayer(p) { pc.init(p); if (p.onHit !== playerOnHit) p.onHit = playerOnHit; player = p; return p; },
+    initPlayer(p) { pc.init(p); if (p.onHit !== playerOnHit) p.onHit = playerOnHit; player = p; sys.bind(sys.run); return p; },
+    /** change the weapon ('ferry_pole' | 'sickle_moons' | 'millstone') @param {any} p @param {string} id */
+    setWeapon(p, id) { const w = WEAPONS[id]; if (!w) throw new Error(`kit: unknown weapon '${id}'`); pc.setWeapon(p, w); return w; },
+    /** put a mask on (the hub's choice, a Mask Hall) @param {any} p @param {string} id */
+    wear(p, id) { player = p; return sys.wear(p, id); },
     /** A kit-made target (target.js createTarget). Kept in id order. @param {any} t */
     addTarget(t) {
       t.onHit = targetOnHit;
@@ -177,10 +202,12 @@ export function createCombatKit(o) {
 
     /** Sim tick, part 1: the player (attacks + movement), kit targets, drops. */
     update(p, input, map, dt, t) {
-      tick = t;
+      tick = t; inTick = true;
       if (p.onHit !== playerOnHit) kit.initPlayer(p);
       player = p;
+      sys.pre(p, input, t, map);
       pc.update(p, input, map, dt, t);
+      sys.post(p, map, t);
       for (let i = 0; i < targets.length; i++) stepTarget(targets[i], map, dt);
       const before = joss.collected;
       joss.update(dt, map, p);
@@ -190,6 +217,7 @@ export function createCombatKit(o) {
     submit(p) {
       hits.beginTick();
       pc.submit(p);
+      sys.submit(p);
       for (let i = 0; i < targets.length; i++) { const g = targets[i]; if (!g.dead) hits.hurtbox(g.id, TEAM.ENEMY, g.x, g.y, g.w, g.h, g); }
     },
     /** Sim tick, part 3: resolve, then ONE 'hitstop' and ONE 'shake' with the tick's largest. @returns {number} hits */
@@ -197,6 +225,7 @@ export function createCombatKit(o) {
       player = p; stopReq = 0; traumaReq = 0; kickXReq = 0; kickYReq = 0; resolving = true;
       let n = 0;
       try { n = hits.resolve(); } finally { resolving = false; }
+      sys.afterResolve();
       if (stopReq > 0) { stats.lastStop = stopReq; events.emit('hitstop', stopReq); }
       if (traumaReq > 0) { stats.lastTrauma = traumaReq; events.emit('shake', traumaReq); }
       if (kickXReq !== 0 || kickYReq !== 0) { stats.lastKickX = kickXReq; stats.lastKickY = kickYReq; stats.kicks++; events.emit('kick', kickXReq, kickYReq); }
@@ -208,6 +237,8 @@ export function createCombatKit(o) {
     killPlayer(p) { pc.kill(p); },
     /** fill a light record for the heart-light (radius = health, DESIGN_LOCK palettes.hero.heart_light) */
     heartLight: (p, out, x, y) => heartLight(p, out, x, y, T.stillness.heartLightMult),
+    /** JSON-safe systems state (boons' modifiers, statuses, masks, afflictions) */
+    systemsInfo: (p) => sys.info(p),
     /** flash amount 0..1 for a struck target at this loop tick (2 f white + 6 f tint) */
     flash: (t, loopTick) => flashAmt(t.hitTick ?? -9999, loopTick, T.hitFlash.enemyWhiteF, T.hitFlash.enemyTintFadeF),
     /**
@@ -222,7 +253,7 @@ export function createCombatKit(o) {
     /** JSON-safe */
     info(p) {
       return {
-        ...pc.info(p), stats: { ...stats },
+        ...pc.info(p), stats: { ...stats }, systems: sys.info(p),
         targets: targets.map((t) => ({ id: t.id, x: t.x, y: t.y, hp: t.hp, poise: t.poise, poiseTaken: Math.round(t.poiseTaken * 10) / 10, hitstun: t.hitstun, dead: t.dead, staggers: t.staggers, breaks: t.breaks })),
         drops: { live: joss.count, dropped: joss.dropped, collected: joss.collected },
       };

@@ -1,0 +1,96 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Hub stations fixture</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070c; color: #efeaf5; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// HUB STATIONS fixture (owner: HUB STATIONS, R5): the Ford of Lamps behind, one station panel open on a test save.
+//   node tools/capture.mjs --entry src/game/hub/stations-test.html --query "paused=1&npc=wen&merit=400&cmds=down,confirm"
+// Flags: npc=wen|kaal|tsel|bo|yid|rim, merit beads incense deaths clears runs (the save), lamps=a,b,c... (ranks per
+//   Lamp in lock order), links (12-bit mask), cmds=up,down,left,right,confirm,back,tab (run before the first frame),
+//   shot=shore|court (the hub framing behind), dialog=1 (show the NPC's line instead of the panel), relight=0 (no live re-bake).
+import { createRenderer } from '../../engine/render/renderer.js';
+import { paletteFor } from '../../engine/art/palette.js';
+import { installTilePainters } from '../../engine/art/painters/index.js';
+import '../../engine/art/painters/masonry.js';
+import '../../engine/art/painters/wood.js';
+import { parseRoom } from '../../engine/world/room.js';
+import { bakeRoom, registerTilePainter } from '../../engine/world/bake.js';
+import { createStreams } from '../../engine/core/rng.js';
+import { createLoop } from '../../engine/core/loop.js';
+import { createInput } from '../../engine/core/input.js';
+import { createDebugHandle, parseFlags } from '../../engine/core/debug.js';
+import { createUI } from '../../engine/ui/ui.js';
+import { createTypewriter } from '../../engine/ui/typewriter.js';
+import { defaultSave } from '../save.js';
+import hub from '../rooms/hub/hub_room.js';
+import { G } from '../art/hub/kit.js';
+import { readHub, writeHub } from './state.js';
+import { LAMPS } from './data.js';
+import { setHubView, hubViewOf } from './view.js';
+import { createStationPanel } from './panel.js';
+import { pickLine, fillLine, talkState, SPEAKERS } from './dialogue.js';
+
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'stations-test failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+try {
+  const flags = parseFlags(location.search), q = new URLSearchParams(location.search);
+  const num = (k, d) => (q.get(k) === null || q.get(k) === '' ? d : Number(q.get(k)));
+  const save = defaultSave(), m = save.meta;
+  Object.assign(m, { merit: num('merit', 300), beads: num('beads', 3), incense: num('incense', 2), deaths: num('deaths', 4), clears: num('clears', 0), runs: num('runs', 5), lastKiller: q.get('killer') ?? 'a Needle-Neck', lastDay: num('day', 11) });
+  const h = readHub(m);
+  if (q.get('lamps')) q.get('lamps').split(',').forEach((v, i) => { if (LAMPS[i]) h.lamps[LAMPS[i].id] = Math.min(LAMPS[i].ranks, Number(v) | 0); });
+  h.links = num('links', 0);
+  writeHub(m, h);
+  setHubView(hubViewOf(m));
+  const canvas = document.getElementById('game');
+  const renderer = createRenderer(canvas, { quality: flags.q, scale: num('scale', undefined) });
+  installTilePainters(registerTilePainter);
+  const ui = createUI(renderer);
+  const room = parseRoom(hub);
+  const seed = createStreams(flags.seed).seedFor('room:' + room.id, 0);
+  let baked = bakeRoom(room, seed);
+  hub.hooks.bake(room, baked, seed);
+  renderer.setPalette(paletteFor(room.env.palette)); renderer.setEnv(room.env); renderer.setSun(room.env.sun); renderer.setRoom(baked.layers);
+  let rt = hub.hooks.runtime({ renderer, events: null, room, baked, seed });
+  // the LIVE RELIGHT the play scene is asked for (contract request): a fresh bake with the new hub view, a new runtime
+  let relights = 0;
+  const relight = () => { setHubView(hubViewOf(m)); baked = bakeRoom(room, seed); hub.hooks.bake(room, baked, seed); renderer.setRoom(baked.layers); rt.exit?.(); rt = hub.hooks.runtime({ renderer, events: null, room, baked, seed }); relights++; };
+  const cam = q.get('shot') === 'shore' ? G.CAM_SHORE : G.CAM_COURT;
+  let changes = 0;
+  const panel = createStationPanel(ui, { onChange: (mm, hh) => { writeHub(mm, hh); changes++; if (q.get('relight') !== '0') relight(); } });
+  const npc = q.get('npc') ?? 'wen';
+  let dlg = null;
+  if (q.get('dialog')) { const st = talkState(m, h, npc, true); const L = pickLine(npc, st, m.seenLines); const text = ui.wrap(fillLine(L.text, st), 'body', 600 - 64 - 22); dlg = { speaker: SPEAKERS[npc].name, portrait: SPEAKERS[npc].portrait, text, id: L.id }; }
+  else panel.open(npc, m, h);
+  for (const c of (q.get('cmds') ?? '').split(',').filter(Boolean)) panel.command(c);
+  let simTick = 0;
+  const draw = () => {
+    renderer.beginFrame(cam, simTick); renderer.drawChunks(); for (const l of baked.lights) renderer.addLight(l); rt.draw(renderer, simTick, cam, null);
+    panel.draw(simTick);
+    if (dlg) ui.dialogue(20, 284, 600, 62, dlg.speaker, dlg.text, -1, dlg.portrait, true, simTick);
+    renderer.endFrame();
+  };
+  const input = createInput({ target: null });
+  const loop = createLoop({ update(dt, t) { input.update(); simTick = t; rt.update(dt, t, null); panel.update(); }, frozen() { input.update(); }, render() { draw(); } });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({ scene: 'stations-test', panel: panel.info(), changes, relights, lights: baked.lights.length, dialog: dlg?.id ?? null, meta: { merit: m.merit, beads: m.beads, incense: m.incense, lampsLit: m.lampsLit }, hub: readHub(m) }));
+  handle.provide.perf(() => ({}));
+  handle.provide.goto(async () => {});
+  Object.assign(handle, { cmd(c) { const r = panel.command(c); loop.render(); return r; }, close() { panel.close(); loop.render(); } });
+  window.__game = handle;
+  loop.pause(flags.paused); loop.render(); handle.ready = true; loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

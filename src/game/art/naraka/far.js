@@ -16,14 +16,17 @@ const put = (b, x, y, c) => b.set(x, y, c, M, 0, 0);
 
 /** Tone tables per plane (d = gaps / deepest, s = shade, b = body, l = light). */
 export const HOT_TONES = Object.freeze({
-  far: { d: R.iron[2], s: R.ash[2], b: R.iron[3], l: R.ash[3], glow: [R.ferry[3], R.molten[3], R.molten[4]] },
-  mid: { d: R.iron[1], s: R.iron[1], b: R.iron[2], l: R.ash[2], glow: [R.molten[2], R.molten[3], R.molten[4]] },
+  // iron and ash interleave in near-equal pairs (ash1~iron2, ash2~iron3, ash3~iron4): a lit flank or foot is a FULL
+  // band away from its body, on the ash top or the warm ferry steps (the slag light from below)
+  far: { d: R.iron[1], s: R.iron[2], b: R.ash[2], l: R.ash[3], foot: R.ferry[3], foot2: R.ferry[2], glow: [R.ferry[2], R.molten[2], R.molten[3]] },
+  mid: { d: R.iron[0], s: R.iron[1], b: R.iron[2], l: R.ash[2], foot: R.ferry[2], foot2: R.ferry[1], glow: [R.molten[2], R.molten[3], R.molten[4]] },
 });
 export const COLD_TONES = Object.freeze({
-  far: { d: R.steel[2], s: R.steel[2], b: R.frost[0], l: R.steel[3] },
-  mid: { d: R.ink[3], s: R.ice[0], b: R.ice[1], l: R.ice[2] },
+  far: { d: R.steel[3], s: R.frost[0], b: R.frost[1], l: R.frost[2] },
+  // the mid plane is darker than far1 but greyer than the play ice (saturation drops with distance: LOCK 5.2)
+  mid: { d: R.steel[1], s: R.steel[2], b: R.steel[3], l: R.frost[1] },
   crowdFar: { s: R.steel[2], b: R.frost[0], l: R.steel[3] },
-  crowdMid: { s: R.ink[3], b: R.ink[4], l: R.steel[2] },
+  crowdMid: { s: R.steel[1], b: R.steel[2], l: R.steel[3] },
 });
 
 // ---- hot ------------------------------------------------------------------------------------------------
@@ -36,19 +39,22 @@ export const COLD_TONES = Object.freeze({
  * @param {{ glows?: { x: number, y?: number, w: number, k?: number }[], horizon?: number, dark?: { x: number, w: number }[] }} [o]
  */
 export function paintSmoke(b, seed, o = {}) {
-  const { w, h } = b, glows = o.glows ?? [], hz = o.horizon ?? h * 0.74, L = [R.iron[2], R.iron[3], R.iron[4], R.ash[4]];
+  const { w, h } = b, glows = o.glows ?? [], hz = o.horizon ?? h * 0.74, L = [R.iron[1], R.iron[2], R.iron[3], R.ash[3]];
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
-    let v = 1.55;
+    let v = 1.25;
+    // the smoke's underside over the slag: lit from below, brightest in the 70 px above the horizon (the play band's
+    // backdrop, so the ink hero always has a lit haze behind it: LOCK 6.4)
+    v += 1.3 * Math.exp(-(((y - hz + 26) / 44) ** 2));
     for (const g of glows) { const dx = (x - g.x) / g.w, dy = (y - (g.y ?? hz)) / (g.w * 0.9); v += (g.k ?? 1) * 1.5 * Math.exp(-(dx * dx + dy * dy) * 1.4); }
-    for (const d of o.dark ?? []) { const dx = (x - d.x) / d.w; v -= 1.3 * Math.exp(-dx * dx * 1.6); }
-    const n = fbm(seed >>> 0, x, y * 1.7, 120, 2) - 0.5, n2 = fbm(seed + 7 >>> 0, x * 1.3, y, 44, 2) - 0.5;
-    v += n * 1.9 + n2 * 0.5;
+    for (const d of o.dark ?? []) { const dx = (x - d.x) / d.w; v -= 0.9 * Math.exp(-dx * dx * 1.6); }
+    const n = fbm(seed >>> 0, x * 1.6, y * 0.55, 130, 2) - 0.5, n2 = fbm(seed + 7 >>> 0, x * 1.3, y * 0.7, 48, 2) - 0.5;
+    v += n * 1.25 + n2 * 0.45;                                         // rising columns, never camouflage blobs
     v -= Math.max(0, 1 - y / 90) * 1.2;                               // the roof far above: darker
     const low = (y - hz + 26 * n) / 46;                                // 0 at the horizon, 1 a band below it
     if (low > 0) {
       // the smoke over the slag: warm, and brightest right at the river
-      const k = Math.round(clampi(v + low * 1.6, 1, 4));
-      put(b, x, y, k >= 3 ? R.ferry[3] : k === 2 ? R.ferry[2] : R.iron[3]);
+      const k = Math.round(clampi(v - 0.6 + low * 1.2 + n2 * 1.6, 1, 4));
+      put(b, x, y, k >= 4 ? R.ferry[3] : k === 3 ? R.ferry[2] : k === 2 ? R.iron[3] : R.iron[2]);
     } else put(b, x, y, L[clampi(Math.round(v), 0, 3)]);
   }
 }
@@ -67,6 +73,7 @@ export function kiln(b, cx, baseY, w, h, T, seed, o = {}) {
     for (let x = Math.round(cx - hw); x <= Math.round(cx + hw); x++) {
       const v = (x - cx) / Math.max(1, hw) * lit;                    // +1 = the lit flank
       let c = v > 0.72 ? T.l : v < -0.25 ? T.s : T.b;
+      if ((o.uplit ?? true) && c !== T.l && T.foot) { const e = Math.round(4 * fbm(seed + 21 >>> 0, x, 0, 9, 1)); if (yy < 18 + e) c = T.foot; else if (yy < 34 + e) c = T.foot2; }   // the slag below lights its foot: two clean steps, a ragged edge
       const course = yy % 7 === 0 && fbm(seed + 3 >>> 0, x, yy, 30, 2) > 0.52;
       if (course && c !== T.l) c = c === T.b ? T.s : T.d;
       if ((o.straps ?? true) && (Math.abs(u - sh0) < 2.2 / h || Math.abs(u - sh1) < 2.2 / h)) c = T.d;     // iron straps
@@ -122,6 +129,49 @@ export function farCrucible(b, x, y, T, full = true) {
   for (let k = 0; k < 4; k++) { put(b, x - 1 - k, y + k, T.d); put(b, x + 1 + k, y + k, T.d); }
   for (let yy = 0; yy < 9; yy++) { const hw = yy < 1 ? 6 : yy > 6 ? 4 : 5; for (let xx = -hw; xx <= hw; xx++) put(b, x + xx, y + 4 + yy, yy === 0 ? (full ? T.glow[1] : T.l) : yy === 4 ? T.d : xx < -2 ? T.b : T.s); }
   if (full) { put(b, x - 2, y + 4, T.glow[2]); put(b, x, y + 4, T.glow[2]); put(b, x + 3, y + 4, T.glow[2]); }
+}
+
+/**
+ * The hot mid plane (FAR2, scroll 0.5): a row of foundry fronts standing on `baseY` (layer px), 50-130 px tall,
+ * about 60 % of the width with seeded gaps that show the lit smoke: brick piers with a round arch between them,
+ * small bottle kilns, stacked crucibles under a gantry leg, chain-hung pots. Three flat tones, a warm lit foot
+ * (the slag below), 1 detail per ~12 px (LOCK 1.2), softer than the play layer; mouths are 2-3 px glow, never lights.
+ * @param {{ gapK?: number, hMin?: number, hMax?: number, skip?: [number, number][] }} [o]
+ */
+export function hotMidRow(b, baseY, seed, o = {}) {
+  const T = HOT_TONES.mid, gapK = o.gapK ?? 0.42, hMin = o.hMin ?? 50, hMax = o.hMax ?? 130, skip = o.skip ?? [];
+  const open = (x0, x1) => skip.some(([a, c]) => x1 > a && x0 < c);
+  const fe = (x) => Math.round(4 * fbm(seed + 21 >>> 0, x, 0, 9, 1));
+  const foot = (y, x = 0) => baseY - y < 18 + fe(x), foot2 = (x, y) => baseY - y < 34 + fe(x);
+  let x = -20 + Math.floor(r01(seed, 0, 1) * 30), i = 0;
+  while (x < b.w + 20) {
+    const k = r01(seed + 1, i, 0), w = 40 + Math.floor(r01(seed + 2, i, 0) * 56), h = hMin + Math.floor(r01(seed + 3, i, 0) * (hMax - hMin));
+    const top = baseY - h, s = (seed + i * 7919) >>> 0;
+    if (!open(x, x + w)) {
+      if (k < 0.42) {
+        // two brick piers and a round arch between them, a parapet on top; the arch opens onto the smoke
+        const pw = 10, rx = (w - 2 * pw) / 2, cx = x + w / 2, sp = top + 10 + rx;
+        for (let yy = top; yy < baseY; yy++) for (let xx = x; xx < x + w; xx++) {
+          const inArch = xx >= x + pw && xx < x + w - pw && (yy > sp || (xx - cx) ** 2 + (yy - sp) ** 2 < rx * rx) && yy > top + 8;
+          if (inArch) continue;
+          let c = yy === top ? T.l : (xx - x) < 2 ? T.l : (x + w - xx) <= 2 ? T.d : ((yy - top) % 8 === 0 && fbm(s >>> 0, xx, yy, 20, 2) > 0.5 ? T.s : T.b);
+          if (foot(yy, xx) && c !== T.d) c = T.foot; else if (foot2(xx, yy) && c !== T.d) c = T.foot2;
+          put(b, xx, yy, c);
+        }
+      } else if (k < 0.72) {
+        kiln(b, x + w / 2, baseY, Math.min(w, 60), Math.min(h, 110), T, s, { mouth: 0.3, lit: k < 0.57 ? -1 : 1 });
+      } else {
+        // a gantry leg with crucibles stacked at its foot and one hanging from its arm
+        const lx0 = x + Math.round(w * 0.6);
+        for (let yy = top; yy < baseY; yy++) { put(b, lx0, yy, T.l); put(b, lx0 + 1, yy, T.b); put(b, lx0 + 2, yy, T.d); }
+        for (let xx = x; xx < lx0 + 6; xx++) { put(b, xx, top, T.l); put(b, xx, top + 1, T.b); put(b, xx, top + 2, T.d); }
+        farCrucible(b, x + 8, top + 3 + Math.floor(r01(s, 1, 0) * 20), T, k > 0.86);
+        for (let j = 0; j < 2; j++) { const cx = lx0 - 12 - j * 16; for (let yy = 0; yy < 11; yy++) { const hw = yy < 1 ? 7 : yy > 8 ? 5 : 6; for (let xx = -hw; xx <= hw; xx++) put(b, cx + xx, baseY - 11 + yy, yy === 0 ? T.l : foot(baseY - 11 + yy) && xx < 2 ? T.foot : xx < -3 ? T.b : T.s); } }
+      }
+    }
+    x += w + (r01(seed + 8, i, 0) < gapK ? 30 + Math.floor(r01(seed + 9, i, 0) * 50) : 2 + Math.floor(r01(seed + 9, i, 0) * 6));
+    i++;
+  }
 }
 
 // ---- cold -----------------------------------------------------------------------------------------------
@@ -193,20 +243,29 @@ export function crowd(b, x0, x1, baseY, T, seed, o = {}) {
 }
 
 /**
- * The Coil in the walls: one turn of the serpent seen through the far ice, a thick arc with scale rows and a
- * lit upper edge, one step off the haze so it reads as a shape inside the ice, not as a drawing on it.
+ * The Coil in the walls (WORLD_BIBLE §6.2 set piece): one turn of the serpent seen through the far ice. The body
+ * tapers to a tail at one end; scale rows (staggered crescents) run along its back, belly scutes (short bars across the
+ * body) along its inner edge, a lit upper rim. One step off the haze so it reads as a shape inside the ice, not as a
+ * stone arch drawn on it.
  */
 export function coil(b, cx, cy, rad, thick, a0, a1, T, seed) {
-  for (let y = Math.round(cy - rad - thick); y <= Math.round(cy + rad + thick); y++) for (let x = Math.round(cx - rad - thick); x <= Math.round(cx + rad + thick); x++) {
+  const R2 = rad + thick;
+  for (let y = Math.round(cy - R2); y <= Math.round(cy + R2); y++) for (let x = Math.round(cx - R2); x <= Math.round(cx + R2); x++) {
     const dx = x - cx, dy = (y - cy) * 1.15, d = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
-    if (d < rad - thick / 2 || d > rad + thick / 2 || a < a0 || a > a1) continue;
-    const u = (d - (rad - thick / 2)) / thick;                       // 0 inner edge .. 1 outer edge
-    const along = a * rad, sc = (Math.floor(along / 9) + Math.floor(u * 4)) & 1, rowU = (u * 4) % 1;
-    let c = u > 0.86 ? T.l : u < 0.2 ? T.s : T.b;
-    if (c === T.b && rowU < 0.22 && ((Math.round(along) + (Math.floor(u * 4) & 1) * 4) % 9) < 6) c = T.s;      // scale rows: short arcs, staggered
-    void sc; void seed;
+    if (a < a0 || a > a1) continue;
+    const t = (a - a0) / (a1 - a0);                                   // 0 the tail .. 1 where it dives into the ice
+    const th = thick * (0.35 + 0.65 * Math.min(1, t * 1.6));
+    if (d < rad - th / 2 || d > rad + th / 2) continue;
+    const u = (d - (rad - th / 2)) / th, along = a * rad;               // u 0 inner (belly) .. 1 outer (back)
+    let c = u > 0.84 ? T.l : u < 0.22 ? T.s : T.b;
+    if (u < 0.22 && ((Math.round(along) % 5) + 5) % 5 === 0) c = T.d;                           // belly scutes
+    else if (u >= 0.3 && u <= 0.84) {
+      const row = Math.floor(u * 4), off = (row & 1) * 4, sc = ((Math.round(along) + off) % 8 + 8) % 8;
+      if (sc === 0 || (sc === 1 && ((u * 4) % 1) > 0.5)) c = T.s;                                 // crescent scale edges
+    }
     put(b, x, y, c);
   }
+  void seed;
 }
 
 /** A far chain or rope: a 1 px catenary with every third pixel lighter. */

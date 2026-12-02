@@ -9,14 +9,17 @@
 // Reading (LOCK 3.7, 6.6): a beast of burden, not a devil. Low head, heavy shoulders, the yoke plates
 // strapped over the hump, broken shackles still on its legs. The skull is lashed over its face.
 //
-// Palette (3 ramps): naraka.iron (hide, straps, hooves), naraka.ash (plates, skull, horns, shackles),
+// Palette (3 ramps + emissive): naraka.iron (hide, straps, hooves), naraka.ash (plates, horns, shackles), naraka.frost_lavender
+// (the bleached skull: R5 repaint, the ash skull read as a grey hook at 1x),
 // naraka.molten (the cracks between the plates: the one emissive weak point at rest, rule 2.4).
 // The hide sits on iron 2-3 with an iron 4 top light so the bulk never sinks into a dark foundry wall.
 
 import { MAT } from '../../../../engine/art/materials.js';
 import { Fig, rampOf, ik2, markRim, mixPose, D2R } from '../../art/paint.js';
 
-const IRON = rampOf('naraka.iron'), ASH = rampOf('naraka.ash'), MOLT = rampOf('naraka.molten');
+const IRON = rampOf('naraka.iron'), ASH = rampOf('naraka.ash'), MOLT = rampOf('naraka.molten'), FROST = rampOf('naraka.frost_lavender');
+/** the skull: bleached bone on the pale frost steps (the palest non-emissive values the realm has), so it reads at 1x */
+const BONE = Object.freeze([ASH[2], ASH[3], FROST[1], FROST[2], FROST[3]]);
 
 export const TAG = Object.freeze({ BODY: 1, LEGN: 2, LEGF: 3, HEAD: 4, SKULL: 5, HORN: 6, PLATE: 7, CRACK: 8, TAIL: 9, HOOF: 10, NOSTRIL: 11, CHAIN: 12, FLAME: 13, PAW: 14 });
 /** "paws the ground, nostrils glow wrath": the rim hugs the skull, the horns and the pawing hoof */
@@ -110,35 +113,41 @@ export function paintOx(p) {
       fig.line(a[0], a[1], b[0], b[1], k < 3 ? (fl > 0.6 ? MOLT[4] : MOLT[3]) : MOLT[2], { ...crack, e: 0.55 + 0.45 * fl }, 10);
     }
   });
-  // small flames licking off the hump (two-frame flicker; clustered, never speckle)
-  const fk = p.flick ?? 0, fb = B(1.5, -13.4);
-  if (sag < 0.6) for (const [fx, fh, col] of [[-3 + (fk ? 1 : 0), 2 + fk, MOLT[3]], [0.5, 3 + (fk ? 0 : 1) + Math.round(fl * 2), MOLT[4]], [4 - (fk ? 1 : 0), 2 + (fk ? 0 : 1), MOLT[3]]]) {
-    for (let i = 0; i < fh; i++) fig.dot(fb[0] + fx + (i > 1 ? (fk ? 0.6 : -0.6) : 0), fb[1] - i, i === fh - 1 ? MOLT[2] : col, { mat: MAT.ACTOR_EMISSIVE, tag: TAG.FLAME, e: 0.9 }, 9);
+  // small flames licking off the cracks along the hump: short, leaning back, clustered (S6 #1), never candles
+  const fk = p.flick ?? 0;
+  if (sag < 0.6) for (const [bx, by, fh] of [[-6, -11.6, 1], [-2.6, -12.6, 2], [0.8, -13.2, 2 + Math.round(fl)], [4.6, -13.4, 2], [8, -11.8, 1]]) {
+    const f0 = B(bx, by), lean = fk ? -0.8 : -0.4;
+    for (let i = 0; i < fh; i++) fig.dot(f0[0] + i * lean, f0[1] - 1 - i, i === fh - 1 ? MOLT[3] : MOLT[4], { mat: MAT.ACTOR_EMISSIVE, tag: TAG.FLAME, e: 0.9 }, 9);
   }
 
-  // head: the hide muzzle, then the ox skull lashed over it
+  // head: the hide muzzle, then the ox skull lashed over it (S6 #1 / #3). Head space: origin at the poll (the
+  // top back of the skull), x forward, y down, turned snout-down by hrot. A long pale skull, a dark socket, a
+  // nostril pit, two horns sweeping up and forward from the poll: the read is "skull", even at 1x.
   const hr = p.hrot * D2R, hc = Math.cos(hr), hs = Math.sin(hr);
-  const Hh = (x, y) => [HD[0] + x * hc - y * hs, HD[1] + x * hs + y * hc];
-  const muz = Hh(4.5, 3.2), jw = Hh(0.5, 2.6);
-  fig.limb(jw[0], jw[1], muz[0], muz[1], 3.4, 2.4, { ...hide, tag: TAG.HEAD, h: 9 });
-  // far horn
-  const hornS = { ramp: ASH, base: 2, lo: 1, hi: 4, mat: MAT.BONE, h: 8, tag: TAG.HORN };
+  const Hh = (x, y) => [HD[0] - 2 + x * hc - y * hs, HD[1] - 3 + x * hs + y * hc];
+  const muz = Hh(7, 5.5), jw = Hh(1.5, 4.5);
+  fig.limb(jw[0], jw[1], muz[0], muz[1], 3.0, 2.2, { ...hide, tag: TAG.HEAD, h: 9 });
+  const hornS = { ramp: ASH, base: 2, lo: 1, hi: 3, mat: MAT.ACTOR, h: 8, tag: TAG.HORN };
   const horn = (o, far) => {
-    const a = Hh(-1.5 + o, -3.6), b = Hh(-0.5 + o, -7.6), t = Hh(3.2 + o, -10.4);
-    const st = far ? { ...hornS, base: 1, hi: 2, h: 5 } : hornS;
-    fig.limb(a[0], a[1], b[0], b[1], 1.7, 1.25, st);
-    fig.limb(b[0], b[1], t[0], t[1], 1.25, 0.6, { ...st, base: st.base + 1 });
+    const st = far ? { ...hornS, base: 1, lo: 0, hi: 2, h: 5 } : hornS;
+    const a = Hh(1 + o, -1.2), b = Hh(-0.4 + o, -5), c = Hh(2.4 + o, -8.6), t = Hh(6 + o, -9.8);
+    fig.limb(a[0], a[1], b[0], b[1], 1.9, 1.5, st);
+    fig.limb(b[0], b[1], c[0], c[1], 1.5, 1.1, st);
+    fig.limb(c[0], c[1], t[0], t[1], 1.1, 0.55, { ...st, base: st.base + 1 });
   };
-  horn(2.6, true);
-  // skull: cranium, long nasal bone, cheek; socket, nostril pit, a crack
-  const skull = { ramp: ASH, base: 3, lo: 2, hi: 4, mat: MAT.BONE, h: 12, tag: TAG.SKULL };
-  const cr = Hh(-0.4, -0.6);
-  fig.ball(cr[0], cr[1], 4.3, 4.0, skull, p.hrot);
-  fig.poly([Hh(0.5, -3.6), Hh(8.6, 0.4), Hh(9.4, 3.4), Hh(7.4, 4.6), Hh(2.2, 4.0), Hh(-0.6, 2.6)], skull, (x, y, u, v) => (v < 0.3 ? 1 : v > 0.78 ? -1 : 0), 0.3);
-  const eye = Hh(1.6, 0.2); fig.dot(eye[0], eye[1], IRON[0], skull, 9); fig.dot(eye[0] + 1, eye[1], IRON[0], skull, 9); fig.dot(eye[0], eye[1] + 1, IRON[0], skull, 9); fig.dot(eye[0] + 1, eye[1] + 1, ASH[1], skull, 9);
-  const no = Hh(7.6, 2.4); fig.dot(no[0], no[1], IRON[0], { mat: MAT.BONE, tag: TAG.NOSTRIL }, 10); fig.dot(no[0] + 0.9 * hc, no[1] + 0.9 * hs + 0.6, IRON[0], { mat: MAT.BONE, tag: TAG.NOSTRIL }, 10);
-  const tk = Hh(4.4, 4.2); fig.dot(tk[0], tk[1], ASH[1], skull, 10); fig.dot(tk[0] + 1.6, tk[1], ASH[1], skull, 10);   // tooth gaps along the jaw line
+  horn(2.2, true);
+  const skull = { ramp: BONE, base: 3, lo: 1, hi: 4, mat: MAT.ACTOR, h: 12, tag: TAG.SKULL };
+  const cr = Hh(2, 1.4);
+  fig.ball(cr[0], cr[1], 3.6, 3.3, skull, p.hrot);
+  fig.poly([Hh(1, -1.6), Hh(5, -1.2), Hh(10.5, 3.4), Hh(12.2, 6.2), Hh(10.8, 7.8), Hh(7, 6.8), Hh(2, 4.6)], skull, (x, y, u, v) => (v < 0.25 ? 1 : v > 0.8 ? -1 : 0), 0.3);
+  const eye = Hh(3.6, 1.4); for (const [dx, dy] of [[0, 0], [1, 0], [0, 1]]) fig.dot(eye[0] + dx, eye[1] + dy, IRON[0], skull, 13); fig.dot(eye[0] + 1, eye[1] + 1, IRON[1], skull, 13);
+  const no = Hh(11, 6.2); fig.dot(no[0], no[1], IRON[0], { mat: MAT.ACTOR, tag: TAG.NOSTRIL }, 13); fig.dot(no[0] - 0.9, no[1] + 0.3, IRON[0], { mat: MAT.ACTOR, tag: TAG.NOSTRIL }, 13);
+  const sut = Hh(6.5, 2.2); fig.dot(sut[0], sut[1], BONE[1], skull, 13); fig.dot(sut[0] + 1, sut[1] + 1, BONE[1], skull, 13);   // a crack down the nasal bone
+  // the lashing: a dark strap across the skull behind the eye
+  { const s0 = Hh(1.2, -1.6), s1 = Hh(0.4, 4.6); fig.line(s0[0], s0[1], s1[0], s1[1], IRON[1], { mat: MAT.ACTOR, tag: TAG.SKULL }, 13); }
   horn(0, false);
+  const Hn = (x, y) => Hh(x, y);
+  void Hn;
 
   // the broken chain dragging behind the hind shackle (idle and walk only)
   if ((p.chain ?? 0) > 0) {
@@ -152,7 +161,7 @@ export function paintOx(p) {
   fig.separate(SEP_FRONT, SEP_SKIP);
   fig.finishOutline();
   markRim(fig, RIM_TAGS);
-  return { fig, head: [HD[0], HD[1]], nose: Hh(9, 3), hump: B(1.5, -13) };
+  return { fig, head: [HD[0], HD[1]], nose: Hh(11, 6), hump: B(1.5, -13) };
 }
 
 // ---- poses and clips --------------------------------------------------------------------------------

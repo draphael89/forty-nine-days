@@ -5,27 +5,36 @@
 //
 //   title --continue|new--> hub --descend--> dive (day 1) --land--> room (day 2) --door--> room ...
 //   room --die--> death (WORLD_BIBLE §3 "At each death") --reborn--> hub (deaths + 1)
-//   hub | dive | room --quit--> title (pause menu)
+//   hub | dive | room | crossing --quit--> title (pause menu)
+// R5 (RUN DIRECTOR): title --resume--> room (a saved run, on its saved day); room --cross--> crossing (the realm
+// transition: days 17, 33, 49) --land--> room; room --victory--> ending (the Knot loosed, day 49) --reborn--> hub.
 //
 // The run plan (which room a day opens) also lives here: day 1 is the dive (DESIGN_LOCK
 // run.structure wheel_well), day 2 is Lantern Street when the room registry has it.
 //
-// Owner: SHELL. DOM-free.
+// Owner: SHELL (R4); RUN DIRECTOR (R5). DOM-free.
 
-/** @typedef {'continue'|'new'|'descend'|'land'|'door'|'die'|'reborn'|'quit'} FlowEvent */
+import { newRunState } from '../run/state.js';
+
+/** @typedef {'continue'|'resume'|'new'|'descend'|'land'|'door'|'cross'|'victory'|'die'|'reborn'|'quit'} FlowEvent */
 
 /** scene -> event -> next scene */
 export const FLOW = Object.freeze({
-  title: Object.freeze({ continue: 'hub', new: 'hub' }),
+  title: Object.freeze({ continue: 'hub', resume: 'room', new: 'hub' }),
   hub: Object.freeze({ descend: 'dive', quit: 'title' }),
   dive: Object.freeze({ land: 'room', quit: 'title' }),
-  room: Object.freeze({ door: 'room', die: 'death', quit: 'title' }),
+  room: Object.freeze({ door: 'room', cross: 'crossing', victory: 'ending', die: 'death', quit: 'title' }),
+  crossing: Object.freeze({ land: 'room', quit: 'title' }),
+  ending: Object.freeze({ reborn: 'hub' }),
   death: Object.freeze({ reborn: 'hub' }),
 });
 
 /** The scripted run every flow gate plays, and the scenes it must pass through. */
 export const CANON_EVENTS = Object.freeze(['continue', 'descend', 'land', 'door', 'die', 'reborn']);
 export const CANON_PATH = Object.freeze(['title', 'hub', 'dive', 'room', 'room', 'death', 'hub']);
+/** R5: the full run's walk (title -> resume a saved day -> door -> realm crossing -> ... -> the Knot -> the ending -> hub). */
+export const RUN_EVENTS = Object.freeze(['resume', 'door', 'cross', 'land', 'door', 'cross', 'land', 'victory', 'reborn']);
+export const RUN_PATH = Object.freeze(['title', 'room', 'room', 'crossing', 'room', 'room', 'crossing', 'room', 'ending', 'hub']);
 
 /**
  * Walk a table from `start` through `events`. Unknown edges stop the walk with '!<scene>.<event>'.
@@ -101,16 +110,12 @@ export function realmOfDay(day) {
 }
 
 /**
- * A fresh run's state. HUD-facing numbers come from DESIGN_LOCK: ember max 3 (regen 240 f), one
- * mask chosen at the hub (the Ox is the default), swap cooldown 300 f.
- * @param {number} [maxHp]
+ * A fresh run's state (R5: the run director's RunState, src/game/run/state.js). HUD-facing numbers come from
+ * DESIGN_LOCK: ember max 3 (regen 240 f), one mask chosen at the hub (the Ox is the default), swap cooldown 300 f.
+ * @param {number} [maxHp] @param {number} [seed]
  */
-export function newRun(maxHp = 100) {
-  return {
-    day: DAY_DIVE, realm: 'hub', visits: /** @type {Record<string, number>} */ ({}),
-    hp: maxHp, maxHp, fading: 0,
-    joss: 0, embers: 3, emberMax: 3, emberT: 0,
-    masks: /** @type {(string | null)[]} */ (['ox', null]), activeMask: 0, swapCd: 0, swapCdMax: 300,
-    affliction: 0,
-  };
+export function newRun(maxHp = 100, seed = 7) {
+  const r = newRunState(maxHp, { seed });
+  r.realm = 'hub';
+  return r;
 }

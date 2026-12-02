@@ -11,7 +11,8 @@
 // Heart-light (DESIGN_LOCK palettes.hero.heart_light; WORLD_BIBLE pillar 2, LOCK 4.6): a real point
 // light whose radius is the hero's health: radius_full_hp 72 px at 100%, radius_10pct_hp 32 px at
 // 10%, linear in between, held at 32 px below 10% (the hero is never blind). Stillness dims its
-// intensity toward stillness.heartLightMult (0.3).
+// intensity toward stillness.heartLightMult (0.3). R5: body.heartMul (the systems: Long Wick, Wen's Wick-End, the
+// Darkness vow) scales the radius.
 
 /** DESIGN_LOCK palettes.hero.heart_light (checked by tools/checks/combat.mjs). */
 export const HEART_LIGHT = Object.freeze({ color: 0x2fd3e0, radiusFull: 72, radius10: 32, intensity: 0.6, z: 18 });
@@ -30,7 +31,7 @@ export function heartRadius(hp, maxHp) {
 export function heartLight(p, out, cx, cy, stillMult = 0.3) {
   const s = p.stillness > 0 ? p.stillness : 0;
   out.x = cx; out.y = cy; out.z = HEART_LIGHT.z; out.color = HEART_LIGHT.color; out.flicker = 0;
-  out.radius = p.dead ? HEART_LIGHT.radius10 * Math.max(0, 1 - (p.deadTicks ?? 0) / 40) : heartRadius(p.hp, p.maxHp);
+  out.radius = (p.dead ? HEART_LIGHT.radius10 * Math.max(0, 1 - (p.deadTicks ?? 0) / 40) : heartRadius(p.hp, p.maxHp)) * (p.heartMul ?? 1);
   out.intensity = HEART_LIGHT.intensity * (1 - s * (1 - stillMult));
   return out;
 }

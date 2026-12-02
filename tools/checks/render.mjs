@@ -315,6 +315,59 @@ const bytesEq = (a, b) => { if (a.length !== b.length) return false; for (let i 
   else pass('room-look', `LOOK_DEFAULTS < room env.look < URL < opts.look; bad room keys dropped (${room.dropped.join(' ')}); whole-number keys rounded; env URL keys parse; all ${Object.keys(LOOK_DEFAULTS).length} look values carry a no-verdict note (planted un-noted value caught)`);
 }
 
+// ---- 6d. Light rig ratchet (R5): src/game/scenes/light_rig.js applies round-4 lighting corrections over the rooms' own
+//      bake (two sources of truth for one room's lights). Until the room owners fold it in (docs/contract-requests.md), the
+//      rig may only SHRINK: no new room, look key or entry beyond the R4 snapshot, and nothing it sets may also be set by
+//      the room itself (a folded value left in the rig is the "defined twice" trap). Controls: a planted new rig key and a
+//      room env.look that repeats a rig key must both fail.
+{
+  const { LIGHT_RIGS, applyRig } = await import('../../src/game/scenes/light_rig.js');
+  const { ROOMS } = await import('../../src/game/rooms/index.js');
+  const { parseRoom } = await import('../../src/engine/world/room.js');
+  const { bakeRoom } = await import('../../src/engine/world/bake.js');
+  const { dressRoom } = await import('../../src/game/rooms/dressing.js');
+  // the ceiling: the rig as the R4 fixers left it
+  const CEIL = {
+    hub: { look: ['bounceK', 'waterFar', 'waterFarScale', 'waterFarSkip', 'waterRefMax'], tweak: 2, add: 1, frame: true },
+    lantern_street: { look: ['poolK', 'barSoft'], tweak: 2, add: 0, frame: false },
+    ash_stair: { look: ['poolK', 'barSoft'], tweak: 0, add: 0, frame: false },
+    incense_garden: { look: ['poolK', 'barSoft'], tweak: 0, add: 0, frame: false },
+  };
+  // set twice before this gate existed, and known: hub_room.js sets look.bounceK 1 and says in a comment that the rig lifts
+  // it (2.6 wins, rigEnv merges the rig over the room). Listed in the contract request; nothing new may join it.
+  const KNOWN_TWICE = new Set(['hub.bounceK']);
+  const audit = (rigs, roomEnvLook) => {
+    const p = [];
+    for (const [id, rig] of Object.entries(rigs)) {
+      const c = CEIL[id];
+      if (!c) { p.push(`new rig room '${id}'`); continue; }
+      for (const k of Object.keys(rig.look ?? {})) if (!c.look.includes(k)) p.push(`${id}: new rig look key '${k}'`);
+      if ((rig.tweak ?? []).length > c.tweak) p.push(`${id}: ${(rig.tweak ?? []).length} tweaks (ceiling ${c.tweak})`);
+      if ((rig.add ?? []).length > c.add) p.push(`${id}: ${(rig.add ?? []).length} added lights (ceiling ${c.add})`);
+      if (rig.frame && !c.frame) p.push(`${id}: new per-frame rig hook`);
+      const own = roomEnvLook(id) ?? {};
+      for (const k of Object.keys(rig.look ?? {})) if (k in own && !KNOWN_TWICE.has(`${id}.${k}`)) p.push(`${id}: look.${k} is set by the room (${own[k]}) AND the rig (${rig.look[k]}): delete the rig's`);
+    }
+    return p;
+  };
+  const envLook = (id) => ROOMS[id]?.env?.look ?? null;
+  const p = audit(LIGHT_RIGS, envLook);
+  // added lights must not duplicate a light the room now bakes itself (same kind within 12 px)
+  let rooms = 0, added = 0;
+  for (const [id, rig] of Object.entries(LIGHT_RIGS)) {
+    if (!ROOMS[id] || !(rig.add ?? []).length) continue;
+    const room = parseRoom(ROOMS[id]); const baked = bakeRoom(room, 7); dressRoom(room, baked, 7); room.def.hooks?.bake?.(room, baked, 7);
+    const own = baked.lights.slice(); applyRig(baked, rig); rooms++;
+    for (const a of rig.add) { added++; if (own.some((L) => L.kind === (a.kind ?? 'point') && Math.abs(L.x - a.x * 16) <= 12 && Math.abs(L.y - a.y * 16) <= 12)) p.push(`${id}: rig light '${a.kind}' at ${a.x},${a.y} is also baked by the room: delete the rig's`); }
+  }
+  const c1 = audit({ ...LIGHT_RIGS, ash_stair: { look: { poolK: 1.4, barSoft: 0.6, fogK: 2 } } }, envLook).length;
+  const c2 = audit(LIGHT_RIGS, (id) => (id === 'lantern_street' ? { poolK: 1.5 } : envLook(id))).length;
+  const total = Object.values(LIGHT_RIGS).reduce((n, r) => n + Object.keys(r.look ?? {}).length + (r.tweak ?? []).length + (r.add ?? []).length + (r.frame ? 1 : 0), 0);
+  if (p.length) fail('light-rig-ratchet', p.slice(0, 6).join('; '));
+  else if (!c1 || !c2) fail('light-rig-ratchet', `CONTROL PASSED: a new rig key (${c1}) or a key set twice (${c2}) was not caught`);
+  else pass('light-rig-ratchet', `the rig holds ${total} corrections over ${Object.keys(LIGHT_RIGS).length} rooms, none beyond the R4 snapshot and none newly set by its room too (known: hub bounceK, room 1 / rig 2.6; ${added} added light(s) checked against ${rooms} baked room(s)); NOT folded yet (contract request to the room owners); new-key and set-twice controls caught`);
+}
+
 // ---- 7. Browser gates on the fixture (opt-in: --browser) ----
 if (BROWSER || PERF) {
   const { startServer } = await import('../serve.mjs');
@@ -679,7 +732,9 @@ if (BROWSER || PERF) {
           }
           return { luma: n ? s / n : NaN, n, warm: n ? (rr - bb) / n : NaN };
         };
-        const on = await shot(''), off = await shot('&landk=0'), warm = await shot('&shaftcolor=ffb070');
+        // R5: measured at landK 2, the value this gate was written for; the R4-fix lowered the default to 0.9 ("hazard
+        // tape"), which still lifts the floor about +17 but no longer the +20 this gate asks of the mechanism
+        const on = await shot('&landk=2'), off = await shot('&landk=0'), warm = await shot('&landk=2&shaftcolor=ffb070');
         const fl = [box(on, 494, 353, 532, 358, 4), box(off, 494, 353, 532, 358, 4)];
         const wl = [box(on, 500, 338, 528, 350, 3), box(off, 500, 338, 528, 350, 3)];
         const away = [box(on, 374, 353, 412, 358, 4), box(off, 374, 353, 412, 358, 4)];
@@ -699,7 +754,7 @@ if (BROWSER || PERF) {
         else if (upBeam !== 0) fail('shaft-landing', `${upBeam} back-wall pixels between the ceiling gap and the foot changed with landing (a fringe along the beam's edges)`);
         else if (!(footDiff > 300)) fail('shaft-landing', `CONTROL PASSED: only ${footDiff} pixels differ at the foot, so the 'nothing changes up the beam' test cannot see landing at all`);
         else if (!(tw.warm > 10) || !(fl[0].warm < 0)) fail('shaft-landing', `shaft colour: patch red-blue ${tw.warm.toFixed(1)} with shaftcolor=ffb070 (want > 10), ${fl[0].warm.toFixed(1)} with the cool recipe key (control, want < 0)`);
-        else pass('shaft-landing', `light view under the fixture shaft: floor face ${fl[0].luma.toFixed(1)} vs ${fl[1].luma.toFixed(1)} with landk=0, back wall above it ${wl[0].luma.toFixed(1)} vs ${wl[1].luma.toFixed(1)}; floor 120 px away unchanged (${away[0].luma.toFixed(1)}); 0 of ${upN} back-wall px between the gap and the foot change (${footDiff} px change at the foot); shaftcolor=ffb070 turns the patch warm (red-blue ${tw.warm.toFixed(1)} vs ${fl[0].warm.toFixed(1)} for the cool key)`);
+        else pass('shaft-landing', `light view under the fixture shaft (landk 2): floor face ${fl[0].luma.toFixed(1)} vs ${fl[1].luma.toFixed(1)} with landk=0, back wall above it ${wl[0].luma.toFixed(1)} vs ${wl[1].luma.toFixed(1)}; floor 120 px away unchanged (${away[0].luma.toFixed(1)}); 0 of ${upN} back-wall px between the gap and the foot change (${footDiff} px change at the foot); shaftcolor=ffb070 turns the patch warm (red-blue ${tw.warm.toFixed(1)} vs ${fl[0].warm.toFixed(1)} for the cool key)`);
       }
 
       // q2. shafts under open sky (R4, hub request): shaftopen=0 keeps a real beam (the 48 px ceiling gap: shadow
@@ -736,7 +791,7 @@ if (BROWSER || PERF) {
         });
         // room-env extras through setEnv (what a room file's env carries): a fog colour for layer 0 only, a grade,
         // a shaft colour; and one env key from the URL (fogcolor) through the real page
-        const e = await session('swiftshader', 'paused=1&nohud=1', async (page) => {
+        const e = await session('swiftshader', 'paused=1&nohud=1&landk=2', async (page) => {   // R5: landk 2 (see shaft-landing)
           const base = await page.eval('__game.hash("final")');
           const fog0 = await grab(page, 'fog'), lid = await grab(page, 'layerid'), light0 = await grab(page, 'light');
           await page.eval('__game.setRoomEnv({ fogColors: [0xc02020, null, null, null, null, null, null, null] })');
@@ -793,6 +848,68 @@ if (BROWSER || PERF) {
         else pass('water-determinism', `wet room: final/water hashes identical across two fresh loads after 30 panned ticks (${h1.split(',')[0]}); water-off control differs; context lose -> restore gives the same frame (${c.after}) with ${c.info.render.ripples} live ripples`);
       }
 
+      // t. q=high (R5): contact-hardening point shadows. High must differ from med where point shadows fall (the shadow
+      //    view gains penumbra steps between lit and dark), med must not see the high-only knobs, and a 4 px pan at high
+      //    must not crawl. Controls: high with lightsize=0.01 (a point light: no penumbra) must lose those steps; the
+      //    high-only knobs must change the high frame.
+      {
+        const shot = (q) => session('swiftshader', `paused=1&nohud=1${q}`, async (page) => ({ sh: await grab(page, 'shadow'), fin: await grab(page, 'final'), info: await page.eval('__game.info().render') }));
+        const levels = (img) => { const s = new Set(); for (let o = 0; o < img.rgba.length; o += 4) s.add(img.rgba[o]); return s.size; };
+        const diff = (a, b) => { let n = 0; for (let o = 0; o < a.rgba.length; o += 4) if (a.rgba[o] !== b.rgba[o] || a.rgba[o + 1] !== b.rgba[o + 1] || a.rgba[o + 2] !== b.rgba[o + 2]) n++; return n; };
+        const med = await shot('&q=med'), medKnobs = await shot('&q=med&lightsize=30&shadowlevelshi=9'), high = await shot('&q=high'), hiPoint = await shot('&q=high&lightsize=0.01');
+        const pan = async (q) => session('swiftshader', `paused=1&nohud=1&shaftk=0&dustk=0&bloomk=0${q}`, async (page) => {
+          await page.eval('(__game.setCam(152, 20), true)'); const A = await grab(page, 'final'), LA = await grab(page, 'layerid');
+          await page.eval('(__game.setCam(156, 20), true)'); const B = await grab(page, 'final'), LB = await grab(page, 'layerid');
+          let n = 0, bad = 0;
+          for (let y = 0; y < 360; y++) for (let x = 4; x < 640; x++) { const o = (y * 640 + x) * 4, ob = (y * 640 + x - 4) * 4; const l = LA.rgba[o]; if (l < 3 || l > 6 || LB.rgba[ob] !== l) continue; n++; if (A.rgba[o] !== B.rgba[ob] || A.rgba[o + 1] !== B.rgba[ob + 1] || A.rgba[o + 2] !== B.rgba[ob + 2]) bad++; }
+          return { n, bad };
+        });
+        const ph = await pan('&q=high');
+        const dShadow = diff(med.sh, high.sh), dMedKnobs = diff(med.fin, medKnobs.fin), dPoint = diff(high.sh, hiPoint.sh);
+        const errs = [...med.errors, ...high.errors, ...hiPoint.errors, ...medKnobs.errors];
+        if (errs.length) fail('q-high', `page errors: ${errs[0]}`);
+        else if (high.info.quality !== 'high' || high.info.rc) fail('q-high', `tier reads ${high.info.quality}, rc ${high.info.rc}`);
+        else if (!(dShadow > 300)) fail('q-high', `high's shadow view differs from med's in only ${dShadow} px`);
+        else if (!(levels(high.sh) > levels(med.sh))) fail('q-high', `no penumbra steps: ${levels(high.sh)} shadow levels at high vs ${levels(med.sh)} at med`);
+        else if (dMedKnobs !== 0) fail('q-high', `the high-only knobs changed the med frame (${dMedKnobs} px)`);
+        else if (!(dPoint > 100)) fail('q-high', `CONTROL PASSED: a point light (lightsize 0.01) gave the same soft shadow (${dPoint} px differ)`);
+        else if (!(ph.n > 50000 && ph.bad <= Math.ceil(ph.n * 1e-4))) fail('q-high', `a 4 px pan at high crawls: ${ph.bad}/${ph.n} parallax-1 pixels changed`);
+        else pass('q-high', `contact-hardening shadows: high's shadow view differs from med in ${dShadow} px with ${levels(high.sh)} levels (med ${levels(med.sh)}); a point-light control differs by ${dPoint} px; med ignores the high-only knobs (0 px); 4 px pan at high ${ph.bad}/${ph.n}`);
+      }
+
+      // u. the hero's cloak stays on its own ramp through the snap (R5; style-hub V3 / the characters fixer's crop): in the
+      //    real game at the hub spawn, hero_ink-painted pixels of the hero must land on hero ramps. Control: heroramp=0.
+      {
+        const { rampColors } = await import('../../src/engine/art/palette.js');
+        const HERO = new Set(['hero.hero_ink', 'hero.hero_bone', 'hero.soul_cyan', 'hero.ferry_wood', 'hero.implement_iron'].flatMap((r) => rampColors(r)));
+        const INK = new Set(rampColors('hero.hero_ink').slice(1));
+        const game = async (q) => {
+          let out;
+          try {
+            await withBrowser({ gpu: 'swiftshader', width: 1280, height: 720 }, async (page) => {
+              await page.goto(`${server.url}index.html?scene=hub&room=ford&seed=7${q}`);
+              await page.waitFor('window.__game && window.__game.ready', 'the game to boot', 90000);
+              await page.eval('(__game.step(30), true)');
+              const info = await page.eval('__game.info()');
+              out = { alb: await grab(page, 'albedo'), fin: await grab(page, 'final'), p: info.player, cam: info.cam, errors: page.errors.slice() };
+            });
+          } catch (e) { if (!(out && /ENOTEMPTY/.test(String(e)))) throw e; }
+          const x0 = Math.round(out.p.x - out.cam.x) - 30, y0 = Math.round(out.p.y - out.cam.y) - 30;
+          let n = 0, on = 0;
+          for (let y = Math.max(0, y0); y < Math.min(360, y0 + 70); y++) for (let x = Math.max(0, x0); x < Math.min(640, x0 + 70); x++) {
+            const o = (y * 640 + x) * 4, a = (out.alb.rgba[o] << 16) | (out.alb.rgba[o + 1] << 8) | out.alb.rgba[o + 2];
+            if (!INK.has(a)) continue; n++;
+            if (HERO.has((out.fin.rgba[o] << 16) | (out.fin.rgba[o + 1] << 8) | out.fin.rgba[o + 2])) on++;
+          }
+          return { n, on, pct: (100 * on) / Math.max(1, n), errors: out.errors };
+        };
+        const d = await game(''), c = await game('&heroramp=0');
+        if (d.errors.length) fail('hero-ramp-snap', `page errors: ${d.errors[0]}`);
+        else if (!(d.n > 100 && d.pct >= 95)) fail('hero-ramp-snap', `hero ink pixels on hero ramps after the snap: ${d.on}/${d.n} (${d.pct.toFixed(1)}%)`);
+        else if (!(c.pct < 60)) fail('hero-ramp-snap', `CONTROL PASSED: with heroramp=0 the cloak stayed on hero ramps too (${c.pct.toFixed(1)}%)`);
+        else pass('hero-ramp-snap', `hub spawn: ${d.on}/${d.n} hero-ink pixels land on hero ramps (${d.pct.toFixed(1)}%); the plain snap (heroramp=0) puts only ${c.pct.toFixed(1)}% there (navy water steps)`);
+      }
+
       // h. present pass: page screenshot equals the internal frame under the per-layer shift mapping
       for (const q of ['low', 'med']) {
         const p = await session('swiftshader', `paused=1&q=${q}&camx=150.95&camy=20.3`, async (page) => {
@@ -829,7 +946,7 @@ if (BROWSER || PERF) {
       // GPU-synced frame time (CPU submit + GPU, 1 px readPixels after n frames). Budget: 3 ms (R4 gate; the
       // architecture budget is 8 ms, ARCHITECTURE §2.3). R4 adds the wet room (post pass: water + shimmer + ripples).
       const BUDGET = 3;
-      for (const [q, extra, size] of [['med', '', [1280, 720]], ['low', '', [1280, 720]], ['med', '&wet=1', [1280, 720]], ['low', '&wet=1', [1280, 720]], ['med', '&stress=1', [1280, 720]], ['low', '&stress=1', [1280, 720]], ['med', '&wet=1&stress=1', [1280, 720]], ['med', '&stress=1', [3840, 2160]], ['med', '&wet=1&stress=1', [3840, 2160]]]) {
+      for (const [q, extra, size] of [['med', '', [1280, 720]], ['low', '', [1280, 720]], ['high', '&stress=1', [1280, 720]], ['high', '&wet=1&stress=1', [3840, 2160]], ['med', '&wet=1', [1280, 720]], ['low', '&wet=1', [1280, 720]], ['med', '&stress=1', [1280, 720]], ['low', '&stress=1', [1280, 720]], ['med', '&wet=1&stress=1', [1280, 720]], ['med', '&stress=1', [3840, 2160]], ['med', '&wet=1&stress=1', [3840, 2160]]]) {
         const name = `perf-${q}${extra.replace(/&(\w+)=1/g, '-$1')}-${size[0]}`;
         const r = await session('metal', `q=${q}${extra}`, async (page) => {
           await page.eval('(__game.pause(true), true)');

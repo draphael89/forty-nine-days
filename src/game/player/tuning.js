@@ -58,6 +58,10 @@ export const TUNING = Object.freeze({
   combat: Object.freeze({
     /** DESIGN_LOCK player.tuning.cancels (text): "dash cancels any recovery frame and startup frames 1-2" */
     dashCancelStartupF: 2,
+    /** R5 (SYSTEMS; round-4 combat-feel F5 "the finisher eats dash presses", the critic's own fix): the finisher's
+     *  startup may be dash-cancelled on frames 1-4 (its startup is 9-16 f, so a dash pressed on f3-4 used to wait for
+     *  recovery). NOT LOCKED: the lock's text says 1-2 for every hit; request to the lead in docs/contract-requests.md. */
+    dashCancelFinisherStartupF: 4,
     /** DESIGN_LOCK cancels (text): "jump cancels recovery on non-finisher hits". The text gives no
      *  frame; the R4 brief says "late recovery". COMBAT choice: the jump cancel opens once this
      *  fraction of the recovery has played (hit 1: recovery f6 of 10, hit 2: f7 of 12). */

@@ -1,0 +1,150 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naraka rooms test</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070f; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070f; color: #eceaf6; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// NARAKA fixture (owner: NARAKA environment, R5). Boots the renderer and the core loop only, then runs a naraka room
+// the way the R4 room-hooks contract asks the play scene to:
+//   parseRoom -> bakeRoom -> def.hooks.bake(room, baked, seed) -> setPalette / setEnv / setSun / setRoom
+//   -> rt = def.hooks.runtime({ renderer, events, room, baked, seed }) -> rt.update / rt.draw
+// The hero is the REAL rig (heroStill 'idle'), drawn with renderer.tagHero like play.js, plus its heart-light and
+// floor pool, so value checks see what a player sees. A HARNESS-compatible window.__game makes
+//   node tools/capture.mjs --entry src/game/art/naraka/dev/naraka-test.html --query "room=foundry_floor&camx=0" --views final,light
+// work. URL flags: room camx camy seed view hero=x,y (feet, world px; hero=0 hides it) nolights nosun noheart,
+// plus every look key (src/engine/render/look.js). Handle extras: setCam(x, y), setHero(x, y), setRoom(id), rtInfo().
+import { createRenderer } from '../../../../engine/render/renderer.js';
+import { LAYER } from '../../../../engine/render/layers.js';
+import { paletteFor, rampAt } from '../../../../engine/art/palette.js';
+import { createStreams } from '../../../../engine/core/rng.js';
+import { createLoop } from '../../../../engine/core/loop.js';
+import { createInput } from '../../../../engine/core/input.js';
+import { createEvents } from '../../../../engine/core/events.js';
+import { createDebugHandle, parseFlags } from '../../../../engine/core/debug.js';
+import { parseRoom } from '../../../../engine/world/room.js';
+import { bakeRoom } from '../../../../engine/world/bake.js';
+import { NARAKA_ROOMS } from '../../../rooms/naraka/index.js';
+import { PixelBuf, bulge } from '../../../../engine/art/pixelbuf.js';
+import { MAT } from '../../../../engine/art/materials.js';
+import { PALETTE_SETS } from '../../../../engine/art/palette.js';
+
+function standIn() {
+  const H = PALETTE_SETS.hero, b = new PixelBuf(14, 32, MAT.ACTOR);
+  b.poly([[7, 2], [11, 12], [13, 30], [1, 30], [3, 12]], (x, y, u) => ({ c: H.hero_ink[u < 0.3 ? 2 : 1], m: MAT.ACTOR_CLOTH, h: 3 + bulge(u, 3) }));
+  b.ellipse(8, 9, 3, 3.5, (x, y, u) => ({ c: H.hero_bone[u < 0.4 ? 2 : 1], m: MAT.ACTOR_SKIN, h: 5 }));
+  b.deriveNormals({ strength: 0.6 });
+  b.set(9, 9, H.soul_cyan[3], MAT.ACTOR_EMISSIVE, 6, 255, 0, 0); b.set(7, 9, H.soul_cyan[3], MAT.ACTOR_EMISSIVE, 6, 255, 0, 0);
+  for (let i = 0; i < 11; i++) b.set(3 - Math.min(3, i >> 1), 12 + (i >> 2), H.soul_cyan[i < 5 ? 3 : 2], MAT.ACTOR_EMISSIVE, 4, 220, 0, 0);
+  b.outline(H.hero_ink[0], { m: MAT.ACTOR });
+  return b;
+}
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'naraka-test failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+
+try {
+  const flags = parseFlags(location.search);
+  const q = new URLSearchParams(location.search);
+  const num = (k, d) => (q.get(k) !== null && q.get(k) !== '' && Number.isFinite(Number(q.get(k))) ? Number(q.get(k)) : d);
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
+  const renderer = createRenderer(canvas, { quality: flags.q, scale: num('scale', 0) || undefined });
+  if (renderer.views().includes(flags.view)) renderer.setView(flags.view);
+  renderer.setHud(false);
+  const events = createEvents();
+  // the real rig when it loads; other builders edit it while this fixture runs, so a stand-in keeps the page alive
+  let HERO = { buf: { ax: 7, ay: 32 } }, heroBuf = null, heroNote = 'rig';
+  try {
+    const hm = await import('../../../player/hero/index.js');
+    HERO = hm.HERO; heroBuf = hm.heroStill(q.get('clip') || 'idle', num('clipt', 0), { facing: num('facing', 1) }).buf;
+  } catch (e) { heroNote = 'stand-in (' + String(e && e.message || e).slice(0, 80) + ')'; heroBuf = standIn(); }
+  const heroReg = renderer.atlas.add('naraka-test.hero', heroBuf, 'static');
+  const nolights = q.get('nolights') === '1', nosun = q.get('nosun') === '1', noheart = q.get('noheart') === '1';
+  const seed = flags.seed ?? 7;
+  const RIM = { color: rampAt('hero.hero_ink', 3), dx: 0.4, dy: -1 };
+
+  /** @type {any} */ let room = null, baked = null, rt = null;
+  const cam = { x: num('camx', 0), y: num('camy', 8) };
+  const hero = { x: 0, y: 0, on: q.get('hero') !== '0' };
+  let simTick = 0, roomId = '';
+
+  function enter(id) {
+    const def = NARAKA_ROOMS[id];
+    if (!def) throw new Error(`unknown naraka room '${id}' (have ${Object.keys(NARAKA_ROOMS).join(', ')})`);
+    if (rt) { rt.exit(); rt = null; }
+    const parsed = parseRoom(def);
+    if (parsed.errors.length) throw new Error(`room '${id}' is invalid:\n  ${parsed.errors.join('\n  ')}`);
+    room = parsed; roomId = id;
+    const roomSeed = createStreams(seed).seedFor(`room:${room.id}`, 0);
+    baked = bakeRoom(room, roomSeed);
+    def.hooks?.bake?.(room, baked, roomSeed);
+    renderer.setPalette(paletteFor(room.env.palette));
+    renderer.setEnv({ ...room.env });
+    renderer.setSun(nosun || nolights ? null : room.env.sun);
+    renderer.setRoom(baked.layers);
+    rt = def.hooks?.runtime ? def.hooks.runtime({ renderer, events, room, baked, seed: roomSeed }) : null;
+    const s = room.spawns.start;
+    const hp = q.get('hero') && q.get('hero') !== '0' && q.get('hero') !== '1' ? q.get('hero').split(',').map(Number) : null;
+    hero.x = hp ? hp[0] : s.x; hero.y = hp ? hp[1] : s.y;
+  }
+
+  const player = { x: 0, y: 0, w: 12, h: 28, still: true };
+  function draw() {
+    renderer.beginFrame(cam, simTick);
+    renderer.drawChunks();
+    if (!nolights) for (const l of baked.lights) renderer.addLight(l);
+    if (hero.on) {
+      if (typeof renderer.tagHero === 'function') { const sd = renderer.sunToLight(); RIM.dx = sd ? sd.dx : 0.4; RIM.dy = sd ? sd.dy : -1; renderer.tagHero(true, RIM); }
+      renderer.sprite(heroReg, Math.round(hero.x) - HERO.buf.ax, Math.round(hero.y) - HERO.buf.ay, LAYER.ACTORS, 128, num('facing', 1) < 0);
+      if (typeof renderer.tagHero === 'function') renderer.tagHero(false);
+      if (!nolights && !noheart) {
+        renderer.light(hero.x + 2, hero.y - 17, 18, 72, 0x2fd3e0, 0.6, 0, false);
+        renderer.addLight({ x: hero.x, y: hero.y - 12, z: 12, radius: 42, color: 0x8fdfe6, intensity: 1.1, flicker: 0, kind: 'heart-pool' });
+      }
+    }
+    if (rt) rt.draw(nolights ? { ...renderer, light() {}, addLight() {} } : renderer, simTick, cam, hero.on ? player : null);
+    renderer.endFrame();
+  }
+
+  await renderer.whenLutsReady();
+  enter(q.get('room') || 'foundry_floor');
+
+  const input = createInput({ target: null });
+  const loop = createLoop({
+    update(dt, tick) { input.update(); simTick = tick; player.x = hero.x - 6; player.y = hero.y - 28; if (rt) rt.update(dt, tick, hero.on ? player : null); cam.x += num('pan', 0); },
+    frozen(dt, tick) { input.update(); simTick = tick; },
+    render() { draw(); },
+  });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({
+    scene: 'naraka-test', realm: 'naraka', room: roomId, cam: { x: cam.x, y: cam.y }, hero: { x: hero.x, y: hero.y, on: hero.on, kind: heroNote },
+    player: { x: hero.x - 6, y: hero.y - 28 },
+    render: { ...renderer.stats, view: renderer.view, palette: renderer.paletteInfo() },
+    naraka: { rt: rt?.info?.() ?? null, bakedLights: baked.lights.length, layers: baked.layers.map((L) => [L.layer, L.buf.w, L.buf.h]) },
+  }));
+  handle.provide.perf(() => ({ chunks: renderer.stats.chunks, instances: renderer.stats.instances, scale: renderer.stats.scale }));
+  handle.provide.goto(async (scene, opts = {}) => { if (opts.room) enter(String(opts.room)); if (opts.camx !== undefined) cam.x = Number(opts.camx); if (opts.camy !== undefined) cam.y = Number(opts.camy); loop.render(); });
+  Object.assign(handle, {
+    setCam(x, y = cam.y) { cam.x = x; cam.y = y; loop.render(); },
+    setHero(x, y) { hero.x = x; hero.y = y; hero.on = true; loop.render(); },
+    hideHero() { hero.on = false; loop.render(); },
+    setRoom(id) { enter(id); loop.render(); },
+    rtInfo: () => rt?.info?.() ?? null,
+  });
+  /** @type {any} */ (window).__game = handle;
+  loop.pause(flags.paused);
+  loop.render();
+  handle.ready = true;
+  loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

@@ -78,6 +78,9 @@ export function createDeathScene(sh) {
       line = killerLine(info.killer);
       // R4-fix (fresh-observer): the cause stays on screen through the six lights, with the day the soul reached
       summary = `Day ${Math.max(1, Math.min(49, info.day | 0))} of 49.`;
+      // R5 (RUN DIRECTOR): what the life earned goes home (game.js onDie pays it into the save)
+      const pay = sh.lastPayout;
+      if (pay && (pay.merit || pay.beads || pay.incense)) summary += ` ${[pay.merit ? `${pay.merit} Merit` : '', pay.beads ? `${pay.beads} Bead${pay.beads > 1 ? 's' : ''}` : '', pay.incense ? `${pay.incense} Incense` : ''].filter(Boolean).join(', ')} carried home.`;
       const lid = REALM_TO_LIGHT[info.realm] ?? 'human';
       killerIdx = Math.max(0, REALM_LIGHTS.findIndex((L) => L.id === lid));
       sh.audio.ambience('silence');

@@ -15,9 +15,9 @@
      "rot": {
       "spine": 10,
       "neck": 6,
-      "shoulder_n": 64.94,
-      "elbow_n": -75.36,
-      "shoulder_f": -130.98,
+      "shoulder_n": 79.55,
+      "elbow_n": -95.04,
+      "shoulder_f": -136.28,
       "elbow_f": -0.53,
       "hip_n": -64.09,
       "knee_n": 56.67,
@@ -25,11 +25,11 @@
       "hip_f": -113.33,
       "knee_f": 98.66,
       "ankle_f": -69.33,
-      "weapon": 170.43
+      "weapon": 175.49
      },
      "z": {
-      "arm_f_up": 15.4,
-      "arm_f_lo": 15.5
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
      }
     },
     "wall_slide_1": {
@@ -40,21 +40,21 @@
      "rot": {
       "spine": 12,
       "neck": 8,
-      "shoulder_n": 64.61,
-      "elbow_n": -70.43,
-      "shoulder_f": -105.31,
-      "elbow_f": -49.21,
+      "shoulder_n": 79.59,
+      "elbow_n": -90.57,
+      "shoulder_f": -134.43,
+      "elbow_f": -0.53,
       "hip_n": -68.09,
       "knee_n": 64.77,
       "ankle_n": -80.68,
       "hip_f": -107.4,
       "knee_f": 97.36,
       "ankle_f": -73.96,
-      "weapon": 161.82
+      "weapon": 166.98
      },
      "z": {
-      "arm_f_up": 15.4,
-      "arm_f_lo": 15.5
+      "arm_f_up": 24.4,
+      "arm_f_lo": 24.5
      }
     }
    },
@@ -108,8 +108,8 @@
      "rot": {
       "spine": 25,
       "neck": -15,
-      "shoulder_n": -31.43,
-      "elbow_n": -115.54,
+      "shoulder_n": -46.29,
+      "elbow_n": -114.97,
       "shoulder_f": -60,
       "elbow_f": -50,
       "hip_n": -4.35,
@@ -118,7 +118,7 @@
       "hip_f": -90.51,
       "knee_f": 120.51,
       "ankle_f": -20,
-      "weapon": -8.03
+      "weapon": 6.26
      }
     },
     "wall_jump_1": {
@@ -129,8 +129,8 @@
      "rot": {
       "spine": 20,
       "neck": -12,
-      "shoulder_n": -50.63,
-      "elbow_n": -108.95,
+      "shoulder_n": -65.58,
+      "elbow_n": -103.11,
       "shoulder_f": -135,
       "elbow_f": -5,
       "hip_n": 1.41,
@@ -139,7 +139,7 @@
       "hip_f": -16.96,
       "knee_f": 42.72,
       "ankle_f": 19.24,
-      "weapon": 4.58
+      "weapon": 13.69
      }
     }
    },

@@ -18,7 +18,13 @@
 // Seams: deps.createController (PHYS's createPlayerController) replaces the placeholder
 // controller; deps.rooms replaces the room registry (INTEGRATOR, src/game/rooms/index.js).
 //
-// Owner: SHELL.
+// R5 (RUN DIRECTOR): the 49-day run. A descent starts a RunState (run/state.js) with its own seed; the director
+// (run/director.js) plans every day from it; play.js runs an itinerary day when its opts carry `runDay`. The run is
+// saved at every room entry and every reward; Continue on the title resumes it on its saved day. Doors to tomorrow
+// go through sh.onRunDoor(k) (a realm boundary plays the crossing scene); death pays the run's Merit / Beads /
+// Incense into the save and records the Echo; the Knot loosed on day 49 plays the ending.
+//
+// Owner: SHELL (R4); RUN DIRECTOR (R5).
 
 import { createStreams } from '../engine/core/rng.js';
 import { bakeArt } from '../engine/art/registry.js';
@@ -37,6 +43,22 @@ import { createDiveScene } from './scenes/dive.js';
 import { createFlow, firstRoomId, newRun, realmOfDay, DAY_DIVE, DAY_FIRST_ROOM, DAY_LAST } from './scenes/flow.js';
 import { createHud } from './hud/hud.js';
 import { createBoonChoice } from './hud/boon_choice.js';
+import { createCrossingScene } from './scenes/crossing.js';
+import { createEndingScene } from './scenes/ending.js';
+import { createDirector } from './run/director.js';
+import { newRunState, runSeedFor, serializeRun, sanitizeRun } from './run/state.js';
+import { describeItinerary, CALENDAR } from './run/itinerary.js';
+import { systemsInfo } from './run/systems.js';
+import { RUN_METAS } from './rooms/index.js';
+// INTEGRATOR R5: the systems runtime replaces the run adapter's fallbacks (SYSTEMS -> RUN DIRECTOR answer); the hub state
+// feeds every run (runModifiers) and keeps the ledger (recordRun)
+import { registerSystems } from './run/systems.js';
+import * as SYSTEMS from './systems/index.js';
+import { readHub, writeHub, runModifiers } from './hub/state.js';
+import { recordRun } from './hub/stations.js';
+import { createRng, hashString } from '../engine/core/rng.js';
+import { systemsMeta } from './scenes/play.js';
+registerSystems(SYSTEMS);
 
 export { TUNING, ROOMS };
 
@@ -104,12 +126,60 @@ export function createGame(deps) {
       flow.took(from, ev, to);
       return true;
     },
+    /** R5: drop the line on screen (cut-scenes that must start clean) */
+    clearToast() { toast.ticks = 0; toast.text = ''; },
     rooms: deps.rooms ?? ROOMS,
+    /** R5: the run director (itineraries from the realm templates) */
+    director: createDirector(deps.rooms ?? ROOMS, { metas: deps.runMetas ?? RUN_METAS }),
     makeController: deps.createController ?? placeholderController,
     streams: () => streams,
     god: () => god,
     run: null,
     persist: () => saveStore.save(save),
+    /** R5: write the run as it stands (every room entry and every reward). Only a director run is saved. */
+    saveRun() {
+      if (!sh.run || !sh.run.room || deathCounted) return;
+      save.run = serializeRun(sh.run);
+      saveStore.save(save);
+    },
+    /** R5: walk through door k of today's room: tomorrow (a realm boundary plays the crossing first) */
+    onRunDoor(k = 0) {
+      const run = sh.run;
+      if (!run || sh.manager.busy()) return false;
+      if (run.day >= CALENDAR.days) return false;
+      const to = run.day + 1, realm = sh.director.crossing(run.day, to);
+      events.emit('sfx', 'day_turn');
+      if (realm) return sh.flowGo('cross', { runDay: to, option: k, realm, via: 'cross' });
+      return sh.flowGo('door', { runDay: to, option: k, via: 'door' });
+    },
+    /** R5: the crossing scene is over: land in the realm's first room */
+    onCrossed(o = {}) { return sh.flowGo('land', { runDay: o.runDay, option: o.option ?? 0, via: 'cross' }); },
+    /** R5: the Knot is loosed (day 49): pay the run home and play the ending */
+    onVictory(o = {}) {
+      const run = sh.run;
+      if (!run) return false;
+      const m = save.meta;
+      const ending = o.ending === 'true' ? 'true' : 'ordinary';             // INTEGRATOR R5: the Knot says which
+      const record = { cleared: run.cleared, boons: run.boons.length, pull: run.pull, merit: run.merit, beads: run.beads, incense: run.incense, ending };
+      payout(run);
+      m.clears++; m.bestDay = 49; m.flags.cleared_once = true; m.flags.first_clear = true;
+      // INTEGRATOR R5: the hub's ledger and the endings seen (Yid's station; Tsel's Vows open after the first clear)
+      const h = readHub(m); recordRun(m, h, { day: 49, realm: 'wheel', by: '', clear: 1 }); h.endings[ending]++; writeHub(m, h);
+      sh.endingKind = ending;
+      save.run = null; saveStore.save(save);
+      return sh.flowGo('victory', { record });
+    },
+    // INTEGRATOR R5: after the true ending's credits the Ford goes dark lamp by lamp (hub runtime; HUB STATIONS request)
+    onEndingOver() { if (!sh.flowGo('reborn', { rebirth: sh.endingKind !== 'true', spawn: 'shore', via: 'ending', ending: sh.endingKind ?? 'ordinary' })) return false; sh.run = null; sh.endingKind = null; return true; },
+    /** R5: Continue on the title: the saved run on its saved day, else the Ford */
+    onContinue() {
+      const r = sanitizeRun(save.run);
+      if (r && r.room && r.day >= 2) {
+        sh.run = r;
+        if (sh.flowGo('resume', { runDay: r.day, option: r.option, resume: true, via: 'title' })) return true;
+      }
+      return sh.flowGo('continue', { via: 'title', spawn: 'shore' });
+    },
     wipeSave() {
       saveStore.wipe();
       const fresh = defaultSave();
@@ -126,6 +196,14 @@ export function createGame(deps) {
       deathCounted = true;
       const m = save.meta;
       m.deaths++; m.lastKiller = d.killer; m.lastRealm = d.realm; m.lastDay = d.day; m.bestDay = Math.max(m.bestDay, d.day);
+      { const h = readHub(m); recordRun(m, h, { day: d.day, realm: d.realm, by: d.killer, clear: 0 }); writeHub(m, h); }   // INTEGRATOR R5: Yid's ledger
+      // R5: what the run earned goes home (Merit, Beads, Incense, first-kill flags); the Echo waits where the soul fell
+      const run = sh.run;
+      if (run && run.room) {
+        payout(run);
+        m.echo = { day: run.day, realm: run.realm, room: run.room, weapon: run.weapon ?? 'ferry_pole', mask: run.masks[run.activeMask] ?? run.masks[0] ?? null, boons: run.boons.slice(-2).map((b) => ({ id: b.id, rarity: b.rarity })), hp: Math.round(run.maxHp * 0.6), joss: run.joss };
+        sh.lastPayout = { merit: run.merit, beads: run.beads, incense: run.incense, day: run.day };
+      } else sh.lastPayout = null;
       // unspent Joss, boons and masks are lost (WORLD_BIBLE §3). sh.run itself is dropped at rebirth: the frozen
       // last frame under "Taken by ..." still draws the HUD, which must keep showing the day the soul died on
       save.run = null;
@@ -141,9 +219,10 @@ export function createGame(deps) {
     /** leaving a play scene through a door: the Descent Gate (hub) or the next day (room) */
     onDoor(kind, door, room) {
       if (kind === 'hub') {
-        const run = newRun(TUNING.maxHp);
+        // R5: one seed per descent (the root seed x the save's run count): two runs of one save differ
+        const run = startRunFromHub(newRunState(TUNING.maxHp, { seed: runSeedFor(streams.root, save.meta.runs), ...loadoutOf(save.meta) }));
         if (!sh.flowGo('descend', { to: door.to ?? null })) return;
-        sh.run = run; save.meta.runs++; saveStore.save(save);
+        sh.run = run; save.meta.runs++; save.run = null; saveStore.save(save);
       } else {
         if (!sh.run) sh.run = newRun(TUNING.maxHp);
         // the day turns when the next room is entered (play.js reads opts.day), not while this one fades
@@ -156,13 +235,38 @@ export function createGame(deps) {
     },
     /** the dive is over: wake in the first room, day 2 */
     onLand(o = {}) {
-      if (!sh.run) sh.run = newRun(TUNING.maxHp);
+      // R5: the dive lands on the itinerary's day 2 (the realm's first room), spawned at its start
+      if (!sh.run) sh.run = newRunState(TUNING.maxHp, { seed: runSeedFor(streams.root, save.meta.runs) });
+      if (sh.director.option(sh.run, DAY_FIRST_ROOM, 0)) return sh.flowGo('land', { runDay: DAY_FIRST_ROOM, option: 0, spawn: 'start', via: 'dive' });
       const id = firstRoomId(sh.rooms, o.to);
       return sh.flowGo('land', { room: id, spawn: o.to?.room === id ? (o.to?.door ?? 'start') : 'start', via: 'dive', day: DAY_FIRST_ROOM });
     },
     /** the rebirth sequence is over: back to the Shore */
     onReborn() { if (!sh.flowGo('reborn', { rebirth: true, spawn: 'shore', via: 'death' })) return false; sh.run = null; deathCounted = false; return true; },
   });
+
+  /** INTEGRATOR R5: the weapon and first mask Kaal fitted at the hub @param {any} meta */
+  function loadoutOf(meta) { const h = readHub(meta); return { weapon: h.loadout.weapon ?? 'ferry_pole', mask: h.loadout.mask ?? 'ox' }; }
+  /**
+   * INTEGRATOR R5: what the hub gives a new run (HUB STATIONS + SYSTEMS requests): keepsake and Vows from the hub state,
+   * then the systems' startRun (Fortune Joss, the Pull vow, max HP from Lamps / Links / keepsake, Bardo Breaths, rerolls).
+   * @param {any} run
+   */
+  function startRunFromHub(run) {
+    const mods = runModifiers(save.meta, readHub(save.meta));
+    run.keepsake = mods.keepsake ?? null; run.vows = { ...mods.vows };
+    SYSTEMS.startRun(run, systemsMeta(save.meta), { rng: createRng((run.seed ^ hashString('run:start')) >>> 0) });
+    return run;
+  }
+  /** a run's earnings into the save (death, give-up, victory). @param {any} run */
+  function payout(run) {
+    const m = save.meta;
+    m.merit = Math.min(99999, m.merit + (run.merit | 0));
+    m.beads = Math.min(9999, m.beads + (run.beads | 0));
+    m.incense = Math.min(999, m.incense + (run.incense | 0));
+    for (const f of run.flags ?? []) m.flags[f] = true;
+    run.merit = 0; run.beads = 0; run.incense = 0;
+  }
 
   const settingsPanel = createSettingsPanel({ ui, audio, input, settings, renderer, saveSettings: () => settingsStore.save(settings), sfx: (n) => audio.sfx(n) });
   sh.settingsPanel = settingsPanel;
@@ -172,6 +276,8 @@ export function createGame(deps) {
   manager.register(createDiveScene(sh));
   manager.register(createPlayScene('room', sh));
   manager.register(createDeathScene(sh));
+  manager.register(createCrossingScene(sh));
+  manager.register(createEndingScene(sh));
 
   // ---- overlays: toasts, settings (title), pause menu ----------------------------------------------
   manager.addOverlay({ draw() { if (toast.ticks > 0 && !pause.open) { ui.toast(toast.text, 40); } } });
@@ -180,6 +286,9 @@ export function createGame(deps) {
     onResume() { pause.hide(); audio.setPaused(false); input.releaseAll(); loop.pause(false); },
     onQuit() {
       const from = manager.currentName(), to = flow.next(from, 'quit') ?? 'title';
+      // R5: giving up a life pays the run's earnings home like a death would, and the saved run is gone
+      if (sh.run && sh.run.room) payout(sh.run);
+      save.run = null; saveStore.save(save);
       pause.hide(); audio.setPaused(false); sh.run = null; deathCounted = false; flow.took(from, 'quit', to);
       // hold: the key that chose this item is still down; the title waits for its release (title.js)
       manager.cut(to, { hold: true }).then(() => { input.clearLatches(); loop.pause(false); });
@@ -215,6 +324,20 @@ export function createGame(deps) {
 
   const num = (v) => (v === undefined || v === null || v === '' ? undefined : Number(v));
 
+  /** info().run: the run state the HUD and the harness read, and (on a director run) today's and tomorrow's plan */
+  function runInfo(r) {
+    const base = { day: r.day, realm: r.realm, hp: r.hp, joss: r.joss, embers: r.embers, masks: r.masks.slice(), swapCd: r.swapCd };
+    if (!r.room) return base;
+    const op = sh.director.option(r), doors = sh.director.doors(r);
+    const brief = (o) => (o ? { room: o.room, light: o.light, reward: o.reward.type, rewardLight: o.reward.light ?? null, role: o.role, standIn: o.standIn } : null);
+    return {
+      ...base, seed: r.seed, option: r.option, room: r.room, pull: r.pull, merit: r.merit, beads: r.beads, incense: r.incense, cleared: r.cleared,
+      boons: r.boons.map((b) => `${b.id}:${b.rarity}`), path: r.path.slice(), today: { ...r.today, shop: r.today.shop.slice() },
+      plan: { today: brief(op), anchor: sh.director.plan(r.seed).days[r.day]?.anchor ?? null, doors: doors.map(brief) },
+      systems: systemsInfo(),
+    };
+  }
+
   const game = {
     /** one simulation tick (input.update() has already run) */
     update(dt, tick) {
@@ -239,10 +362,18 @@ export function createGame(deps) {
         await manager.cut('room', { room: 'test', x: num(opts.x), y: num(opts.y) });
         return;
       }
+      // R5: goto('room', { day }) with no room is a run day: a fresh run (seed = the root seed's first descent) on the
+      // itinerary's day N, door `option`. An explicit room keeps the R4 harness behaviour (no director).
+      if (scene === 'room' && (opts.room === undefined || opts.room === null || opts.room === '') && num(opts.day) !== undefined && num(opts.day) >= DAY_FIRST_ROOM) {
+        sh.run = newRunState(TUNING.maxHp, { seed: runSeedFor(streams.root, 0) });
+        deathCounted = false;
+        await manager.cut('room', { runDay: Math.min(CALENDAR.days, num(opts.day)), option: num(opts.option) ?? 0, x: num(opts.x), y: num(opts.y), hp: num(opts.hp) });
+        return;
+      }
       if (scene === 'room') { if (!sh.run) sh.run = newRun(TUNING.maxHp); sh.run.day = num(opts.day) ?? Math.max(DAY_FIRST_ROOM, sh.run.day); sh.run.realm = opts.realm ?? realmOfDay(sh.run.day); }
       if (scene === 'hub' || scene === 'title') sh.run = null;
       deathCounted = false;
-      if (scene === 'dive') { sh.run = newRun(TUNING.maxHp); sh.run.day = DAY_DIVE; }
+      if (scene === 'dive') { sh.run = newRunState(TUNING.maxHp, { seed: runSeedFor(streams.root, 0) }); sh.run.day = DAY_DIVE; }
       if (scene === 'death') { await manager.cut('death', { killer: opts.killer ?? 'the spikes', realm: opts.realm ?? 'hub', day: num(opts.day) ?? 1, room: opts.room ?? 'test' }); return; }
       await manager.cut(scene, { ...opts, x: num(opts.x), y: num(opts.y) });
     },
@@ -252,14 +383,14 @@ export function createGame(deps) {
       return {
         scene: manager.currentName(), requestedScene: requested, realm: s.realm ?? null, room: s.room ?? null, seed: streams.root,
         cam: s.cam ?? null, player: s.player ?? null, enemies: s.enemies ?? [],
-        run: sh.run ? { day: sh.run.day, realm: sh.run.realm, hp: sh.run.hp, joss: sh.run.joss, embers: sh.run.embers, masks: sh.run.masks.slice(), swapCd: sh.run.swapCd } : null,
+        run: sh.run ? runInfo(sh.run) : null,
         shell: {
           ...manager.info(),
-          ...(s.play ? { play: s.play } : {}), ...(s.title ? { title: s.title } : {}), ...(s.death ? { death: s.death } : {}), ...(s.dive ? { dive: s.dive } : {}),
+          ...(s.play ? { play: s.play } : {}), ...(s.title ? { title: s.title } : {}), ...(s.death ? { death: s.death } : {}), ...(s.dive ? { dive: s.dive } : {}), ...(s.crossing ? { crossing: s.crossing } : {}), ...(s.ending ? { ending: s.ending } : {}),
           flow: flow.info(),
           menu: { pause: pause.open, settings: settingsPanel.open, sel: pause.open ? pause.sel : settingsPanel.sel, items: pause.open ? pause.items() : null },
           toast: toast.ticks > 0 ? toast.text : null,
-          save: { deaths: save.meta.deaths, runs: save.meta.runs, lastKiller: save.meta.lastKiller, storage: saveStore.storageKind(), lastLoad: saveStore.lastLoad },
+          save: { deaths: save.meta.deaths, runs: save.meta.runs, clears: save.meta.clears, merit: save.meta.merit, beads: save.meta.beads, incense: save.meta.incense, lastKiller: save.meta.lastKiller, echo: save.meta.echo ? { day: save.meta.echo.day, room: save.meta.echo.room } : null, run: save.run ? { day: save.run.day, room: save.run.room } : null, storage: saveStore.storageKind(), lastLoad: saveStore.lastLoad },
           settings: { volumes: { ...settings.volumes }, screenShake: settings.screenShake, flashes: settings.flashes, scale: settings.scale, quality: settings.quality },
           audio: audio.info(),
           ui: ui.stats(),
@@ -293,7 +424,35 @@ export function createGame(deps) {
     catch (err) { return { error: String((/** @type {any} */ (err))?.message ?? err), spawned }; }
     return { spawned, alive: es.alive() };
   });
-  debug.provide.cheat('boon', (id) => ({ error: 'boons are not built yet', id }));
+  debug.provide.cheat('boon', (id) => ({ error: 'boons come from the run (cheat day, boon-offer); no direct grant', id }));
+  // INTEGRATOR R5: bosses for captures and gates. boss-hurt n: damage through the boss's own path; boss-phase n: the Knot only
+  debug.provide.cheat('boss-hurt', (n = 100) => { const c = /** @type {any} */ (manager.current()); const b = c && typeof c.boss === 'function' ? c.boss() : null; return b && b.active ? { kind: b.kind, hp: b.hurt(Number(n)), info: b.info() } : { error: 'no boss in this room' }; });
+  debug.provide.cheat('knot-release', () => { const c = /** @type {any} */ (manager.current()); const b = c && typeof c.boss === 'function' ? c.boss() : null; return { ok: !!(b && b.release && b.release()), info: b?.info() ?? null }; });
+  // INTEGRATOR R5: set the save's persistent numbers for station / ending tests: { merit, beads, incense, links (12-bit mask), lamps: { id: rank } }
+  debug.provide.cheat('meta', (o = {}) => {
+    const m = save.meta;
+    for (const k of ['merit', 'beads', 'incense', 'deaths', 'runs', 'clears']) if (typeof o[k] === 'number') m[k] = o[k];
+    const h = readHub(m);
+    if (typeof o.links === 'number') h.links = o.links & 0xfff;
+    if (o.lamps && typeof o.lamps === 'object') for (const [k, v] of Object.entries(o.lamps)) if (k in h.lamps) h.lamps[k] = Number(v) | 0;
+    writeHub(m, h); saveStore.save(save);
+    const hh = readHub(m); return { merit: m.merit, beads: m.beads, incense: m.incense, links: hh.links, freed: hh.freed, endings: hh.endings, ledger: hh.ledger.length, lampsLit: m.lampsLit, flags: Object.keys(m.flags) };
+  });
+  debug.provide.cheat('boss-phase', (n = 3) => { const c = /** @type {any} */ (manager.current()); const b = c && typeof c.boss === 'function' ? c.boss() : null; return b && b.active ? { kind: b.kind, phase: b.skip(Number(n)), info: b.info() } : { error: 'no boss in this room' }; });
+  // R5 (RUN DIRECTOR): jump the run to day N through door k (the run state is kept: hp, boons, Joss, Pull); without
+  // a director run one starts (seed = the root seed's first descent). Returns the day's plan.
+  debug.provide.cheat('day', async (n = 2, k = 0) => {
+    const day = Math.max(DAY_FIRST_ROOM, Math.min(CALENDAR.days, Number(n) | 0));
+    if (!sh.run || !sh.run.room) sh.run = newRunState(TUNING.maxHp, { seed: runSeedFor(streams.root, 0) });
+    deathCounted = false; input.releaseAll(); pause.hide();
+    await manager.cut('room', { runDay: day, option: Number(k) | 0, via: 'cheat' });
+    return runInfo(sh.run);
+  });
+  // R5: the run's whole itinerary, one line per day (optionally of another seed)
+  debug.provide.cheat('itinerary', (seed) => {
+    const sd = seed === undefined ? (sh.run?.seed ?? runSeedFor(streams.root, 0)) : Number(seed) >>> 0;
+    return { seed: sd, days: describeItinerary(sh.director.plan(sd)) };
+  });
   // SHELL additions: open menus for captures, start a talk, raise a toast
   debug.provide.cheat('menu', (which = 'pause') => {
     if (which === 'pause') { loop.pause(true); pause.show(); }
@@ -333,13 +492,16 @@ export function createGame(deps) {
   // INTEGRATOR R3: the stub reflects what main.js passes (PHYS controller + ART's placeholder rig via hero_view.js)
   // INTEGRATOR R4: the 'player' and 'enemies' stubs are gone: hero.v2 rig + 26 clips on the PHYS controller and the combat kit;
   // info().enemies is the play scene's enemy system (realm I: needle_neck, lantern_moth, bone_broker)
-  debug.provide.stub('cheat:boon', 'no boons yet');
+  // INTEGRATOR R5: boons are real now (systems runtime registered); there is still no direct-grant cheat
+  debug.provide.stub('cheat:boon', 'no direct boon grant: boons come from a run day (cheat day / boon-offer)');
+  // R5 RUN: until the systems runtime registers (run/systems.js registerSystems), boons are carried and saved but do nothing
+  if (systemsInfo().fallback.includes('applyBoon')) debug.provide.stub('run:boon-effects', 'run/systems.js fallback: boons are offered, carried, saved and shown, but have no combat effect until the systems runtime calls registerSystems()');
   // INTEGRATOR R3: views shadow/depth/occluder are implemented (RENDER), so their stub is gone
-  debug.provide.stub('music', 'the player streams assets/audio/music/<id>.ogg|.mp3 when present; no tracks are shipped yet, so music is silent');
+  // INTEGRATOR R5 (AUDIO DIRECTOR request): the music stub is gone: 8 beds ship (assets/audio/music, tracks.js)
   if ((deps.rooms ?? ROOMS).hub?.placeholder) debug.provide.stub('npcs', 'hub NPCs are placeholder bodies with talk zones (ART replaces the bodies)');
   if ((deps.rooms ?? ROOMS).hub?.placeholder) debug.provide.stub('room:hub', 'the hub scene uses SHELL\'s placeholder 60x24 Ford of Lamps until rooms/hub is registered');
   if (firstRoomId(deps.rooms ?? ROOMS, null) === 'test') debug.provide.stub('room:lantern_street', 'day 2 opens the test room until the registry has preta/lantern_street (or lantern_street)');
-  debug.provide.stub('hud:run', 'Joss and Embers are live (kills drop Joss, the Vault spends an Ember); masks, the swap and the affliction meter show run state nothing changes yet (cheat hud sets them); boon cards carry no boon logic');
+  // INTEGRATOR R5: the hud:run stub is gone: masks, the swap, the affliction meter and boons are driven by the systems runtime
   debug.provide.perf(() => ({ chunks: renderer.stats.chunks, instances: renderer.stats.instances, scale: renderer.stats.scale }));
   return game;
 }

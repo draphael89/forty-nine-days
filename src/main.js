@@ -130,7 +130,8 @@ async function boot() {
 
   await renderer.whenLutsReady();
   // R4-fix (perf-bugs): the documented `day=` URL flag reaches the room scene
-  await game.goto(flags.scene, { realm: flags.realm, room: flags.room, seed: flags.seed, x: flags.x, y: flags.y, day: flags.day });
+  // INTEGRATOR R5 (RUN DIRECTOR request): `option=` (the door of a run day) reaches the room scene too
+  await game.goto(flags.scene, { realm: flags.realm, room: flags.room, seed: flags.seed, x: flags.x, y: flags.y, day: flags.day, option: flags.option });
   loop.pause(flags.paused);
   loop.render();
   handle.ready = true;

@@ -24,7 +24,7 @@ import { materialTable, MAT } from '../../src/engine/art/materials.js';
 import { LAYER, VIEW_W, VIEW_H, layerExtent } from '../../src/engine/render/layers.js';
 import { buildOccluderMask, buildSkyMap, skyVisibility, sunDirFromAngle } from '../../src/engine/render/shading.js';
 import { MAX_LIGHTS, MAX_SHADOW_ROWS } from '../../src/engine/render/lights.js';
-import { PRETA_ROOMS, PRETA_SET } from '../../src/game/rooms/preta/index.js';
+import { PRETA_ROOMS, PRETA_SET, PRETA_ALL, RUN_META } from '../../src/game/rooms/preta/index.js';
 import { buildRoom, composite, recorder } from '../../src/game/art/preta/dev/compose.mjs';
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..', '..');
@@ -33,7 +33,7 @@ const pass = (name, detail) => console.log(`PASS ${name}${detail ? ` — ${detai
 const fail = (name, detail) => { failed++; console.log(`FAIL ${name}${detail ? ` — ${detail}` : ''}`); };
 const fnv = (bytes, h = 2166136261) => { for (let i = 0; i < bytes.length; i++) h = Math.imul(h ^ bytes[i], 16777619); return h >>> 0; };
 const hashLayers = (baked) => baked.layers.reduce((h, L) => fnv(L.buf.data, fnv(L.buf.color, h ^ L.layer)), 2166136261);
-const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOMS[id], 7)]));
+const BUILT = Object.fromEntries(PRETA_ALL.map((id) => [id, buildRoom(PRETA_ROOMS[id], 7)]));
 
 // ---- 1. rooms valid ---------------------------------------------------------------------------------
 {
@@ -41,6 +41,17 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
   const errs = [];
   for (const id of PRETA_SET) { errs.push(...parsed[id].errors.map((e) => `${id}: ${e}`)); errs.push(...validateRoom(parsed[id]).errors.map((e) => `${id}: ${e}`)); }
   errs.push(...validateWorld(parsed).errors);
+  // R5: every template validates on its own (reachability included) and the realm as a whole has no dangling door
+  const all = Object.fromEntries(PRETA_ALL.map((id) => [id, parseRoom(PRETA_ROOMS[id])]));
+  for (const id of PRETA_ALL) if (!PRETA_SET.includes(id)) { errs.push(...all[id].errors.map((e) => `${id}: ${e}`)); errs.push(...validateRoom(all[id]).errors.map((e) => `${id}: ${e}`)); }
+  errs.push(...validateWorld(all).errors);
+  for (const t of RUN_META.templates) {
+    const r = all[t.id];
+    if (!r) { errs.push(`RUN_META names '${t.id}', which is not in PRETA_ROOMS`); continue; }
+    if (t.kind !== r.def.kind && !(t.kind === 'combat' && r.def.kind === 'combat')) errs.push(`RUN_META ${t.id}: kind ${t.kind} but the def says ${r.def.kind}`);
+    if (!r.doors.some((dd) => dd.side === 'left' && dd.to) || !r.doors.some((dd) => dd.side === 'right' && dd.to)) errs.push(`${t.id}: a template needs a left and a right door with a target`);
+  }
+  for (const k of ['combat', 'vertical', 'traversal', 'rest', 'light_shrine', 'mask_hall', 'boss']) if (!RUN_META.templates.some((t) => t.kind === k)) errs.push(`RUN_META has no '${k}' template`);
   const need = ['needle_neck', 'lantern_moth', 'bone_broker'];
   const seen = new Set(PRETA_SET.flatMap((id) => parsed[id].enemies.map((e) => e.enemy)));
   for (const n of need) if (!seen.has(n)) errs.push(`no ${n} spawn marker in the set`);
@@ -54,28 +65,28 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
   if (errs.length) fail('preta-rooms-valid', errs.join('; '));
   else if (!ctl.length) fail('preta-rooms-valid', 'CONTROL PASSED: Lantern Street with a 40-tile pit was accepted');
   else if (!ctl2.length) fail('preta-rooms-valid', 'CONTROL PASSED: a door to a missing room was accepted');
-  else pass('preta-rooms-valid', `${PRETA_SET.map((id) => `${id} ${parsed[id].w}x${parsed[id].h}`).join(', ')}: valid, doors reachable and paired, all three enemy types placed; pit and dangling-door controls rejected`);
+  else pass('preta-rooms-valid', `${PRETA_ALL.map((id) => `${id} ${parseRoom(PRETA_ROOMS[id]).w}x${parseRoom(PRETA_ROOMS[id]).h}`).join(', ')}: valid, doors reachable (the R4 loop paired), RUN_META covers combat / vertical / traversal / rest / shrine / mask hall / boss; pit and dangling-door controls rejected`);
 }
 
 // ---- 2. bake determinism ------------------------------------------------------------------------------
 {
   const bad = [];
   let differs = 0;
-  for (const id of PRETA_SET) {
+  for (const id of PRETA_ALL) {
     const a = hashLayers(BUILT[id].baked), b = hashLayers(buildRoom(PRETA_ROOMS[id], 7).baked), c = hashLayers(buildRoom(PRETA_ROOMS[id], 8).baked);
     if (a !== b) bad.push(`${id}: two bakes of seed 7 differ`);
     if (a !== c) differs++;
   }
   if (bad.length) fail('preta-bake-determinism', bad.join('; '));
-  else if (differs !== PRETA_SET.length) fail('preta-bake-determinism', `CONTROL PASSED: seed 8 baked the same bytes as seed 7 in ${PRETA_SET.length - differs} room(s)`);
-  else pass('preta-bake-determinism', `${PRETA_SET.length} rooms: identical bytes for seed 7 twice; seed 8 control differs in every room`);
+  else if (differs !== PRETA_ALL.length) fail('preta-bake-determinism', `CONTROL PASSED: seed 8 baked the same bytes as seed 7 in ${PRETA_ALL.length - differs} room(s)`);
+  else pass('preta-bake-determinism', `${PRETA_ALL.length} rooms: identical bytes for seed 7 twice; seed 8 control differs in every room`);
 }
 
 // ---- 3. planes -------------------------------------------------------------------------------------------
 {
   const bad = [];
   const want = [LAYER.FAR0, LAYER.FAR1, LAYER.FAR2, LAYER.BACK, LAYER.PLAY, LAYER.FRONT, LAYER.FG];
-  for (const id of PRETA_SET) {
+  for (const id of PRETA_ALL) {
     const { room, baked } = BUILT[id];
     const got = baked.layers.map((L) => L.layer);
     if (got.join() !== want.join()) bad.push(`${id}: planes ${got.join()} (want ${want.join()})`);
@@ -100,7 +111,7 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
     for (const L of baked.layers) { const c = L.buf.color; for (let i = 0; i < c.length; i += 4) { if (!c[i + 3]) continue; const v = (c[i] << 16) | (c[i + 1] << 8) | c[i + 2]; if (!allowed.has(v)) off.set(v, (off.get(v) ?? 0) + 1); if (v === 0) black++; if (cyan.has(v)) cy++; } }
     return { off, black, cy };
   };
-  for (const id of PRETA_SET) {
+  for (const id of PRETA_ALL) {
     const r = scan(BUILT[id].baked);
     if (r.off.size) bad.push(`${id}: ${r.off.size} off-palette colours (${[...r.off.keys()].slice(0, 4).map((v) => '#' + v.toString(16).padStart(6, '0')).join(' ')})`);
     if (r.black) bad.push(`${id}: ${r.black} pure-black pixels (D10)`);
@@ -112,7 +123,7 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
   const cr = scan(ctl);
   if (bad.length) fail('preta-palette', bad.join('; '));
   else if (!cr.off.has(0x123456) || !cr.black || !cr.cy) fail('preta-palette', 'CONTROL PASSED: planted off-palette / black / cyan pixels were not all caught');
-  else pass('preta-palette', `every painted pixel of ${PRETA_SET.length} rooms is one of the ${allowed.size} preta palette colours; no #000000, no soul-cyan; planted controls caught`);
+  else pass('preta-palette', `every painted pixel of ${PRETA_ALL.length} rooms is one of the ${allowed.size} preta palette colours; no #000000, no soul-cyan; planted controls caught`);
 }
 
 // ---- 5. light budget -------------------------------------------------------------------------------------------
@@ -120,7 +131,7 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
   const RESERVE = 5;   // the hero's heart-light, up to three lantern moths (moving lights), one spare for fx
   const bad = [];
   let worst = 0, worstAt = '', worstShadow = 0, naiveWorst = 0;
-  for (const id of PRETA_SET) {
+  for (const id of PRETA_ALL) {
     const { room, baked, rt } = BUILT[id];
     const flames = room.decor.filter((m) => m.kind === 'niche').reduce((n, m) => n + m.cols * m.rows, 0);
     for (let cy = 0; cy <= Math.max(0, room.pxH - VIEW_H); cy += 60) for (let cx = 0; cx <= room.pxW - VIEW_W; cx += 32) {
@@ -147,7 +158,7 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
 {
   const bad = [], table = materialTable();
   let grates = 0, ctlCaught = 0;
-  for (const id of PRETA_SET) {
+  for (const id of PRETA_ALL) {
     const { room, baked } = BUILT[id], sun = room.env.sun;
     const [dx, dy] = sunDirFromAngle(sun.angle);
     const lit = (layers) => {
@@ -187,11 +198,14 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
 // ---- 7 + 8. foreground frame and value structure (CPU composite at the mood cameras) ------------------------------
 {
   // camera y 8 is where the real camera rests in a 23-tile room (what players see); y 0 is the top of its travel
-  const CAMS = { lantern_street: [[0, 8], [640, 8], [320, 8], [0, 0]], incense_garden: [[0, 8], [0, 0]], ash_stair: [[0, 0], [128, 120]] };
+  const CAMS = { lantern_street: [[0, 8], [640, 8], [320, 8], [0, 0]], incense_garden: [[0, 8], [0, 0]], ash_stair: [[0, 0], [128, 120]],
+    mirage_fountain_court: [[0, 8], [128, 8]], bone_market: [[0, 376], [0, 180], [0, 0]], preta_light_shrine: [[0, 8]], preta_mask_hall: [[0, 8]], mothers_larder: [[0, 8]] };
   const bad = [], notes = [];
-  for (const id of PRETA_SET) for (const [cx, cy] of CAMS[id]) {
+  for (const id of PRETA_ALL) for (const [cx, cy] of CAMS[id]) {
     const c = composite(BUILT[id], cx, cy, 'albedo'), s = c.layerShare;
     const fg = s[LAYER.FG], farShare = s[0] + s[1] + s[2], back = s[LAYER.BACK];
+    // the boss arena is the exception the bible makes: her belly IS the far set piece, painted on the back plane
+    if (id === 'mothers_larder') { notes.push(`${id}@${cx}: fg ${(fg * 100).toFixed(1)}% belly+back ${(back * 100).toFixed(0)}%`); if (fg < 0.08 || fg > 0.15) bad.push(`${id}: foreground frame ${(fg * 100).toFixed(1)}%`); continue; }
     notes.push(`${id}@${cx}: fg ${(fg * 100).toFixed(1)}% far ${(farShare * 100).toFixed(0)}% back ${(back * 100).toFixed(0)}%`);
     if (fg < 0.08 || fg > 0.15) bad.push(`${id} cam ${cx},${cy}: foreground frame ${(fg * 100).toFixed(1)}% (LOCK 5.3: 8-15%)`);
     if (farShare < 0.18) bad.push(`${id} cam ${cx},${cy}: far planes only ${(farShare * 100).toFixed(0)}% of the frame (want >= 18%)`);
@@ -212,7 +226,7 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
   const run = (id, ticks, seed = 7) => { const b = buildRoom(PRETA_ROOMS[id], seed); for (let t = 0; t < ticks; t++) b.rt.update(1 / 60, t, null); const v = b.rt.verlet; let h = 2166136261; for (let i = 0; i < v.points; i++) { h = Math.imul(h ^ Math.round(v.x[i] * 64), 16777619); h = Math.imul(h ^ Math.round(v.y[i] * 64), 16777619); } return { h: h >>> 0, v, info: b.rt.info(), parts: b.rt.parts.count }; };
   const bad = [];
   let moved = 0;
-  for (const id of PRETA_SET) {
+  for (const id of PRETA_ALL) {
     const a = run(id, 240), b = run(id, 240), c = run(id, 241);
     if (a.h !== b.h) bad.push(`${id}: two 240-tick runs differ`);
     if (!a.v.finite()) bad.push(`${id}: verlet went non-finite`);
@@ -222,7 +236,7 @@ const BUILT = Object.fromEntries(PRETA_SET.map((id) => [id, buildRoom(PRETA_ROOM
   }
   if (bad.length) fail('preta-runtime', bad.join('; '));
   else if (!moved) fail('preta-runtime', 'CONTROL PASSED: one more tick changed nothing in any room (nothing is moving, so the replay test is vacuous)');
-  else pass('preta-runtime', `${PRETA_SET.length} rooms: 240 ticks replay bit-identically, sticks stay under 1.25x, censers smoke; one more tick moves ${moved} room(s) (control)`);
+  else pass('preta-runtime', `${PRETA_ALL.length} rooms: 240 ticks replay bit-identically, sticks stay under 1.25x, censers smoke; one more tick moves ${moved} room(s) (control)`);
 }
 
 // ---- 10. DOM-free ---------------------------------------------------------------------------------------------------

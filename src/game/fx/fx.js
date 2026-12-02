@@ -33,13 +33,18 @@
 // copy is what shows: the character dims instead of vanishing. On the other ticks the sprite covers it.
 // DESIGN_LOCK player.animations: dash "3 cyan afterimages every 3 ticks, fade over 12 f" (R4-fix: two, 4 ticks apart, see tick());
 // death "kneel, heart gutters, dissolve to cyan motes".
+// R5 (SYSTEMS): every weapon's smears (the 'x:swing' event's 5th argument is the weapon id; a weapon's frames are
+// painted the first time it swings, or on 'x:weapon'), and the systems FX (./status.js: status markers, chimes, blasts,
+// shards, steam, the fire trail, the Wayside Lamp, the swap sweep, the Lotus shell, the clone, the gaff line). The
+// systems runtime is found through 'x:systems' (the kit announces itself on reset) or cfx.setSystems(kit.systems).
 
 import { PixelBuf } from '../../engine/art/pixelbuf.js';
 import { MAT } from '../../engine/art/materials.js';
 import { LAYER } from '../../engine/render/layers.js';
 import { hash3 } from '../../engine/core/rng.js';
 import { HITF } from '../../engine/phys/hitbox.js';
-import { FERRY_POLE, ATK, HAND } from '../combat/weapons.js';
+import { FERRY_POLE, ATK, HAND, WEAPONS, WEAPON_IDS, ATK_KINDS } from '../combat/weapons.js';
+import { createSystemsFx } from './status.js';
 import {
   CY, PEARL, paintSlashes, paintSparkLight, paintSparkHeavy, paintRing, paintDust, ghostInto, erodeTop,
   SLASH_LINGER, SPARK_LIGHT_FRAMES, SPARK_HEAVY_FRAMES, DUST_FRAMES, GHOST_STAGES, GHOST_STAGE_F,
@@ -67,10 +72,24 @@ export function createCombatFx(o) {
   // the erosion then runs to 6 ticks before the scene hands over (at least 16 ticks, whatever the caller passes)
   const kneelF = o.kneelF ?? 58, dissolveF = Math.max(16, (o.deathF ?? 88) - kneelF - 6);
   // ---- painted frames (regions filled by upload) -----------------------------------------------
-  const SL = paintSlashes(weapon);
-  const defOf = [null, weapon.combo[0], weapon.combo[1], weapon.combo[2], weapon.air, null];
+  /** per weapon: smear frames and defs by ATK kind (painted on first use) */
+  const WT = new Map();
+  function tablesOf(id) {
+    let t = WT.get(id);
+    if (!t) {
+      const w = WEAPONS[id] ?? weapon, SL = paintSlashes(w);
+      t = { slash: new Array(ATK_KINDS).fill(null), defOf: new Array(ATK_KINDS).fill(null), uploadedTo: /** @type {any} */ (null), id: w.id };
+      for (const d of [...w.combo, w.air]) { t.slash[d.kind] = SL[d.id]; t.defOf[d.kind] = d; }
+      WT.set(id, t);
+    }
+    return t;
+  }
+  const T0 = tablesOf(weapon.id);
+  const wIndex = (id) => Math.max(0, WEAPON_IDS.indexOf(id));
+  const wTables = (i) => tablesOf(WEAPON_IDS[i] ?? weapon.id);
+  const defOf = T0.defOf;
   const F = {
-    slash: [null, SL.c1, SL.c2, SL.c3, SL.air],
+    slash: T0.slash,
     sparkL: [0, 1, 2, 3].map(paintSparkLight), sparkH: [0, 1, 2, 3, 4].map(paintSparkHeavy),
     ring: [0, 1, 2, 3, 4, 5].map((f) => paintRing(24, f, RING_FRAMES)),
     ringS: [0, 1, 2, 3, 4].map((f) => paintRing(12, f, RING_S_FRAMES, false)),       // in the air: teeth both ways
@@ -81,9 +100,14 @@ export function createCombatFx(o) {
     numCrit: [0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((d) => paintDigit(d, true)),
   };
   /** @type {any} */ let uploadedTo = null;
+  function uploadTables(r, t) {
+    if (t.uploadedTo === r) return;
+    t.slash.forEach((list, k) => { if (list) list.forEach((fr, i) => { if (fr) fr.region = r.atlas.add(`fx.${t.id}.slash${k}.${i}`, fr.buf, 'static'); }); });
+    t.uploadedTo = r;
+  }
   function upload(r) {
     const add = (name, list) => list.forEach((fr, i) => { if (fr) fr.region = r.atlas.add(`fx.${name}.${i}`, fr.buf, 'static'); });
-    for (let k = 1; k <= 4; k++) add(`slash${k}`, F.slash[k]);
+    for (const t of WT.values()) uploadTables(r, t);
     add('sparkL', F.sparkL); add('sparkH', F.sparkH); add('ring', F.ring); add('ringS', F.ringS); add('ringG', F.ringG); add('dustLand', F.dustLand); add('dustDash', F.dustDash);
     add('num', F.num); add('numCrit', F.numCrit);
     uploadedTo = r;
@@ -91,7 +115,7 @@ export function createCombatFx(o) {
 
   // ---- instances ---------------------------------------------------------------------------------
   const iKind = new Uint8Array(CAP), iX = new Int32Array(CAP), iY = new Int32Array(CAP), iDir = new Int8Array(CAP);
-  const iBorn = new Int32Array(CAP), iAge = new Int32Array(CAP), iA = new Int32Array(CAP), iB = new Int32Array(CAP);
+  const iBorn = new Int32Array(CAP), iAge = new Int32Array(CAP), iA = new Int32Array(CAP), iB = new Int32Array(CAP), iW = new Uint8Array(CAP);
   let nInst = 0;
   // ---- particles: p(t) = p0 + v * tau(t) + g t^2 / 2, tau = (1 - e^(-k t)) / k (drag), by age only ----
   const pX = new Float32Array(PCAP), pY = new Float32Array(PCAP), pVx = new Float32Array(PCAP), pVy = new Float32Array(PCAP), pG = new Float32Array(PCAP);
@@ -135,10 +159,13 @@ export function createCombatFx(o) {
   }
 
   const offs = [
-    events.on('x:swing', (kind, x, y, facing) => {
-      if (!active || !F.slash[kind]) return;
-      spawn(FXK.SLASH, x, y, facing, kind, -1); stats.slashes++;
+    events.on('x:swing', (kind, x, y, facing, wid) => {
+      if (!active) return;
+      const w = wIndex(wid ?? weapon.id), t = wTables(w);
+      if (!t.slash[kind]) return;
+      const i = spawn(FXK.SLASH, x, y, facing, kind, -1); if (i >= 0) iW[i] = w; stats.slashes++;
     }),
+    events.on('x:weapon', (id) => { tablesOf(id); }),
     events.on('x:hit-fx', (x, y, flags, dir) => {
       if (!active) return;
       const heavy = (flags & (HITF.HEAVY | HITF.FINISHER | HITF.CRIT)) !== 0;
@@ -172,7 +199,7 @@ export function createCombatFx(o) {
 
   function lifeOf(i) {
     switch (iKind[i]) {
-      case FXK.SLASH: { const d = defOf[iA[i]]; return d ? d.active + SLASH_LINGER * SLASH_LINGER_F : 0; }
+      case FXK.SLASH: { const d = wTables(iW[i]).defOf[iA[i]]; return d ? d.active + SLASH_LINGER * SLASH_LINGER_F : 0; }
       case FXK.SPARK_L: return SPARK_LIGHT_FRAMES * SPARK_F;
       case FXK.SPARK_H: return SPARK_HEAVY_FRAMES * SPARK_F;
       case FXK.RING: return RING_FRAMES * RING_F;
@@ -183,7 +210,7 @@ export function createCombatFx(o) {
   const loopClock = (k) => k === FXK.SPARK_L || k === FXK.SPARK_H || k === FXK.RING || k === FXK.RING_S;
   function killInst(i) {
     const l = --nInst;
-    iKind[i] = iKind[l]; iX[i] = iX[l]; iY[i] = iY[l]; iDir[i] = iDir[l]; iBorn[i] = iBorn[l]; iAge[i] = iAge[l]; iA[i] = iA[l]; iB[i] = iB[l];
+    iKind[i] = iKind[l]; iX[i] = iX[l]; iY[i] = iY[l]; iDir[i] = iDir[l]; iBorn[i] = iBorn[l]; iAge[i] = iAge[l]; iA[i] = iA[l]; iB[i] = iB[l]; iW[i] = iW[l];
   }
   function killPart(i) {
     const l = --nPart;
@@ -207,23 +234,29 @@ export function createCombatFx(o) {
     stats.motes++;
   }
 
+  // R5: the systems FX (status markers, procs, skills); its events gate on this runtime's enter/exit
+  const sysfx = createSystemsFx({ events, active: () => active, ring: (x, y) => spawn(FXK.RING, x, y), dust: (x, y, big) => spawn(FXK.DUST_LAND, x, y, 1, big ? 1 : 0) });
+
   const fx = {
-    frames: F, stats,
+    frames: F, stats, systemsFx: sysfx,
     /** the hero's current frame buffer (rasterised for this tick) and its feet anchor inside it */
-    setHero(getBuf, ax = 32, ay = 44) { heroBuf = getBuf; heroAx = ax; heroAy = ay; },
+    setHero(getBuf, ax = 32, ay = 44) { heroBuf = getBuf; heroAx = ax; heroAy = ay; sysfx.setHero(getBuf, ax, ay); },
+    /** the kit's systems runtime (status markers read its registry). The kit also announces it on 'x:systems'. @param {any} s */
+    setSystems(s) { sysfx.setSystems(s); },
     /** @param {{ dustTint?: number, seed?: number }} [e] */
     enter(e = {}) {
       active = true; nInst = 0; nPart = 0; sim = 0; serial = 0; dustTint = e.dustTint ?? 0xffffff; if (e.seed !== undefined) seed = e.seed >>> 0;
       for (let g = 0; g < GHOSTS; g++) ghosts[g].live = false;
-      corpse.live = false; nLive.fill(0); dim.live = false; hurtPending = false; dustPending = 0;
+      corpse.live = false; nLive.fill(0); dim.live = false; hurtPending = false; dustPending = 0; sysfx.reset();
     },
-    exit() { active = false; nInst = 0; nPart = 0; },
-    detach() { for (const off of offs) off(); offs.length = 0; },
+    exit() { active = false; nInst = 0; nPart = 0; sysfx.reset(); },
+    detach() { for (const off of offs) off(); offs.length = 0; sysfx.detach(); },
 
     /** One SIM tick (after kit.resolve). @param {any} p player body or null @param {number} loopTick */
     tick(p, loopTick) {
       if (!active) return;
       sim++; now = loopTick;
+      sysfx.tick(p);
       for (let i = 0; i < nInst;) {
         if (iBorn[i] < 0) iBorn[i] = loopTick; else iAge[i]++;
         const k = iKind[i];
@@ -298,7 +331,8 @@ export function createCombatFx(o) {
         let fr = null, layer = LAYER.FRONT, z = 150, tint = 0xffffff;
         let lr = 0, li = 0, lx = iX[i], ly = iY[i];
         if (k === FXK.SLASH) {
-          const d = defOf[iA[i]], list = F.slash[iA[i]];
+          const tb = wTables(iW[i]); uploadTables(r, tb);
+          const d = tb.defOf[iA[i]], list = tb.slash[iA[i]];
           const f = age < d.active ? age : d.active + (((age - d.active) / SLASH_LINGER_F) | 0);
           fr = list[Math.min(list.length - 1, f)];
           const prog = Math.min(1, (age + 1) / d.active), ang = ((d.arc.a0 + (d.arc.a1 - d.arc.a0) * prog) * Math.PI) / 180;
@@ -349,6 +383,8 @@ export function createCombatFx(o) {
         const s = (pFlag[i] & 4) && u < 0.6 ? 2 : 1;
         r.rect(x, y, s, s, LAYER.FRONT, 185, c, MAT.FX_SPARK, simClock ? 0.04 : 0.2 * (1 - u), 0);
       }
+      // R5: status markers, procs, skills (./status.js)
+      sysfx.draw(r, loopTick, p);
       // damage numbers: loop clock (they rise through the hitstop), ease-out, whole pixels
       for (let i = 0; i < NUMS; i++) {
         if (!nLive[i]) continue;
@@ -376,7 +412,7 @@ export function createCombatFx(o) {
       }
     },
 
-    info: () => ({ active, instances: nInst, particles: nPart, ghosts: ghosts.filter((g) => g.live).length, dissolving: corpse.live, dim: dim.live, ...stats }),
+    info: () => ({ active, instances: nInst, particles: nPart, ghosts: ghosts.filter((g) => g.live).length, dissolving: corpse.live, dim: dim.live, ...stats, systems: sysfx.info() }),
     /** live damage numbers [{ x, y, value, crit, born }] (checks) */
     numbers() { const out = []; for (let i = 0; i < NUMS; i++) if (nLive[i]) out.push({ x: nX[i], y: nY[i], value: nVal[i], crit: !!nCrit[i], born: nBorn[i] }); return out; },
     /** live instance kinds (checks) */

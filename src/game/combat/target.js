@@ -17,6 +17,7 @@
 import { Mover } from '../../engine/phys/mover.js';
 import { hash3 } from '../../engine/core/rng.js';
 import { POISE, REACT, applyPoise, decayPoise, startKnock, stepKnock } from './poise.js';
+import { HITX } from './weapons.js';
 
 const GRAVITY = 900, MAX_FALL = 300;   // enemy-scale fall (Emberwick content digest §4.1 integrate)
 
@@ -62,6 +63,8 @@ export function strike(t, hit, cx) {
     if (t.joss) cx.dropJoss(mx, my, t.joss[0] + (hash3(cx.seed, t.id, t.kills) % (t.joss[1] - t.joss[0] + 1)), t.id);
     return;
   }
+  // R5: status damage (Burn ticks, the lamp, steam) hurts and flashes but never staggers or knocks back
+  if (hit.flags & HITX.STATUS) return;
   const res = applyPoise(t, dmg * cx.poiseMult);
   if (res === POISE.ARMOUR) return;
   const stun = res === POISE.BREAK ? (t.poise >= 100 ? REACT.breakStunF : cx.hitstun * 2) : cx.hitstun;
@@ -75,6 +78,8 @@ export function strike(t, hit, cx) {
 export function stepTarget(t, map, dt) {
   t.prevX = t.x; t.prevY = t.y;
   if (t.hitstun > 0) t.hitstun--;
+  // R5: Frozen / Grounded (src/game/systems/status.js stHold) hold the target where it stands
+  if (t.stHold > 0) { t.vx = 0; t.knockDecel = 0; }
   decayPoise(t);
   if (t.grounded) stepKnock(t);
   t.vy = Math.min(MAX_FALL, t.vy + GRAVITY * dt);

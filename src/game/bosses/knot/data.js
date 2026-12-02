@@ -68,31 +68,34 @@ export const ARENA = Object.freeze({
  */
 export const TUNING = Object.freeze({
   intro_f: 90,                      // the three animals run in before anything may attack
-  shift_f: 90,                      // phase change (the lock gives 90 for the Mother; the Knot has none)
-  // P1: the three run round the disc's rim: the front pass (hittable, left to right) and the back pass
-  lap_px: 1120, run_px_s: 84, speed_cap: 2.0, min_gap_u: 0.11,
+  shift_f: 90,                      // phase change: invulnerable, hazards cleared (the Coil uses 90 too)
+  // P1: the three run round the disc's rim: the front pass (on the floor, hittable, left to right) and the back pass
+  lap_px: 1120, run_px_s: 84, speed_cap: 2.0, min_gap_u: 0.11, back_feet: 118,   // back pass: on the lamp ledge (art/wheel/arena.js L.LEDGE_Y)
   p1: Object.freeze({
-    cooldown_f: 80, token_gap_f: 44, sense_ahead: Object.freeze([10, 120]), windup_speed: 0.2, lock_frac: 0.7,
-    rooster: Object.freeze({ attack_f: 14, lunge_px_s: 300, recover_f: 30, box: Object.freeze([26, 40]), hit: Object.freeze([22, 18]) }),
-    snake: Object.freeze({ attack_f: 12, reach_px: 60, recover_f: 36, box: Object.freeze([44, 22]), hit: Object.freeze([60, 12]) }),
-    pig: Object.freeze({ attack_f: 26, lunge_px_s: 230, recover_f: 40, box: Object.freeze([44, 28]), hit: Object.freeze([40, 26]) }),
+    cooldown_f: 80, cooldown_jitter_f: 36, token_gap_f: 44, sense_ahead: Object.freeze([10, 120]), windup_speed: 0.2, lock_frac: 0.7,
+    rooster: Object.freeze({ attack_f: 14, lunge_px_s: 300, recover_f: 30, box: Object.freeze([26, 40]), hit: Object.freeze([22, 18]), hit_y: 30, sfx: 'mother_tell' }),
+    snake: Object.freeze({ attack_f: 12, reach_px: 60, recover_f: 36, box: Object.freeze([44, 22]), hit: Object.freeze([60, 12]), hit_y: 14, sfx: 'coil_tell' }),
+    pig: Object.freeze({ attack_f: 26, lunge_px_s: 230, recover_f: 40, box: Object.freeze([44, 28]), hit: Object.freeze([40, 26]), hit_y: 26, sfx: 'moha_tell' }),
   }),
   poise: 150, poise_reset_f: 180, stagger_f: 60,            // the stagger rule: this much damage inside the window stops it
-  flash_f: 8,
+  flash_f: 8, kill_stop_f: 14,
   // P2
   p2: Object.freeze({
-    idle_f: 70, recover_f: 50, drift_px_s: 18, drift_range: Object.freeze([220, 420]), hurt: Object.freeze([120, 132]),
-    weights: Object.freeze({ slam: 5, pull: 3, mirror: 2 }),
+    idle_f: 70, recover_f: 50, drift_px_s: 18, drift_range: Object.freeze([220, 420]), hurt: Object.freeze([120, 44]),
+    weights: Object.freeze({ slam: 5, pull: 3, mirror: 2 }), opening: Object.freeze(['slam', 'pull', 'mirror']),
     slam_gap_f: 14, slam_active_f: 6, slam_h: 56,
     pull_f: 240, capture_f: 40, capture_px: 12,
     rot_step_f: 18,                 // the ring turns one of its 12 painted steps every this many ticks
   }),
-  // P3
-  p3: Object.freeze({ sweep_every_f: 300, sweep_gap_f: 18, zone: Object.freeze([44, 124]), snake_zone: 36, release_f: 40 }),
+  // P3: the segments stand on the floor at the midpoints between doors (where the nearest-door pull changes side);
+  // a soul answering a segment inside its zone is held by it (the doors' pull does not reach it there: builder ruling)
+  p3: Object.freeze({ sweep_every_f: 300, first_sweep_f: 240, zone_px: 28, seg_x: Object.freeze({ rooster: 240, pig: 320, snake: 400 }), release_f: 60 }),
   // Echoes (Mirror of Karma): the soul's own swing, turned on it. Damage and frames from weapons.ferry_pole.combo hit 1.
-  echo: Object.freeze({ hp: 60, speed: 64, reach: 40, damage: 10, rise_f: 30, recover_f: 44, cooldown_f: 50, box: Object.freeze([12, 28]) }),
+  echo: Object.freeze({ hp: 60, speed: 64, reach: 40, damage: 10, enter_f: 30, windup_ms: 500, active_f: 3, recover_f: 44, cooldown_f: 50, box: Object.freeze([12, 28]) }),
+  // the fallback Ire meter (used only when the hero's body carries no p.ire; DESIGN_LOCK run.realm_afflictions.naraka_ire)
+  ire: Object.freeze({ per_hit_taken: 12, max: 100, decay_per_s: 10, decay_delay_f: 60, stillness_decay_per_s: 40 }),
   // ending
-  unknot_f: 150, reflect_rise_f: 60, reflect_swing_f: 70, input_grace_f: 60,
+  unknot_f: 60, reflect_rise_f: 60, reflect_swing_f: 70, input_grace_f: 60, reflect_wait_f: 1800,
 });
 
 /** entity ids (the enemy system starts at 1024; the player and props stay below) */

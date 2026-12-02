@@ -836,3 +836,349 @@ One entry per agent task, newest at the bottom. Format:
 - Landed in play.js by the SHELL fixer on COMBAT's request (docs/contract-requests.md): `sh.feel.frozen()` in frozen(), `kit.heroBlink(player)` for the blink, and the room no longer runs while the boon choice is open (perf-bugs B5; verified: 720 ticks under the cards beside a Needle-Neck, hp 100 -> 100; control without cards 100 -> 30).
 - OPEN (lead): DESIGN_LOCK needs the combo_window chain note and, if wanted, `shake_trauma.finisher` 0.6 (the code is still 0.5: the lock gate rejects any difference).
 - Differs / notes: `info().shell.play.combat.stats` gained `kicks, lastKickX, lastKickY, blocks`; `info().shell.play.cfx` gained `dim, numbers, merged, hurts, dims, dusts`. DESIGN_LOCK's "3 afterimages every 3 ticks" is 2 every 4 now. No real-time or by-ear verdict on any of this; crit numbers, the vault and plunge kicks and the blocked swing against a real Bone Broker were checked in the Node rig only.
+
+## R5 · HUB STATIONS + FINALE · the five stations, evolving dialogue, the Rim Walk, the Knot and its arena, the endings (2026-12-02)
+- Files (new): src/game/hub/{data,state,stations,dialogue,memories,view,panel}.js + stations-test.html; src/game/bosses/knot/{knot,art,view,index}.js + knot-test.html
+  (data.js finished); src/game/rooms/wheel/{hub_of_the_wheel,hooks,index}.js; src/game/art/wheel/arena.js; src/game/art/hub/rim.js; tools/checks/finale.mjs.
+  (edited): src/game/rooms/hub/{hub_room,hub_hooks}.js + hub-test.html (flags lamps/links/freed/ending), src/game/art/hub/struct.js (niches by Lamp rank,
+  LIGHT_ORDER), tools/checks/hub.mjs (sections 9-13), docs/design/DESIGN_LOCK.json palettes.wheel (+ mist_silver, lamplit_stone: hub copies;
+  knot_mauve: deva shade_lilac 0-2; 96 colours with hero + ui) and src/engine/art/palette.js regenerated (tools/gen-palette.mjs).
+- Stations (DOM-free logic, every number mirrored from the lock and diffed): Wen's 8 Lamps (buy, re-light any rank for its full Merit), the 12 Links
+  (in rim order, 1 Bead + 40-400 Merit), Kaal (weapons 2-3, Aspects after Link 2 at NOT LOCKED 60/120/180 Merit, mask fitting with the lock's unlocks),
+  Tsel's 10 Vows (after the first clear, Weight <= 24), Bo's shelf (one keepsake a run; each gift unlocks the next), Yid (ledger of 12 runs, codex of
+  killers, the 12 memories). Gifts: 1 Incense = +1 relationship once per NPC per run, a Bead at 5 and 10. `runModifiers()` gives a run what the hub bought.
+- Persistence: save.js drops unknown meta keys, so the hub blob rides in meta.seenLines as 'hub~NN~' pieces (and in meta.hub once save.js keeps it:
+  request filed); round trip proven through the real createSaveStore.
+- Dialogue: 23-25 lines per NPC (Wen, Kaal, Tsel, Bo, Yid): first meeting, every boss death, the fast death, a 10-step arc (relationship; Yid on Links),
+  first clear, after the true ending, rotating barks; the three bible lines kept. 12 memories (6-7 lines). Respect scan in the check.
+- Station panel (UI kit, S9a frames): tabs per station, rank pips, costs, the memory read in the Mirror; same surface as the boon choice.
+- Ford of Lamps: niches light with Lamp ranks (7 + ranks; aggregated per bay/storey past 12 so 49 lamps stay inside the 32-light frame), the Rim Walk
+  (rows 11/15/19, reachable, 12 alcoves whose dioramas light per Link cut), a talk zone for Tsel and `station:rim` (Kaal's zone waits for the
+  dialogue swap: lines.js has no Kaal line, so it would be a dead prompt), the freed animals of light
+  perched on the Wheel's hub, the true ending's dark-out (a lamp out every 40 ticks, Wen, Kaal, Yid leave, Tsel poles away last).
+- The Knot (DOM-free sim, enemy-system surface, own hit system for checks): P1 rooster / snake / pig on a lap (front pass hittable, back pass along the
+  rim ledge), +10% to the one behind per damaging hit (cap x2), 500 ms realm-boss telegraphs; P2 ring-beast, scripted opening slam / pull / mirror then
+  weights 5/3/2 (never 3 in a row), Spoke Slam over the six lanes, the Pull (60 px/s +3% per Pull, 40 ticks in the door = rebirth), Mirror of Karma
+  (2 Echoes swinging the pole's first blow); P3 Unknotting (attacks blocked, pig = Stillness 2 s, rooster = Let Go 3 s, snake = 5 s calm with Ire 0,
+  all doors pull 40 px/s, a segment holds the soul answering it, sweeps every 300 ticks); stagger 150 dmg / 180 ticks; phase change 90 ticks with
+  'boss:phase'; the ending: release 60, clear light 120 f (#ffffff, doors stop), the Reflection; Stillness 420 f with 12 Links = true, any other input =
+  ordinary, 30 s idle = ordinary. Conveyor and pull move the body by displacement, never vx.
+- Art: Knot figures painted with the enemy Fig kit to S7-knot (8 poses x 3 animals, 12 ring rotations, rim and P3 pearl variants, animals of light,
+  Echo and Reflection recoloured from heroStill); the arena painted to S1-hub-of-the-wheel (fingers, six spokes, hazed cold beam, 12 alcoves, ledge
+  lamps by the hub's count, six dull doors, the disc).
+- Gates: `node tools/check.mjs` (see the builder's final report for the run); finale.mjs 9 checks (lock mirror, wheel counts, phase HP on real hits,
+  telegraphs measured from outside with a 100 ms control, P3 sweeps and Echo box lifetimes, AI cycles, determinism, unknotting on the real controller, endings, paint audit); hub.mjs
+  +5 (stations-data-match-lock, hub-save-roundtrip, stations-rules, hub-dialogue, hub-progress). Every one has a negative control.
+- Looked at: out/finale/knot-*-snapped.png (4x/1x beside S7 crops), out/finale/cap/{p1,p2,p3,refl}-end-final.png, out/finale/sbs-*.png
+  (`side-by-side --diff`: arena IoU 0.73 / dE 0.110; rooster 0.62 / 0.22, snake 0.60 / 0.20, pig 0.80 / 0.18, ring 0.44 / 0.20),
+  out/hubr5/{court,shore,rim,end}-end-final.png, out/hubst/{wen,rim,tseldlg}-end-final.png.
+- Differs from the references (honest): the Knot's animals are simpler and darker than S7 (rooster tail and cape banding coarse, pig head a separate
+  ball, ring rooster small); the arena has 6 doors and 6 spokes (D10) where the mood shot draws 7 and ~12 rays; the beam is paint, not volumetric;
+  no fal motion clips were made and animation is pose-to-pose painted frames, not keyed rigs; the training pit is NOT built; the hub dark-out leaves
+  the lamplit stone around a dead niche warm (only the flame and the lights go); no critic has seen any of it.
+- Round-4 style-hub, still OPEN in my files: C1 / C2 / V1 partial as R4 left them; the light-rig fold (ENGINE-SHELL request) not done; the exit rule
+  (shell). Re-measured at 7 lamps (compare.mjs, out/hubr5/cmp): shore p95 75 (ref 116), largest mass 32% DARK (R4-fix: 29% mid; ref 19% dark),
+  corners/centre 0.76 (R4-fix 0.69, ref 0.53: worse, the Rim Walk scaffold now darkens the top), value corr 0.12 / 0.17 (unchanged); court p95 112,
+  largest mass 43% mid (R4-fix reported 24% mid: not reproduced in this fixture), corr 0.41 / 0.60 (unchanged). At 30 lamps the cloister reads as one
+  warm mass (the value structure the critic asked for is a 7-lamp frame).
+- Live relight: the bake is the only place niches and alcoves are painted; stations-test.html re-bakes on every purchase (out/hubst/relight-
+  {before,after}-end-final.png: 7 -> 11 lamps); the exact sequence is in the play-scene request.
+- Contract requests filed (docs/contract-requests.md R5 HUB STATIONS + FINALE): save.js meta.hub; play.js dialogue import, station panel hosting,
+  setHubView, the true-ending hub; run director runModifiers / recordRun / freeAnimal / flags / day-49 RUN_META; hosting the Knot; audio ids.
+
+## R5 · RUN DIRECTOR + GAME FLOW · the 49-day run, reward doors, rewards, save mid-run, crossings, death payout, the ending (2026-12-02)
+- Files (owned): src/game/run/{state,systems,compose,director,room_run,door_art}.js (new; itinerary.js + templates.js from the R5 WIP kept, checked),
+  src/game/scenes/{crossing,ending}.js (new), scenes/{play,flow,title,death}.js, src/game/game.js, src/game/save.js (v2), src/game/rooms/index.js
+  (naraka + deva registered, RUN_METAS), tools/checks/run.mjs (new), tools/checks/shell.mjs (save v2, hub E-only walk).
+- The run: a descent starts a RunState with its own seed (root seed x run count). The director plans all 49 days (WIP itinerary: anchors,
+  halves, seeded draws, forks, no repeats) from each realm's RUN_META or defs, preta stands in where a realm has no room of a role (flagged).
+  A day's room is composed (calm days drop enemies, days 2-3 waves 0-1, Bright +1 wave, elite marking, roster re-roll, mirror when allowed,
+  unknown enemy types stand in) with a seed of (run, day, door) only, so a resumed day is the same room.
+- In the room (room_run.js): fight -> reward light (or the room's own `shop` / `rest:censer` / `shrine` / `mask` / `offering` trigger) ->
+  choice cards through run/systems.js (fallback until SYSTEMS registers) -> tomorrow's doors open. Doors are painted free-standing doorways
+  that glow with their reward (Bright dazzling field + threshold flare + inner-edge light, Dull soft dark-ramp haze, fixed between), a lattice
+  that lifts on open, bars over the room's side exits (entry always barred). Pull +1 per Dull day, shown right of the day counter.
+- Flow: title --resume--> room (Continue resumes the saved run); room --cross--> crossing (days 17/33/49: the realm's band, name, "Day N of
+  49") --land--> room; room --victory--> ending (clear light, reflection, record + credits) --reborn--> hub. Death pays Merit / Beads /
+  Incense / flags home and records the Echo (meta.echo; `x:echo` on that day next run); give-up pays too. Rest once per DAY on a run.
+  Round-4 opens fixed here: hub Descent Gate is E only; dialogue shows an E keycap; 24-tick talk reopen cooldown.
+- Debug: `goto('room', { day })` / `scene=room&day=N` (no room) = a run day; `cheat('day', N, k)`, `cheat('itinerary', seed?)`, warp
+  `reward` / `door0` / `door1`; `info().run` (plan, today, path, Pull, Merit, systems), `info().shell.play.run`, `shell.crossing|ending`.
+- Gates: run.mjs (calendar vs lock, 300 seeds on the game's registry + 300 on a synthetic full registry, determinism, compose, save-resume,
+  door-art, and in the browser run-day-flow, run-save-resume across a reload (a won boon day stays won, no second grant), run-rest-once,
+  cards-freeze, day-20 determinism, run-reserved: an open Bright door of every Light with zero #ffffff / soul-cyan px; each with a control).
+- Fixed after review: the door light pixels are UNLIT (MAT.FG_SILHOUETTE) and capped at each Light's highest step under luma 170, because a
+  lit or bloomed pale field snapped to #ffffff (wind, sky's pearl seam) or to the hero's #7ff6ff (water); rest healed twice (card + censer);
+  elite Merit / Bead paid on the pick (backing out farmed it); up / down doors obey the run's exit rule; draw() and zone() allocate nothing.
+- Side by side with S8 #18 / #19 (out/r5-run/sbs-bright.png, sbs-dull.png): IoU 0.42 / 0.39. The reference's bright door is a gold field
+  with radiating rays and a much smaller frame; ours is coloured by the reward's Light, has a tiled cap, and (after the reserved-hue fix) its
+  field reads as a flat lit panel rather than a dazzle; rays are faint. The reference dull door is an unlit brown panel; ours keeps the
+  bible's soft dark glow.
+- Looked at: door sheet (out/r5-run/doors-lit.png), run days 5/8/12/13 with the reward light, cards and fork doors, the crossing into
+  Naraka, the ending, the death payout line.
+- Differs / open: boons from the fallback carry no combat effect until SYSTEMS registers; Echo actor not built (record + event only); every
+  boss day and the Knot are fight-room stand-ins until bosses export their rooms; the bright opening shows the renderer's diagonal dither;
+  door frames can sink into busy stalls behind them; no wheel realm rooms; Pull is not yet read by the Knot.
+
+## R5 · HERO ANIMATOR · findable hero, vault over the planted pole, Twin Sickle-Moons + Millstone, six masks, skills, quiet verbs (2026-12-02)
+- Files (owned): src/game/player/hero/{rig,poses,clips,puppet,index}.js, src/game/hero_view.js, src/engine/anim/rig.js, tools/checks/hero.mjs,
+  tools/checks/_hero_find.mjs (new, DOM-free findability measure; '_' so check.mjs does not run it alone), tools/fixtures/hero-test.html; refs/motion/*/*.clean.json rewritten by
+  `hero.mjs --write-clean` (new: vault/vault_r5, sickle_moons, millstone, swap_strike, skills, quiet). Scratch (viewers, crops): the session scratchpad.
+- Findability (fresh-observer M1 3/10, characters 1, LOCK 6.4): the hood is a back-swept cone (S4a #3: peak behind the crown, brim over the mask;
+  neck 1 px shorter, shoulders under the hood) and its tip lags; the cloak's back / top edge is lit hero_ink 3 with emissive 0.32 (engine rig.js
+  `rimBack`), so it survives the renderer's hero light clamp; a 1 px soul-cyan lining down the cloak's front edge is lit by the heart (`lining`
+  part); the heart is a 3 x 3 heart shape; the pole's striking end is a 2-3 px iron cap (motion 5 / ENGINE-SHELL request); the scarf hangs down and
+  back at rest (S4a) and streams on speed instead of being held out level. Gate `hero-findable` (browser, 6 spots: hub spawn, hub quay,
+  lantern_street, ash_stair, incense_garden, test): silhouette ring out-contrasted on 96-99%, 77-296 px under the ring, 74-118 px over it or
+  soul-cyan; control = the hero repainted in its ring's median (wall) tone fails in all 6.
+- Secondary motion (motion 4/10): softer lag springs (zeta 0.42 -> 0.3, hem / hood weights up). `hero-secondary`: stop / jump / turn move the scarf tip
+  29 px, the back hem corner 13 px, the hood tip 10 px relative to the body (lag-held control 0 px).
+- Vault (motion 14): the tip plants on the floor 15 px ahead on clip tick 3 and is held there (puppet `plantAt`, unquantised, the shaft slides
+  through the hand) through the push-off and the new 8-tick `vault_swing` over it, then lets go into vault_fly. `vault-plant`: tip spread 1.4 px
+  for 8 ticks while the body rises 26 px; no-plant control 78 px.
+- Death collapse: visible (COMBAT's deathKneelF 58 landed in R4-fix); `death-collapse` gates the fold before the dissolve; request to the run
+  director to keep it.
+- New clips (53 in all): sk1-sk5, sk_air, crescent (Twin Sickle-Moons: a blade in each hand, hits alternate hands, the finisher crosses both,
+  the throw empties the hands while `body.throwLive`); ml1, ml2, ml_air, grind (Millstone: a stone disc face-on on a long haft, two hands, carried
+  over the shoulder outside its own strings); swap_strike (2,2,3,3,4,6); skill_lamp, skill_mimic, skill_gaff, skill_gore, skill_stoop,
+  skill_stoop_dive, skill_lotus (body.skillId / skillPhase pick them); let_go (6,6,6,6 loop); idle_fidget (6 frames / 60, after 360 idle ticks);
+  resurface (8 frames / 60, `hero.cue('resurface')`); vault_swing. Six masks as worn (S4d #1-6: Ox horns + muzzle, Lamp bowl + flame, Monkey brow
+  + muzzle, Hawk beak, Lotus petals, Fisher hook) drawn over the bone mask from `body.masks[body.maskActive]`. Timing from weapons.js / DESIGN_LOCK.
+- Engine (src/engine/anim/rig.js, opt-in): part flags `rimBack`, `soulEdge` (two-pass edge light), stamp `nudge`, rasterize `show` (draw a part that is
+  hidden by default: the worn weapon / mask).
+- Gates: hero.mjs all PASS, new `strings-on-arc` (worst 16 deg on the millstone's linear keys), `hero-weapons-masks`, `vault-plant`,
+  `hero-states-r5`, `hero-secondary`, `death-collapse`, `hero-findable`, each with a failing control; `clip-timing` now also holds swap_strike,
+  let_go, idle_fidget, resurface to DESIGN_LOCK. Full `node tools/check.mjs` (out/r5-hero/check-r5.log): 21 of 24 files PASS incl.
+  hero, anim, combat, slice, shell, envframe; FAIL deva.mjs (600 s timeout), naraka.mjs (naraka-reserved / naraka-findable in naraka rooms: other
+  builders' work in progress), r4fix.mjs (hero-ink control, transient while the renderer files were being edited: rerun alone PASS, cloak 25, rim
+  105-110 px, control 29-42 / 0-9 px). After the last edit: `node tools/check.mjs hero anim combat systems` 4 of 4 PASS.
+- Looked at: zoomed albedo + dark-room preview of idle / run / apex beside S4a #3 (IoU 0.46 -> 0.48, colour diff 19% -> 17%); every new strip
+  (out/hero/strip-g..k) beside its S4b / S4d crop; the six masks at 16x beside S4d #1-6; the six findability crops (`hero.mjs --find-crops` ->
+  out/hero/find-*.png); the fixture (`?state=sk5&mask=ox`).
+- No fal.ai spend: the motion-reference clips were not generated; the new strings are hand-keyed from S4b / S4d and the R2c critiques' rules.
+- Differs from the references: the idle is still squatter than S4a #3 (the reference cloak is a wider, lighter A-line; ours is clamped to ink by the
+  renderer); the lining is an addition no sheet shows; the masks are 3-6 px features at game scale (S4d draws heads 2x); the millstone reads as a
+  stone ball on a long haft; sickle hands cannot reach the 26 px arc tip (IK clamps; reach within 9 px). No critic or player has seen any of this.
+
+## R5 · NARAKA environment (realm II: The Burning and the Freezing, rooms + art)
+
+- Files (all mine): src/game/art/naraka/{kit,far,hot,cold,fg,dress,runtime,pieces,index}.js + dev/{compose,sheet}.mjs + dev/naraka-test.html;
+  src/game/rooms/naraka/{index,grid,foundry_floor,crucible_chain,breaking_floor,ice_plain,hot_spring,wardens_kitchen}.js;
+  tools/checks/naraka.mjs. The R5-WIP kit.js / far.js were read, rendered and kept (crevice noise calmed, a `splay` pose, uplit feet,
+  tone ladders fixed: ash and iron interleave in near-equal pairs, so a lit step is now a full band away).
+- Six room templates (format v1, house pattern of rooms/preta + art/preta: 7 planes, far planes at final values, light rig in the room):
+  `foundry_floor` hot combat 56x23 (S1-foundry-floor: edge-on grate catwalk over a crusted slag river with hot pools, the great furnace
+  with a 2 s pulsing shadow-casting mouth, brick stacks, a crucible pouring into the slag channel you must jump, the ingot stack the
+  Ox-Skull Warden stuns on, a cool shaft through a ceiling crack); `crucible_chain` hot vertical 40x46 (climb on crucibles hung from
+  chains over a slag pool under the furnace; a pour falls the whole height); `breaking_floor` both / transition 40x46 (day 24: the hot
+  hall's iron floor with molten cracks breaks, drips fall into Utpala: lobed lotus-ice walls with coral-cracked sinners, the frozen crowd,
+  the Coil, mirror-ice floor); `ice_plain` cold combat 60x23 (S1-ice-plain: colossal ice pillars with splayed sinners, rock outcrops
+  under frost ledges, three braziers, the moon through two roof openings); `hot_spring` cold rest 40x23 (`rest:censer` over a steaming
+  spring sunk under a stone slab: water below the walkway, LOCK 5.4); `wardens_kitchen` cold shop 40x23 (`shop` at the cauldron, ice-cut
+  shelves with pots grouped unevenly, braziers). Doors chain in that order and close the loop. Enemy waves use ox_skull_warden,
+  linewright, lotus_penitent (cold half only).
+- SIZES differ from DESIGN_LOCK: crucible_chain 28x46 -> 40x46, hot_spring and wardens_kitchen 32x23 -> 40x23 (parseRoom's 40-tile
+  minimum, ROOM_RULES.minW). Lead: either change the lock or the rule.
+- Signature effects: heat shimmer (renderer.shimmer, view-culled, <= 8 per frame) over slag, pours and furnace mouths; translucent ice:
+  sinners painted inside the ice whose coral cracks (recorded at bake as GLYPH runs) brighten under a sweeping band at runtime (the
+  caustic cookie the renderer lacks: contract request), mirror ice (WATER pixels in floor faces). Runtime also: furnace pulse, pours with
+  splash sparks, embers off slag, steam from vents and the spring, slag drips from the broken floor, swinging crucibles (verlet), four-frame
+  brazier flames with flickering shadow-casting warm lights, frost motes.
+- RUN_META exported (kind, half, entry/exits, doorSpots, rewardSpot per template); `MOOD_CAMS` (the framings checks and critics capture);
+  `warmZonesOf(def)` for whoever builds Frost.
+- Gate: tools/checks/naraka.mjs, 12 checks, each with a control that must fail: rooms-valid, run-meta (+ stand-in count over 50 seeds,
+  guarded import), bake-determinism, planes, palette (96-colour naraka set, no #000000, no colour in the soul-cyan band), light-budget,
+  frame (FG 8-15 %, far >= 18 %, back <= 40 % at every mood camera), runtime replay, dom-free, and two RENDERED-frame checks through the
+  fixture (swiftshader): reserved (0 soul-cyan-band and 0 #ffffff px outside the hero, which caught #ffffff frost caps under the cold key
+  and bloom: caps now stop at frost 2) and findable (at every reachable floor spot in view, the backdrop or the floor lip is >= 2 value
+  steps over hero_ink 1 at 75 % of spots, the lip >= 1 step at 60 %; control: the same frames with lights off and a dimmed grade fail).
+- Compared beside the S1 mood shots (tools/review/compare.mjs, hero at the framing): foundry_floor west value corr 8/40 px 0.45 / 0.67
+  (p50 42 vs 38); ice_plain 0.53 / 0.60 (p50 102 vs 106); breaking_floor framing 0.44 / 0.62. Boards in out/naraka/cmp, captures in
+  out/naraka/cap.
+
+## R5 · DEVA ENEMY + BOSS · Gilded Sentinel, Halo Singer, Garland Swarm, Moha the Sleeping Sovereign and the Throne of Sweet Sleep (2026-12-02)
+- Files (all new; nothing outside this list was edited): src/game/enemies/deva/{data,entity,fx,hazards,gilded_sentinel,halo_singer,garland_swarm,
+  index}.js, src/game/enemies/deva/art/{index,sentinel,singer,garland}.js, src/game/bosses/moha/{data,fight,art,view,dreams,arena}.js,
+  tools/checks/deva_foes.mjs, tools/fixtures/deva-foes.html. The R5 WIP left nothing in these paths. (This entry was appended once before and lost
+  when another writer replaced the file from a stale copy; several other R5 entries above it went the same way.)
+- Seam: `attachDeva(enemies)` decorates the shared enemy system object (spawn / spawnFromRoom / reset / update / submit / afterResolve / lights /
+  draw / killAll / digest each call what they wrap); `DevaEnemy` re-inits the base Enemy with deva rows (as NarakaEnemy does), swaps sys.fx to a
+  deva pool (gold leaf, petals, pearl motes) for its own tick and hits, and calls `beh.always(e, world)` every tick in every state. Deva art
+  registers through `registerEnemyArt` (never imported by enemies/index.js, so enemies.mjs keeps judging preta art on preta ramps).
+- Enemies (numbers mirrored from DESIGN_LOCK; builder tuning in DEVA_TUNING, NOT LOCKED): the Sentinel advances, glints 6 f and holds its guard 50 f
+  (telegraph on the guard's first tick), turns every FRONTAL blow while it walks / watches / guards (0 damage, parry_clang) into a 20-damage counter
+  slash whose box never comes before 21 ticks after that telegraph; it turns 22 ticks late (its back is a window); 30 f open recovery; below 50 %
+  the gold has peeled (every clip has a `_p` twin) and it takes x1.5. The Singer hovers 160 px out and above, raises its hoop 600 ms (hoop + hands
+  rimmed, a 1 px wrath outline grows round the hoop), then a song ring grows 2 px/f with a 64 deg gap on its facing side tilted 24 deg up (a hero
+  standing still is hit; a jump or dash into the gap passes); rings stack and are culled to the room; a plunge Grounds it (falls, lies 90 f). The
+  Swarm is twelve flowers in one body (a flock sim, drawn flower by flower, joined by 1 px stems): the petals turn toward the hero (0.35 s), the
+  flock lunges; a touch deals 4 and emits `x:drowsy` (20); every dash through scatters it 120 f and kills 3 flowers; `statusMult.burn` 2.
+- Moha (fight.js): seated asleep in P1 (Golden Orb: a slow homing orb growing 3 -> 12 px; Snore: the belly swells, a lilac fog wave rolls both ways
+  along the floor, +40 drowsiness unless in Stillness; Dreams: three dream-copies of the realm I enemies spawn as real enemies re-toned to lilac
+  haze, each killed deals 6 % = 228). P2 at 66 %: the mask cracks, a boar snout pushes through, he comes down as the boar (Waking Charge: hoof
+  scrape 750 ms, a full-room charge to the wall, 40 f stunned there; the head box reaches the dais's top tread, the ledges at y 208 are the dodge);
+  the key light sets gold -> lilac over 60 s and the sun disc sinks behind the far planes. P3 at 33 %: darkness (lamps out, sky covered, ambient
+  dropped), a near-black boar lit by a thin BROKEN gold ring that fades with his HP; Hunt (333 ms floored to 21 t: ear twitch + head drop, a charge
+  at the heart-light, or at the last noise while the hero holds Stillness; hits within 30 f of Stillness deal x2). Phase changes 90 f,
+  invulnerable, damage clamped on the line (one blow never skips a phase); stagger rule 320 damage in 180 f -> 96 f stagger (x1.25), then 300 f
+  immune; picker = scripted opening per phase (orb, snore, dreams / charge / hunt), then weighted on its own stream, never three in a row, never
+  Dreams while a dream lives. Defeat: kill, a sigh, the boar shrinks to a sleeping piglet of light that rises out of the frame, `x:boss-freed`
+  ('pig', ...), `done`. HUD hook: `bar()` and the events `x:boss-intro`, `x:boss-hp`, `boss:phase`.
+- Art (art.js, three ramps each, LOCK 1.6): the sleeper (rose robe, gold mask + a low diadem with upswept roof-curl tips and a rose stone, ivory
+  hands, a collar of wilting roses: no ermine, no Western crown, no throne in the figure), the boar (umber hide, rose robe with a gold border,
+  gilded tusks), the dark boar (umber 0-1 + the emissive ring), the piglet (pearl + dusk haze). Frames face right and are flipped to face the hero.
+- Arena (arena.js, 40 x 23, kind 'boss', boss 'moha') on S1-throne_game with the INDEX / D10 fixes: a deva-palace throne (pavilion crest with
+  upswept eaves, cloud-curl panel and finials, lotus-petal plinth, rose cushion, wilting rose / lilac garlands), its long cast shadow across the dais
+  (the sheet's stray block is not copied), edge-on marble floor with a double gold inlay and a sky-pool WATER strip, one-way dais treads and
+  marble ledges, halo lamps on stands (flames at runtime, real warm lights), the violet pool uplight (cool), gold-roofed pavilions and far pagodas
+  in the haze, the drapery frame (14.8 %) with tasselled cords. The sky is calm ordered-dither bands (env.look: no far squash, no air lift, no
+  open-sky shafts or dust; grade neutral). Runtime: gold leaf falling, the setting sun, the Hunt's darkness, read from `room.boss`.
+- Gates: `node tools/checks/deva_foes.mjs` 15/15 PASS (13 s; `--no-browser` skips the last), each with a failing control: deva + Moha lock mirrors
+  and prose numbers; AI cycles in the sim (control: a frozen behaviour); every verb and weakness (parry / counter / back / recovery / peel, ring
+  growth + gap, Grounded, Lull + drowsiness, every dash scatters and kills 3, dead flowers fall; controls: no parry, the flock hook off);
+  telegraph minimums measured from outside incl. a blow on the guard's first tick and every Moha attack (controls: zero-telegraph counter 2 t,
+  unfloored Moha 20 t); phases exactly at 2508 / 1254, a 3000 blow stops on the line, invulnerable change, stagger, dreams 3 x 228, sunset,
+  darkness, Stillness x2 + lost target, the charge reaches the dais top but not the ledges, defeat + the freed pig, picker without triples
+  (controls: unclamped fight skips phase 2, rule off makes triples); determinism (control: another seed); palette / ramps / rims / sizes (control:
+  a planted wrath pixel); art determinism; dream tone; S6-deva silhouette IoU per crop (each highest on its own); the arena (frame 8-15 %, deva
+  ramps only, warm + cool; control: a half-screen curtain); RENDERED finals in the browser (arena P1-P3 + a live fight: 0 soul-cyan, 0 #ffffff
+  outside the hero; controls: hero unmasked, planted white). That gate caught white on the lamp flames, the ledge / tread lips (ivory step 5 in
+  the play layer, now step 4), spent song rings and the piglet; all fixed.
+- LOOKED at: strips 4x / 1x beside the crops (out/deva-foes/sheets/*-strips-{albedo,snapped}.png), side-by-side --diff (out/deva-foes/sbs: sentinel
+  idle IoU 0.59, attack 0.41, singer idle 0.53, garland idle 0.44, Moha seated 0.71 (crop includes the throne), scrape 0.62, hunt 0.57, piglet
+  0.59), fixture captures (--strict, out/deva-foes/cap: strips of each foe + peeled, boss clips, arena P1/P2/P3, a live fight). Sizes: sentinel 59
+  (56), singer body 26 (28), garland flock 46x32 (40x24), boar 129x87 (120x96). No fal spend (motion hand-keyed).
+- Not wired into the game: play.js / rooms/index.js / the deva RUN_META (requests in contract-requests.md, R5 DEVA enemy + boss builder). Honest
+  gaps: the boss art is below the S7 sheet (the sleeper's robe is round balloon masses, the boar's legs are capsules, the wake is three keys); the
+  Sentinel reads gold-heavy next to the sheet's rose-and-ivory lamellar and its peeled look is subtle; wilted Garland flowers read as dark blobs;
+  dreams are re-toned, not translucent. For the lead: the ledges are a complete dodge for the P2 / P3 charges (the lock gives P2 and P3 one attack
+  each), so a hero can wait there; the integrator must call `boss.dispose()` on room exit (it unhooks its 'kill' listener); the song rings'
+  particle cost was not measured in the full game.
+- Full game: the integrator's rooms/index.js already imports realm II (`RUN_METAS.naraka`); `index.html?scene=room&day=17|24|25|30`
+  boots foundry_floor / breaking_floor / ice_plain / wardens_kitchen with the real hero and the naraka enemies, `--strict` capture, no
+  page errors (out/naraka/cap/game-contact.png).
+- `node tools/check.mjs`: 24 of 25 PASS; run.mjs `run-reserved` FAILS on #ffffff inside the run director's Bright-doorway boxes on preta
+  days 3, 4, 5, 12 and on day 26 (ash_stair, a preta stand-in): not a naraka room, not my files.
+- Still differs from the references: the hot rooms' far smoke is flatter and greyer than S1-foundry-floor's warm haze, and the river is
+  wider and busier; the cold rooms' far haze is large soft shapes with little structure and their back-plane ice is bluer and blockier
+  than S1-ice-plain's pale pillars; the Coil reads as a scaled arc, not yet a serpent with an eye; the frozen crowd is small; the caustic
+  is a crack-glow sweep, not a light cookie; braziers' warm light rings on pale ice band visibly. No critic or player has seen any of it.
+
+## R5 · PRETA BOSS + ROOMS · the Mother of Hunger and Mother's Larder, three new preta templates, the R4 style-preta leftovers (2026-12-02)
+- Boss (src/game/bosses/mother_of_hunger/: data.js, brain.js, art.js, view.js, index.js; dev/sheet.mjs, dev/strip.mjs). Numbers mirror DESIGN_LOCK
+  `bosses.mother_of_hunger` (hp 1800, phases 100-66 / 66-33 / 33-0, every attack's telegraph_ms and damage, transition 90 f); builder numbers are
+  TUNING, NOT LOCKED. Only the head (120 x 100) and hands (64 x 80) are actors; her belly is the arena's far set piece. P1 Hand Slam (the hand
+  rises over the hero, its floor shadow grows 667 ms, aim locks at 70 %, slams, stays planted 40 f to be punished), Gulp Vortex (the head sinks to
+  the floor on the far side, mouth wind-up rimmed, pulls 60 px/s for 90 f, Joss motes slide to her lips and heal 1 % each), Coin Rain (12 spots
+  shimmer on the roof, coins fall and land as Joss motes the hero can pick up before she gulps them). P2: she tears the offering bell down in
+  the transition; Bell Drop (carried over the hero, shadow, drop, two ground waves to jump), Furnace Arc (the belly's cracks turn wrath in the
+  wind-up only, 7 embers arc out and burn where they land, far side to near side), Gorge (she swallows one of the four offering lanterns: the
+  room, its lantern strings included, drops to the heart-light for 8 s). P3 Starving: the room drops to lamplight, her eyes are the light,
+  Starving Bites (3 floor bulges rimmed in the wind-up, jaws rise), the Endless Gulp pull 40 px/s; Let Go 50 Joss (or all you carry) stops her
+  2 s at x1.5: the arena runtime counts SYSTEMS' 'x:let-go' drops and hands them to the counter. Weighted picker with a scripted opening per
+  phase and no third repeat; stagger rule (110 damage inside a 150 f window: 110 f on the floor at x1.25, then immune 420 f); phases
+  monotonic (a Gulp heal never reverts one). Defeat per the lock: the brass rooster bursts out and flies up-right toward the Wheel, head and
+  hands dissolve to pearl, the belly banks to embers, a small starved preta of pearl light kneels, eats one offered grain and lets go as light
+  ('kill', then mode 'gone'). Events: 'telegraph' with the audio director's mother_* ids, 'boss:phase' (id, phase, hp, max), 'x:boss' (kind,
+  id, a, b: the Coil's and the Knot's shape: start / hp / defeat, plus stagger / letgo / rooster / freed). Wrath magenta only in rim variants
+  shown in wind-ups and live strikes.
+- Art against S7-mother: head in profile (sculpted height field, ember eye at rest, dropped jaw, a few 1 px strands), the hand ends in a
+  forearm fading into shadow (no stump), the belly is stretched skin (folds that follow the dome, ribs arcing from a sternum line, a pinched
+  navel, ember seams low down: no starburst, no gradient egg, no boulder), a brass rooster, a starved pearl preta with a grain (not the
+  sheet's bedsheet ghost). Side-by-side vs the crops (out/mother/sbs-*.png): head IoU 0.39 (the crop holds a long hanging neck the 120 x 100
+  box cannot), gape 0.47, hand 0.31. Sheets: out/mother/mother-sheet-{1x,4x}.png, mother-pieces-*.png, belly-2x.png; Node fight strip with the
+  shared-hit seam: out/mother/fight-strip-1100.png; real renderer: out/r5-preta/v3/larder-p1-strip.png, out/r5-preta/fx/contact.png (P2, the
+  Gorge dark, P3, the defeat, through the preta fixture's new `bossHurt(n)`).
+- Arena (src/game/rooms/preta/mothers_larder.js): 40 x 23, camera locked, composed on S1-mothers-larder: the belly fills the back plane between
+  two skull shelves (the second level), the bell on its chain, red lanterns on catenaries, offerings at her base, a cold ray from a grate upper
+  left onto the entry, haze in the upper corners. The runtime (`larderRuntime`) = the preta runtime + the boss + her light over the room.
+  WIRING NOT DONE in play.js (not mine): she runs in a fallback that hurts the hero through its own onHit and takes the pole's swings
+  through 'x:swing' (a swing lands: damage number 6 on the planted hand, out/r5-preta/v6/larder-hit2-final.png); the generic `rt.combat` seam
+  is filed (docs/contract-requests.md "R5 · PRETA BOSS + ROOMS -> INTEGRATOR"). Without it the play scene sees no waves in the larder, so the
+  room counts as clear (doors open) on its first tick.
+- New preta templates (rooms/preta/): mirage_fountain_court (combat 48 x 23, S1-preta-miragefountain: three dry fountains, the Craving's
+  mirage pools in the runtime: water-shimmer from > 64 px, slag 8 / 0.5 s or true water +5 in Stillness up close, exactly half true by rank),
+  bone_market (vertical 40 x 46: a market stacked up an ossuary shaft, landings with stalls, two smoke vents that lift 6 tiles (ridden:
+  out/r5-preta/v6/market2-vent-strip.png), side frame columns), shrine_hall.js -> preta_light_shrine and preta_mask_hall (one vaulted hall, a
+  floor-standing altar under the cold ray with trigger 'shrine' / 'mask', walkable flat; the mask hall's rack of the six past-life masks stands
+  behind it). New painters art/preta/hall.js (altar, mask, maskWall, vent), runtime 'vent' and 'pool', fg 'fgside'. rooms/preta/index.js:
+  PRETA_ROOMS (8), PRETA_ALL, RUN_META (8 templates: combat / vertical / traversal / rest / light_shrine / mask_hall / boss); PRETA_SET (the R4
+  loop r4fix walks) unchanged. Size notes for the lead: light_shrine / mask_hall are 40 wide (the lock's 30 / 32 are under the format
+  minimum); bone_market is the lock's ossuary_stack widened to 40.
+- R4 style-preta leftovers (real game, nohud god seed 7, compare.mjs, before -> after): filled west 75.9 -> 78.9, east 79.0 -> 81.0, ash 72.4 ->
+  77.0 (Ash Stair target >= 72: met), garden 63.2 -> 69.9 (>= 82: NOT met); mid band west 23.1 -> 23.0, east 25.5 -> 25.4, ash 20.3 -> 22.9,
+  garden 15.7 -> 21.4 (30 +/- 3: NOT met). How: FAR1 bodies and the mist banks one teal step down, smoke ribbons inside the haze banks, a
+  hairline crack or pock in about half the dressed stones, the garden gains the mid stall row, far strings and a skull stack. Tried and
+  backed out: dropping the haze to teal 2 lifted the mid band to 25-30 % but fused 15-24 % of the FAR1 silhouette edges into the haze (the R4
+  'planes separate by outline only' finding); the haze stays >= teal 3 and FAR1's lit step stays under it (fused edges above the mist 0-1.7 %).
+- Hero findability in the new rooms (cloak luma 25): backdrop median 54-69, p25 36-54 (the court's darkest quarter is one step, not two).
+- Gates: tools/checks/preta.mjs covers all 8 rooms (validity + RUN_META, determinism, planes, palette, light budget, shafts, frame, runtime); new
+  tools/checks/preta_boss.mjs (11 checks with failing controls: lock mirror, prose numbers, telegraphs measured to the first live box, rim
+  discipline, phases on the crossing hit + monotonic, AI cycles over a whole fight, Let Go, determinism, art palette, arena, rendered R5 frames
+  free of soul-cyan and #ffffff). Full `node tools/check.mjs`: 24 of 25 (naraka.mjs red: the naraka fixture page throws "Unexpected token
+  'export'", another builder's file mid-change). Fixed on the way: #ffffff from the mask wall's lamp, the dissolve's pearl rows and the small
+  preta; an `altar` marker's `kind` param overwrote the decor kind (now `form`); a dais tile that would have stopped the walk.
+- Open / not done: play.js wiring and a HUD boss bar (requests filed); no cheat reaches her later phases in the real game (the preta fixture,
+  the Node strip and the checks do); the R4 light rig still holds preta entries (RENDER's fold request, not taken); no fal motion references
+  (head and hands are hand-keyed tweens with eased strikes); the face reads more skull than the sheet's gaunt skin; Pawn Shop of Bones,
+  Grate Well, Mouth Market, Bell Cistern and Offering Hall are not built (shop day 14 falls back to rest).
+
+## R5 · NARAKA ENEMY + BOSS · Ox-Skull Warden, Linewright, Lotus Penitent, the Divided Coil and the Coil Chamber (entry RE-ADDED by the INTEGRATOR from the builder's report; the original was lost when CHANGELOG.md was overwritten from a stale copy)
+- Files: src/game/enemies/naraka/{system,view,entity,hazards,lotus_penitent,linewright,ox_skull_warden,data,fx}.js, enemies/naraka/art/*,
+  src/game/bosses/divided_coil/{data,coil,art,view,arena}.js, tools/checks/naraka_foes.mjs, tools/fixtures/naraka-foes.html.
+- `createNarakaEnemySystem(opts)` is a superset of the realm I system (same options, same object) adding the three naraka enemies, their hazards
+  (lines, petals / shards, burning ground, ice slick, frost), the Coil (six moves, phases at 66 / 33 %, stagger, scales, walls in phase 2,
+  `bossBar()`, `x:boss` / `boss:phase`). Gate naraka_foes.mjs 11/11 with controls. No fal spend.
+- Open (builder's words): Lotus face featureless, Ox head pitched low, Coil wind-up head boxy (IoU 0.60), ring beaded, Coil Chamber's two far
+  planes meet at a painted seam.
+
+## R5 · DEVA environment · realm III, the Gilded Wilt: six rooms and the art kit (entry RE-ADDED by the INTEGRATOR from the builder's report)
+- Files: src/game/art/deva/{kit,far,pieces,dress,runtime,index}.js + dev/*, src/game/rooms/deva/{index,grid,terrace_garden,sky_pool,bell_tower,
+  gate_of_dusk,bazaar_of_nectar,sleeping_chamber}.js, tools/checks/deva.mjs (13/13 with controls).
+- Gate of Dusk sets the sun as the hero crosses (8 sky stages, renderer.setSun); petals, gold leaf, mirror pools, a swinging gilt lamp, halo
+  lamps; hazards (sleep pollen, falling heads, sunbeam lines) emit `x:room-hazard` / `x:affliction` (wired by the integrator this round).
+- Open: play band reads lilac-cool (warm share 42 % vs 75 % in S1), the sleeping face is soft, trees repeat one dome, pool reflections noisy.
+
+## R5 · SYSTEMS · boons, statuses, masks, weapons 2 and 3, afflictions, currencies, the Echo (entry RE-ADDED by the INTEGRATOR from the builder's report)
+- Files: src/game/systems/{status,boons,masks,afflictions,currencies,echo,runtime,index,data,mods}.js, src/game/player/{combat,controller,tuning}.js,
+  src/game/combat/{index,weapons,joss,target,health}.js, src/game/fx/{status,fx}.js, tools/checks/systems.mjs (17/17), combat.mjs,
+  tools/fixtures/combat-test.html.
+- One modifier record rebuilt in a fixed order (lamps, links, keepsake, boons, vows); all 24 boons, 5 statuses, 6 masks with swap (300 f) and
+  skills, the Sickle-Moons and the Millstone, Craving / Ire / Frost / Drowsiness, shop / heal / mask offers in the run director's shape.
+- Open: Resonance marker does not match S8 (IoU 0.17); enemies do not yet honour status-only hits, Chill slow, holds, Weight poise, Ire revives.
+
+## R5 · AUDIO DIRECTOR + RENDER polish · 279 synthesised recipes, 8 music beds, heartbeat, adaptive combat layer, q=high shadows (entry RE-ADDED by the INTEGRATOR from the builder's report)
+- Files: src/engine/audio/{audio,synth,sfx_families,loop,tracks}.js, assets/audio/music/* + build-music.mjs + README.md,
+  src/engine/render/{renderer,shaders,look}.js, tools/checks/audio.mjs (21/21), render.mjs, tools/fixtures/audio-test.html.
+- Beds from google/lyria-3.5 through tools/fal.mjs ($0.80), cut to whole-bar loops, -20 LUFS, Ogg Opus + AAC; sample-exact loops with tail
+  crossfades. Hero pixels snap inside their own hero ramp (navy-cloak fix). `renderer.prepareRoom` splits setRoom.
+- Open: nobody has listened; combat layer is a drone, not stems; the light rig is not folded.
+
+## R5 · INTEGRATOR · the whole game wired: three realms, four bosses, the 49-day run, stations, both endings (2026-12-02)
+- Files (owned): src/game/scenes/play.js (wiring), src/game/scenes/boss_host.js (new), src/game/rooms/index.js, src/main.js. Marked one-line
+  fixes elsewhere ("INTEGRATOR R5"): src/game/game.js (registerSystems, hub run modifiers + startRun, ledger, ending kind, cheats
+  boss-hurt / boss-phase / knot-release / meta, stale music / hud:run stubs), src/game/save.js (meta.hub), src/game/rooms/hub/hub_room.js
+  (Kaal's talk zone). Docs: ARCHITECTURE §13, HARNESS (option flag, cheats, q=high), contract-requests (every R5 entry answered).
+- Wired: naraka enemy system + deva layer in every room (knows() so compose stands nothing in); one boss host for the Mother (rt.combat), the
+  Coil (enemy system), Moha and the Knot, with one boss bar; doors / reward wait for the boss; `x:boss-down` frees the realm animal at the
+  Wheel and sets coil_killed; Knot endings: ordinary -> ending -> hub (Bo's clear line), true -> ending -> hub dark-out (input locked until the
+  runtime says done, then relit), rebirth -> death flow. Boss days resumed after the win come back with the boss gone. Systems:
+  enterRoom / setWeapon / setSystems / startRun from the hub's Lamps, Links, keepsake, Vows, loadout. Hub: stations.js dialogue, a second
+  Interact opens the NPC's station, the Rim Walk's Links, live relight after a purchase. Deva hazards and drowsiness; audio setHeart and
+  the cold-half bed; lavender heart pool on the cold half; resurface cue on rebirth; prompt kept on screen.
+- Hub -> run verified: Steady Flame 3 + Fortune 2 bought, the Twin Sickle-Moons unlocked and chosen at Kaal, gate with E -> day 2 with max HP 130, 50 Joss, the sickle clips in hand. src/game/run/state.js sanitizeRun now keeps keepsake / vows / breaths / rerolls across Continue (marked fix).
+- Fixed on the way: the station panel's `open` is both a getter and a method (the method wins), so `panel.open` was always truthy and froze
+  every room; hosted through `isOpen()`. Moha's dream copies were named "a Bone Broker's coin" on the death screen.
+- Verified (out/r5-int/): every run day 2-48 boots and clears in the full game (both doors where a fork exists); each boss to defeat (cheat
+  damage) and with real swings (all four lose HP to the pole: Mother 1800->1738, Coil 2800->2718 with 7 hits by a bot that chases the exposed head, Moha 3800->3210, Knot 5400->5266); death
+  screen names each boss; rewards mask / elite / union / rest / heal shrine / shop / antechamber / heal / offering / boon all apply and the
+  boons show in the next room's systems record; won boss days 16 / 32 / 48 resume clean; both endings played to the hub; a descent after the
+  true ending works.
+- Gates on the final tree: `node tools/check.mjs` all 25 files pass (out/r5-int/check-final.log); `tools/determinism.mjs` PASS for scene=hub,
+  Lantern Street, day 32 (Coil) and day 49 (Knot); the strict scripted playthrough (out/r5-int/playthrough-script.txt: title -> hub -> Bo's
+  line -> walk to the gate -> E -> dive -> Lantern Street -> telegraph + combo strips -> bitten -> death -> rebirth, Bo's line) exits 0 with no
+  page errors, 27 PNGs byte-identical over two runs; Metal perf in Lantern Street combat 60 fps, 840/840 ticks, sim 0.17 ms, render 0.46 ms
+  (load ~40); day 32 60 fps (0.10 / 0.37 ms), day 48 60 fps (0.16 / 0.52 ms).
+- Not done: the Echo is not spawned; door switch still one frame (RENDER's staging request); slick-ice friction and slag 25 + knockback; ice
+  caustic cookie; status effects on realm I enemies; the ending scene's text does not tell the true ending from the ordinary one.
+- NOT LOCKED numbers added: cold-half heart pool 0xb8b0d0.

@@ -23,8 +23,9 @@
 //   play: stall { w, hi, lo, dir, counter, goods, swags } · bridge { w, floor, posts } · pole { base, arm }
 //         · grate { w, h } · jars { n } · table { collapsed } · gate { w, h, posts } · hangplat { w, top }
 //   front: ash { w, h } · wisp { len, dir, amp, rise } · mirage { w }
-//   fg (layer px): fgpot { s, lid, pot: 'jar' | 'round' | 'broken' | 'bowls' | 'post' } · fgrope { pts } · fgquiet { w } · fgmass { w, d }
-//   runtime (see runtime.js): string · lantern · censer
+//   fg (layer px): fgside { w, h, side } (R5) · fgpot { s, lid, pot: 'jar' | 'round' | 'broken' | 'bowls' | 'post' } · fgrope { pts } · fgquiet { w } · fgmass { w, d }
+//   R5 (hall.js): play altar { w, kind } · back maskwall { cols, rows } · play vent { w }
+//   runtime (see runtime.js): string · lantern · censer · vent { w, lift } · pool { w } (the Craving's mirage pools)
 
 import { PixelBuf } from '../../../engine/art/pixelbuf.js';
 import { MAT } from '../../../engine/art/materials.js';
@@ -32,6 +33,7 @@ import { LAYER, VIEW_W, VIEW_H, layerExtent } from '../../../engine/render/layer
 import { chunkDescriptors } from '../../../engine/world/bake.js';
 import { R, UNLIT_FAR, skullPile, sootStone, wood } from './kit.js';
 import { paintHaze, skullStack, pagoda, marketHall, farString, tower, mistBank, midRow, FAR_TONES } from './far.js';
+import { altar, maskWall, vent } from './hall.js';
 import { caveRoof, rope, fountain, skullShelf, gateRoof, mirage, nicheWall, stall, paintTerrain, bridge, crate, pole, grate, ashDrift, jars, offeringTable, ashTable, hangPlatform, wisp, paintFg, rockMass, hangers, BONE_LIT, BONE_DIM } from './street.js';
 
 /** Butter-lamp cluster light (DESIGN_LOCK palettes.preta.light.accent skull_niche_lamps: aggregated). */
@@ -101,6 +103,10 @@ export function dressPreta(room, baked, seed) {
     const lamps = skullShelf(back, iround(m.x), iround(m.y), m.cols ?? 2, m.rows ?? 4, ms(m), m);
     if (lamps.length && m.light !== false) { let sx = 0, sy = 0; for (const l of lamps) { sx += l.x; sy += l.y; } lights.push({ x: iround(sx / lamps.length), y: iround(sy / lamps.length), z: NICHE_LIGHT.z, radius: 84, color: NICHE_LIGHT.color, intensity: 0.5 + 0.06 * lamps.length, flicker: 0.1, castsShadow: false, kind: 'niche' }); }
   }
+  for (const m of of('maskwall')) {
+    const lamps = maskWall(back, iround(m.x), iround(m.y), m.cols ?? 6, m.rows ?? 2, ms(m));
+    for (let i = 0; i < lamps.length; i += 3) lights.push({ x: lamps[i].x, y: lamps[i].y, z: NICHE_LIGHT.z, radius: 70, color: NICHE_LIGHT.color, intensity: 0.42, flicker: 0.1, castsShadow: false, kind: 'niche' });
+  }
   for (const m of of('crate')) crate(back, iround(m.x), iround(m.y), m.w ?? 28, m.h ?? 21, ms(m));
   for (const m of of('skulls')) skullPile(m.plane === 'play' ? play : back, iround(m.x), iround(m.x) + (m.w ?? 40), iround(m.y), m.h ?? 14, m.r ?? 5, BONE_LIT, ms(m), { m: m.plane === 'play' ? MAT.BONE : MAT.BACKWALL, h: 4, back: BONE_DIM });
 
@@ -114,6 +120,8 @@ export function dressPreta(room, baked, seed) {
   for (const m of of('grate')) grate(L, iround(m.x), iround(m.y), m.w, m.h ?? 24, ms(m));
   for (const m of of('jars')) jars(play, iround(m.x), iround(m.y), ms(m), { n: m.n });
   for (const m of of('table')) (m.collapsed ? ashTable : offeringTable)(play, iround(m.x), iround(m.y), ms(m), { w: m.w });
+  for (const m of of('altar')) altar(play, iround(m.x), iround(m.y) - (m.h ?? 32), iround(m.y), ms(m), m);
+  for (const m of of('vent')) vent(play, back, iround(m.x), iround(m.y), m.w ?? 24, ms(m));
   for (const m of of('hangplat')) hangPlatform(L, iround(m.x), iround(m.y), m.w ?? 64, ms(m), m);
 
   // room-edge gate posts: they also stop the grate key from leaking in sideways past the room's edge
@@ -133,6 +141,7 @@ export function dressPreta(room, baked, seed) {
     keepOut: of('fgquiet').map((m) => [iround(m.x), iround(m.x) + m.w]),
     topMax: room.def.fgTop,
     masses: of('fgmass').map((m) => ({ x: iround(m.x), w: m.w ?? 70, d: m.d ?? 24 })),
+    sides: of('fgside').map((m) => ({ x: iround(m.x), y0: iround(m.y), y1: iround(m.y) + (m.h ?? 400), w: m.w ?? 24, left: m.side !== 'right' })),
   });
 
   back.deriveNormals({ strength: 0.45 });

@@ -4,9 +4,9 @@
 //   const pup = createPuppet(); pup.play('run'); pup.update({ vx, facing, worldX, worldY, tick }, onEvent); pup.raster(buf);
 // The game does this through src/game/hero_view.js.
 
-export { HERO, HERO_PARTS, POLE } from './rig.js';
-export { HERO_CLIPS, HERO_CLIP_NAMES, heroClipJSON, CLEAN_FILES, LOCK_ANIMS, RUN } from './clips.js';
-export { createPuppet, heroStill, BLEND_IN } from './puppet.js';
+export { HERO, HERO_PARTS, POLE, MASK_ART, MILL, SICKLE, EDGE_RIM } from './rig.js';
+export { HERO_CLIPS, HERO_CLIP_NAMES, heroClipJSON, CLEAN_FILES, LOCK_ANIMS, RUN, WEAPON_CLIPS, CARRY } from './clips.js';
+export { createPuppet, heroStill, BLEND_IN, POLE_PLANT } from './puppet.js';
 export { key, jointsOf, ANKLE_Y, STAND_Y } from './poses.js';
 
 /**

@@ -57,7 +57,7 @@ export function createTitleScene(sh) {
     };
     return art;
   }
-  const canContinue = () => sh.save.meta.deaths > 0 || sh.save.meta.runs > 0;
+  const canContinue = () => sh.save.meta.deaths > 0 || sh.save.meta.runs > 0 || !!sh.save.run;
 
   /** one mist strip, drifting and clipped to the water between the walls (no allocation) */
   function drawMist(reg, cut, x, y) {
@@ -102,7 +102,8 @@ export function createTitleScene(sh) {
       else if (c === 'down') { do { sel = (sel + 1) % ITEMS.length; } while (sel === 0 && off); sh.audio.sfx('ui_move'); }
       else if (c === 'ok') {
         sh.audio.sfx('ui_select');
-        if (sel === 0) { sh.audio.sfx('bell'); sh.flowGo('continue', { via: 'title', spawn: 'shore' }); }
+        // R5: Continue resumes a saved run on its saved day (game.js onContinue), else wakes at the Ford
+        if (sel === 0) { sh.audio.sfx('bell'); if (sh.onContinue) sh.onContinue(); else sh.flowGo('continue', { via: 'title', spawn: 'shore' }); }
         else if (sel === 1) { if (canContinue()) confirm = 0; else { sh.audio.sfx('bell'); sh.flowGo('new', { via: 'title', spawn: 'shore' }); } }
         else { sh.settingsPanel.open = true; sh.settingsPanel.sel = 0; }
       }

@@ -24,11 +24,19 @@ import { createCamera, cameraZones } from '../../engine/world/camera.js';
 import { findExit, doorEntry } from '../../engine/world/transition.js';
 import { LAYER } from '../../engine/render/layers.js';
 import { createTypewriter } from '../../engine/ui/typewriter.js';
-import { SPEAKERS, pickLine, fillLine } from './lines.js';
+// INTEGRATOR R5 (HUB STATIONS request): the hub's dialogue is the stations builder's (23-25 lines per NPC, Kaal / Tsel / Yid,
+// barks keyed on talks), with the full state vector (talkState); lines.js stays for its own check
+import { SPEAKERS, pickLine, fillLine, talkState } from '../hub/dialogue.js';
+import { createStationPanel } from '../hub/panel.js';
+import { readHub, writeHub, linksCut } from '../hub/state.js';
+import { freeAnimal } from '../hub/stations.js';
+import { setHubView, hubViewOf } from '../hub/view.js';
+import { LINKS as HUB_LINKS } from '../hub/data.js';
+const HUB_LINK_IDS = HUB_LINKS.map((l) => l.id);
 import { hudState } from '../hud/hud.js';
 import { REALM_AFFLICTION } from '../hud/hud_art.js';
 import { inputCommand } from './menus.js';
-import { MUSIC_FOR } from '../../engine/audio/tracks.js';
+import { MUSIC_FOR, musicFor } from '../../engine/audio/tracks.js';
 import testRoom from '../rooms/test/test_room.js';
 import hubRoom from './hub_room.js';
 // INTEGRATOR R3 wiring: room dressing (far layers, tufts, fg, glyphs), runtime FX (particles + verlet)
@@ -41,11 +49,27 @@ import { createHeroView } from '../hero_view.js';
 // Every R4 INTEGRATOR edit in this file is marked "INTEGRATOR R4".
 import { createCombatKit, attachFeel, takeDamage as takeHealth, ATK } from '../combat/index.js';
 import { createCombatFx } from '../fx/index.js';
-import { createEnemySystem } from '../enemies/index.js';
+// INTEGRATOR R5: one enemy system for every realm: the naraka wrapper (a superset of the realm I system, plus the Divided
+// Coil) decorated by the deva layer (attachDeva). Bosses outside the enemy system go through the boss host.
+import { createNarakaEnemySystem, NARAKA_BEHAVIOURS } from '../enemies/naraka/system.js';
+import { NARAKA_DATA } from '../enemies/naraka/data.js';
+import { attachDeva, DEVA_BEHAVIOURS, DEVA_DATA, DEVA_TUNING } from '../enemies/deva/index.js';
+import { createBossHost } from './boss_host.js';
 import { HERO } from '../player/hero/index.js';
 import { createPlayerController, resolveTuning } from '../player/controller.js';
 import { TUNING as PLAYER_TUNING } from '../player/tuning.js';
 import { rigFor, applyRig, rigEnv } from './light_rig.js';        // R4-fix: per-room lighting corrections (critics' findings)
+// R5 (RUN DIRECTOR): a run day (opts.runDay) is composed by the director and run by run/room_run.js (reward, doors to
+// tomorrow, shutters); an explicit `room=` visit (the harness, the R4 checks) never sees any of it. Marked "R5 RUN".
+import { createRunRoom } from '../run/room_run.js';
+import { ENEMY_DATA, BEHAVIOURS, ART as ENEMY_ART } from '../enemies/index.js';
+import { halfOfDay, REWARD_NUMBERS } from '../run/itinerary.js';
+/** R5 RUN: walker for walker, flyer for flyer when a day re-rolls a marker (types the data does not know are walkers)
+ *  INTEGRATOR R5: realm II and III data too */
+const isFlyer = (t) => !!(/** @type {any} */ (ENEMY_DATA)[t]?.flyer || /** @type {any} */ (NARAKA_DATA)[t]?.flyer || /** @type {any} */ (DEVA_DATA)[t]?.flyer || /** @type {any} */ (DEVA_TUNING)[t]?.flyer);
+/** R5 RUN: a type the enemy system can spawn and draw (a realm's rooms may land before its enemies: compose stands them in)
+ *  INTEGRATOR R5: the naraka and deva behaviours and the Divided Coil are known now (no stand-ins in realms II and III) */
+const knownEnemy = (t) => !!((/** @type {any} */ (BEHAVIOURS)[t] && /** @type {any} */ (ENEMY_ART)[t]) || /** @type {any} */ (NARAKA_BEHAVIOURS)[t] || /** @type {any} */ (DEVA_BEHAVIOURS)[t] || t === 'divided_coil');
 
 /** Room registry (INTEGRATOR moves this into src/game/rooms/index.js). Key: id or "realm/id". */
 export const ROOMS = { test: testRoom, hub: hubRoom };
@@ -147,7 +171,29 @@ export const HUD_NUMBERS = Object.freeze({ fadingConvertPct: FADING.convert * 10
 const roomNames = new Map();
 const roomName = (id) => { let s = roomNames.get(id); if (!s) { s = String(id).split('/').pop().split('_').map((w) => w.charAt(0).toUpperCase() + w.slice(1)).join(' '); roomNames.set(id, s); } return s; };
 /** INTEGRATOR R4: who the death screen names for an enemy hit (enemies.attackInfo(...).kind / source.type) */
-const ENEMY_KILLER = { bite: 'a Needle-Neck', dive: 'a Lantern Moth', coin: "a Bone Broker's coin", paper: 'burning paper', needle_neck: 'a Needle-Neck', lantern_moth: 'a Lantern Moth', bone_broker: 'a Bone Broker' };
+const ENEMY_KILLER = { bite: 'a Needle-Neck', dive: 'a Lantern Moth', coin: "a Bone Broker's coin", paper: 'burning paper', needle_neck: 'a Needle-Neck', lantern_moth: 'a Lantern Moth', bone_broker: 'a Bone Broker',
+  // INTEGRATOR R5: realm II (NARAKA ENEMY + BOSS request) and realm III kinds / types
+  charge: 'an Ox-Skull Warden', line: "a Linewright's line", cleaver: "a Linewright's cleaver", petal: "a Lotus Penitent's petals", grudge: "the Coil's grudge", shard: 'a shard of ice', burn: 'the burning ground', coil: 'the Divided Coil',
+  ox_skull_warden: 'an Ox-Skull Warden', linewright: 'a Linewright', lotus_penitent: 'a Lotus Penitent', divided_coil: 'the Divided Coil',
+  gilded_sentinel: 'a Gilded Sentinel', halo_singer: 'a Halo Singer', garland_swarm: 'a Garland Swarm', ring: "a Halo Singer's song", counter: 'a Gilded Sentinel' };
+/** INTEGRATOR R5: who the death screen names for the Gilded Wilt's room hazards ('x:room-hazard' kind) */
+const ROOM_HAZARD_KILLER = { falling_head: 'a falling head', sunbeam: 'the low sun' };
+/** INTEGRATOR R5: the hub NPCs who keep a station (a second Interact after their line opens it) */
+const STATION_NPCS = new Set(['wen', 'kaal', 'tsel', 'bo', 'yid']);
+/** INTEGRATOR R5: the prompt over an NPC once their line is heard */
+const STATION_VERB = { wen: 'Lamps', kaal: 'Forge', tsel: 'Vows', bo: 'Shelf', yid: 'Ledger' };
+/**
+ * INTEGRATOR R5: the persistent record the systems runtime reads (SYSTEMS -> RUN DIRECTOR answer): Lamp ranks by id, cut
+ * Links by id, the Echo. Built from the hub state in the save (src/game/hub/state.js).
+ * @param {any} meta the save's meta
+ */
+export function systemsMeta(meta) {
+  if (!meta) return null;
+  const h = readHub(meta);
+  /** @type {string[]} */ const links = [];
+  for (let i = 0; i < 12; i++) if ((h.links >> i) & 1) links.push(HUB_LINK_IDS[i]);
+  return { lamps: { ...h.lamps }, links, echo: meta.echo ?? null, flags: meta.flags ?? {} };
+}
 /** INTEGRATOR R4: ticks between a wave's last death and the next wave stepping in. NOT LOCKED (DESIGN_LOCK has no number). */
 const WAVE_GAP_F = 50;
 /** INTEGRATOR R4: the rest censer gives back this share of max HP, once per visit. NOT LOCKED (DESIGN_LOCK names the rest room, not the amount). */
@@ -156,8 +202,14 @@ const REST_HEAL_PCT = 0.4;
 const HERO_RIM = rampAt('hero.hero_ink', 3);
 /** R4-fix (LOCK 4.6): the heart-light's pool on the floor and wall round the hero: radius at full HP, intensity. NOT LOCKED. */
 const HEART_POOL_R = 42, HEART_POOL_I = 1.1;
+/** INTEGRATOR R5: the pool's colour (warm rooms: the heart's cyan; naraka's cold half: a lavender-grey) */
+const HEART_POOL_WARM = 0x8fdfe6, HEART_POOL_COLD = 0xb8b0d0;
 /** R4-fix (fresh-observer): ticks the one-time HUD labels stay up in the first room of a save's first run */
 const HUD_LABEL_F = 540;
+/** R5 (round-4 fresh-observer): ticks after a line closes before the same press can reopen one. NOT LOCKED. */
+const TALK_CD_F = 24;
+/** R5 RUN: the Pull label, built once (no per-frame strings) */
+const PULL_STR = Array.from({ length: 49 }, (_, i) => `PULL ${i}`);
 /** R4-fix: px a door arrival stands inside the room (at least 40: clear of the screen edge and the HUD corner). NOT LOCKED. */
 const ENTRY_IN = 44;
 const HAZARD_KILLER = { [MAT.SPIKES]: 'the spikes', [MAT.FLAME]: 'the fire', [MAT.SLAG]: 'the slag', [MAT.ICE]: 'the ice' };
@@ -199,14 +251,28 @@ export function createPlayScene(kind, sh) {
     // an enemy box reached the hero: remember who (the death screen names it), then let the enemy system decide
     // the damage (the Lunge-Bite takes 10 Joss from the purse instead when it holds 10 or more)
     beforePlayerHurt: (hit, p) => {
+      // INTEGRATOR R5: a boss's own hit first (the Mother in her arena runtime, Moha, the Knot); the Coil answers as an enemy
+      const b = boss.beforePlayerHurt(hit, p);
+      if (b !== undefined) { lastHurtBy = b.by; return b.damage; }
       const a = enemies.attackInfo(hit.attackId);
       if (!a) return undefined;
-      lastHurtBy = ENEMY_KILLER[a.kind] ?? ENEMY_KILLER[a.source?.type] ?? 'the hungry';
+      // INTEGRATOR R5: Moha's dream copies (type 'dream:<type>') are his, not the realm I enemy they copy
+      const st = String(a.source?.type ?? '');
+      lastHurtBy = st.startsWith('dream:') ? "one of Moha's dreams" : ENEMY_KILLER[a.kind] ?? ENEMY_KILLER[st] ?? 'the hungry';
       return enemies.beforePlayerHurt(hit, p, p);
     },
   });
-  enemies = createEnemySystem({ events, hits: kit.hits, steadyTelegraphs: !!sh.settings?.steadyTelegraphs, onDropJoss: (x, y, n, id) => { kit.joss.drop(x, y, n, id); return true; } });
+  // INTEGRATOR R5: every realm's enemies in one system (naraka wrapper + deva layer; preta rooms behave as before)
+  enemies = createNarakaEnemySystem({ events, hits: kit.hits, steadyTelegraphs: !!sh.settings?.steadyTelegraphs, onDropJoss: (x, y, n, id) => { kit.joss.drop(x, y, n, id); return true; } });
+  attachDeva(enemies);
+  enemies.knows = knownEnemy;                                             // R5 RUN asked for it: compose stands nothing in now
+  // a Garland touch (20) or Moha's Snore (40) feeds the SYSTEMS drowsiness meter, 20 per pollen() call
+  const drowsy = (n) => { if (player && !player.dead) for (let k = 0; k < n / 20; k++) kit.systems.pollen(player); };
+  enemies.deva.onDrowsy = drowsy;
+  /** INTEGRATOR R5: the room's boss, whichever builder made it (scenes/boss_host.js) */
+  const boss = createBossHost({ renderer, events, kit, ui });
   const cfx = createCombatFx({ events, seed: 1, kneelF: T.combat.deathKneelF, deathF: T.combat.deathF });
+  if (typeof cfx.setSystems === 'function') cfx.setSystems(kit.systems);  // INTEGRATOR R5 (SYSTEMS request): status markers, procs
   cfx.setHero(() => hero.buf(), HERO.buf.ax, HERO.buf.ay);
   // ONE feel bridge and ONE audio bridge per bus (two play scenes share it): hitstop -> loop, shake -> the active camera
   if (!sh.feel) {
@@ -222,6 +288,21 @@ export function createPlayScene(kind, sh) {
     events.on('projectile:spawn', (id, what, x, y) => events.emit('sfx', what === 'coin' ? 'coin_ricochet' : 'paper_burn', x, y));
     events.on('room:clear', () => events.emit('sfx', 'bell'));
   }
+  // INTEGRATOR R5 (DEVA environment request): the Gilded Wilt's room hazards reach the body through the kit, like tile hazards.
+  // Each play scene subscribes once; only the scene on screen with a live body takes them.
+  events.on('x:room-hazard', (k, dmg, x, y) => {
+    if (sh.manager.current() !== scene || !player || player.dead || leaving) return;
+    if (kit.hurtPlayer(player, Number(dmg) || 0, Number(x) || player.x + 6, Number(y) || player.y + 28)) lastHurtBy = ROOM_HAZARD_KILLER[k] ?? 'the Gilded Wilt';
+  });
+  events.on('x:affliction', (k, n) => { if (sh.manager.current() === scene && k === 'deva_drowsiness') drowsy(Number(n) || 20); });
+  // INTEGRATOR R5: a realm boss's first defeat frees its animal at the hub's Wheel; the Coil's sets the flag the Hawk mask reads
+  events.on('x:boss-down', (k, animal) => {
+    if (sh.manager.current() !== scene || !sh.save?.meta) return;
+    const m = sh.save.meta, h = readHub(m);
+    if (animal && freeAnimal(h, animal)) writeHub(m, h);
+    if (k === 'divided_coil') m.flags.coil_killed = true;
+    sh.persist();
+  });
   /** waves: the room's enemy markers step in wave by wave; 'room:clear' after the last */
   let wave = 0, lastWave = -1, waveGap = 0, cleared = true, deathSent = false, dieSent = false, inStop = false, rested = false;
   /** what the run mirror last held (a cheat that edits sh.run is taken over by the body) */
@@ -234,7 +315,15 @@ export function createPlayScene(kind, sh) {
   const heartPool = { x: 0, y: 0, z: 12, radius: HEART_POOL_R, color: 0x8fdfe6, intensity: HEART_POOL_I, flicker: 0, kind: 'heart-pool' };
   const rimArg = { color: HERO_RIM, dx: 0.4, dy: -1 };
   /** @type {any} */ let rig = null;
-  let labelT = 0, emberWas = -1, emberFlash = 0, lockToastT = 0;
+  let labelT = 0, emberWas = -1, emberFlash = 0, lockToastT = 0, talkCd = 0;
+  /** INTEGRATOR R5: the station NPC whose line was just heard in this zone visit (a second Interact opens the station) */
+  let heardNpc = '';
+  /** INTEGRATOR R5: the Knot's ending, handled once; the roomSeed of this room (live relight after a station change) */
+  let endingDone = false, roomSeedNow = 0;
+  /** INTEGRATOR R5: the true ending's dark-out runs in the hub with the body still (input locked until the runtime says done) */
+  let darkOut = false;
+  /** INTEGRATOR R5 (HUB STATIONS request): the station panel, hosted like sh.choice (one per shell) */
+  if (!sh.stations) sh.stations = createStationPanel(ui, { events, onChange: (m, h) => { writeHub(m, h); sh.persist(); if (sh.manager.current()?.relight) sh.manager.current().relight(); } });
   const followTg = { cx: 0, feetY: 0, vx: 0, vy: 0, facing: 1, grounded: false, landed: false, lookY: 0, idle: false };
   let t = 0, lastHurtBy = 'the dark', stepAcc = 0;
   const hs = hudState();
@@ -246,6 +335,11 @@ export function createPlayScene(kind, sh) {
   /** @type {{ region: any, x: number, y: number, npc: string }[]} */ let npcs = [];
   /** a room's own runtime (def.hooks.runtime): flames, pennants, NPC bodies... (R4 HUB contract request) @type {any} */
   let rt = null;
+  // R5 RUN: the run day's presenter (room scenes only), whether this room is a director day, the zone it offers
+  const rr = kind === 'room' ? createRunRoom(sh) : null;
+  let runDay = false;
+  /** @type {any} */ let runZone = null;
+  /** @type {any} */ let runComp = null;
   const npcRegions = { bo: renderer.atlas.add('shell.npc.bo', bakeArt('shell.npc.bo', {}, 1)), wen: renderer.atlas.add('shell.npc.wen', bakeArt('shell.npc.wen', {}, 1)) };
   /** damage outside the hit system (pits, the hurt cheat): HP down, 80% of it becomes Fading (combat/health.js, DESIGN_LOCK fading_health) */
   function takeDamage(n) {
@@ -298,9 +392,12 @@ export function createPlayScene(kind, sh) {
   /** @param {string} npc */
   function openTalk(npc, rebirth = false) {
     const m = sh.save.meta;
-    const st = { deaths: m.deaths, last_killer: m.lastKiller, last_realm: m.lastRealm, last_day: m.lastDay, relationship: m.relationships[npc] ?? 0, links_cut: 0, flags: m.flags, rebirth };
+    // INTEGRATOR R5: the stations builder's state vector (Links cut, talks, lamps, runs, clears, freed animals)
+    const h = readHub(m);
+    const st = talkState(m, h, npc, rebirth);
     const line = pickLine(npc, st, m.seenLines);
     if (!line) return false;
+    h.talks[npc] = (h.talks[npc] ?? 0) + 1; writeHub(m, h); sh.persist();
     const sp = SPEAKERS[npc] ?? { name: npc, portrait: null };
     const text = ui.wrap(fillLine(line.text, st), 'body', 600 - 64 - 22);
     dlg = { speaker: sp.name, portrait: sh.hud ? sh.hud.portrait(npc) : (npcRegions[npc] ?? sp.portrait), text, tw: createTypewriter(text, { cps: 42 }), lineId: line.id };
@@ -319,22 +416,38 @@ export function createPlayScene(kind, sh) {
     name: kind,
     /** @param {Record<string, any>} [opts] */
     enter(opts = {}) {
-      const want = opts.room ?? (kind === 'hub' ? 'hub' : 'test');
-      const def = resolveRoom(want, opts.realm ?? null);
+      // R5 RUN: a director day (opts.runDay): the run state steps onto the day (unless resuming it) and the room def is
+      // the template composed for the day (mirror, waves); otherwise the R4 behaviour, room by id
+      runDay = kind === 'room' && !!sh.run && !!sh.director && opts.runDay !== undefined && opts.runDay !== null;
+      runComp = null;
+      if (runDay) {
+        if (!opts.resume || !sh.run.room) sh.director.enterDay(sh.run, Number(opts.runDay), Number(opts.option ?? 0));
+        runComp = sh.director.compose(sh.run, { isFlyer, known: typeof enemies.knows === 'function' ? (t) => enemies.knows(t) : knownEnemy });
+        if (!runComp) runDay = false;
+      }
+      const want = runDay ? runComp.key : opts.room ?? (kind === 'hub' ? 'hub' : 'test');
+      const def = runDay ? runComp.def : resolveRoom(want, opts.realm ?? null);
       const parsed = parseRoom(def);
       if (parsed.errors.length) throw new Error(`room '${want}' is invalid:\n  ${parsed.errors.join('\n  ')}`);
       room = parsed;
       // R4-fix (perf-bugs): a door turns the day only into a room this run has not entered yet. The back door and
       // the slice's three-room loop used to count a day per door (day 49 in under a minute, with no fight).
       // Harness gotos and the dive (no `via: 'door'`) still set the day they ask for.
-      if (kind === 'room' && sh.run) {
+      if (kind === 'room' && sh.run && !runDay) {
         const seen = sh.run.visits[room.id] !== undefined;
         if (opts.day !== undefined && opts.day !== null && opts.day !== '' && !(opts.via === 'door' && seen)) sh.run.day = Math.max(1, Math.min(49, Number(opts.day)));
         sh.run.realm = room.realm;
       }
       leaving = false;
-      const visits = sh.run ? (sh.run.visits[room.id] = (sh.run.visits[room.id] ?? -1) + 1) : 0;
-      const roomSeed = sh.streams().seedFor(`room:${room.id}`, visits);
+      const visits = sh.run && !runDay ? (sh.run.visits[room.id] = (sh.run.visits[room.id] ?? -1) + 1) : 0;
+      // R5 RUN: a day's seed is (run seed, day, door) only, so a resumed run rebuilds the very same room
+      const roomSeed = runDay ? runComp.seed : sh.streams().seedFor(`room:${room.id}`, visits);
+      roomSeedNow = roomSeed; endingDone = false; heardNpc = '';
+      darkOut = kind === 'hub' && opts.ending === 'true';
+      // INTEGRATOR R5 (HUB STATIONS request): the hub and the day-49 arena paint what the save has bought (lit niches, cut
+      // Links' alcoves, freed animals); the true ending's hub goes dark lamp by lamp (opts.ending === 'true')
+      if (kind === 'hub' || room.def.boss === 'the_knot') setHubView({ ...hubViewOf(sh.save.meta), ...(kind === 'hub' && opts.ending === 'true' ? { ending: 'true' } : {}) });
+      if (runDay && sh.run.realm === 'deva' && sh.save.meta.flags && !sh.save.meta.flags.reached_deva) { sh.save.meta.flags.reached_deva = true; sh.persist(); }
       baked = bakeRoom(room, roomSeed);
       dressRoom(room, baked, roomSeed);                                   // INTEGRATOR: far / front / fg layers + glyphs
       // R4: room hooks (contract request HUB -> SHELL). hooks.bake repaints / replaces baked.layers and appends lights
@@ -351,13 +464,18 @@ export function createPlayScene(kind, sh) {
       // INTEGRATOR: arriving through a door puts the body just inside that door (doorEntry), facing in
       // (a spawn id the room has neither as a spawn nor as a door falls back to 'start': the rebirth asks
       // for 'shore', which a hub may not define)
-      const isDoor = opts.spawn && !room.spawns[opts.spawn] && room.doors.some((d) => d.id === opts.spawn);
-      const door = isDoor ? doorEntry(room, opts.spawn, 12, 28) : null;
+      // R5 RUN: a run day is entered through the room's entry door (the dive lands at the start)
+      const spawnId = opts.spawn ?? (runDay && opts.via !== 'dive' ? entryOf(room) : undefined);
+      const isDoor = spawnId && !room.spawns[spawnId] && room.doors.some((d) => d.id === spawnId);
+      const door = isDoor ? doorEntry(room, spawnId, 12, 28) : null;
       if (door) door.x = walkIn(door);                                    // R4-fix: stand inside the room, not on its edge
-      const s = door ? { x: door.x + 6, y: door.y + 28 } : ((opts.spawn && room.spawns[opts.spawn]) || room.spawns.start);
+      const s = door ? { x: door.x + 6, y: door.y + 28 } : ((spawnId && room.spawns[spawnId]) || room.spawns.start);
       kit.reset(roomSeed);                                                // INTEGRATOR R4: before the body exists (initPlayer runs in spawnPlayer)
       player = spawnPlayer(num(opts.x) ?? s.x, num(opts.y) ?? s.y);
       if (door) player.facing = door.facing;
+      // INTEGRATOR R5 (SYSTEMS request): boons, masks, statuses and the realm's affliction for this room; the run's weapon
+      kit.systems.enterRoom({ run: kind === 'room' ? sh.run : null, meta: systemsMeta(sh.save?.meta), room, baked, seed: roomSeed, dropBait: (x, y, n) => enemies.joss.drop(x, y, n) });
+      if (kind === 'room' && sh.run?.weapon && sh.run.weapon !== 'ferry_pole') kit.setWeapon(player, sh.run.weapon);
       sh.camera = camera;                                                 // INTEGRATOR R4: the feel bridge shakes the active scene's camera
       camera.setBounds(0, 0, room.pxW, room.pxH);
       camera.setZones(cameraZones(room));                                 // INTEGRATOR
@@ -368,18 +486,32 @@ export function createPlayScene(kind, sh) {
       enemies.steadyTelegraphs = !!sh.settings?.steadyTelegraphs;        // Options > accessibility, read at every room
       enemies.reset(room.map, { seed: roomSeed, tick: loop.tick, fallIn: opts.via === 'dive' });
       lastWave = -1; for (const m of room.enemies) lastWave = Math.max(lastWave, m.wave ?? 0);
-      wave = 0; waveGap = 0; cleared = lastWave < 0; deathSent = false; dieSent = false; inStop = false;
+      const won = runDay && sh.run.today.phase !== 'fight';
+      if (won) lastWave = -1;                                             // R5 RUN: a calm day, or a resumed day already won
+      // INTEGRATOR R5: the room's boss (Moha / the Knot made here; the Mother when the runtime exists; the Coil is an enemy)
+      boss.enter({ room, enemies, seed: roomSeed, tick: loop.tick, links: linksCut(readHub(sh.save.meta)), pull: sh.run?.pull ?? 0, onDrowsy: drowsy });
+      wave = 0; waveGap = 0; cleared = lastWave < 0 && !boss.active; deathSent = false; dieSent = false; inStop = false;
       // R4-fix (perf-bugs via ENVIRONMENTS): the rest censer heals once per RUN, not once per entry (three trips through
       // the garden's door used to refill hp 10 -> 100)
-      rested = !!(sh.run && sh.run.rests && sh.run.rests[room.id]); lockToastT = 0;
+      rested = runDay ? sh.run.restDay === sh.run.day : !!(sh.run && sh.run.rests && sh.run.rests[room.id]); lockToastT = 0;
       if (lastWave >= 0) {
         const view = enemies.view(renderer), seen = new Set();
         for (const m of room.enemies) if (!seen.has(m.enemy)) { seen.add(m.enemy); view.prewarm(m.enemy); }   // every wave's types, not only wave 0's
         spawnWave(0);
       }
       if (rt) { rt.exit?.(); rt = null; }
-      rt = hooks?.runtime ? hooks.runtime({ renderer, events, room, baked, seed: roomSeed }) : null;
+      // INTEGRATOR R5 (PRETA BOSS request): the runtime gets the kit's hit system (a boss arena then runs its boss in shared mode)
+      rt = hooks?.runtime ? hooks.runtime({ renderer, events, room, baked, seed: roomSeed, hits: kit.hits, steadyTelegraphs: enemies.steadyTelegraphs }) : null;
+      if (boss.active) {
+        boss.enter({ room, enemies, rt, seed: roomSeed, tick: loop.tick });
+        if (won) { boss.won(); cleared = true; }                          // a won boss day resumes with the boss gone
+        else if (boss.kind === 'mother_of_hunger') cleared = false;
+      }
+      // R5 RUN: the day's reward, the doors to tomorrow, the shutters
+      if (runDay) rr.enter({ room, op: runComp.option, calm: runComp.calm, seed: roomSeed, template: sh.director.registry.byKey[runComp.key] });
+      else if (rr) rr.exit();
       hero.reset(player, room.map);                                       // INTEGRATOR
+      if (kind === 'hub' && opts.rebirth && typeof hero.cue === 'function') hero.cue('resurface');   // INTEGRATOR R5 (HERO ANIMATOR request)
       buildZones();
       t = 0; dlg = null; zone = null; stepAcc = 0;
       // R4: a run's health carries from room to room (the hub always wakes you whole)
@@ -395,7 +527,7 @@ export function createPlayScene(kind, sh) {
       // the title card only on in-game arrivals (harness gotos stay clean for other builders' captures)
       cardTicks = opts.via ? 150 : 0;
       // the arrival card names the place; the day itself lives in the HUD's counter
-      cardTitle = kind === 'hub' ? '' : (REALM_CAPS[room.realm] ?? roomName(room.id).toUpperCase());
+      cardTitle = kind === 'hub' ? '' : (REALM_CAPS[runDay ? sh.run.realm : room.realm] ?? roomName(room.id).toUpperCase());
       // R4-fix (fresh-observer): the day counter read as a room counter; the card says what it counts toward
       cardSub = kind === 'hub' ? (opts.rebirth ? 'You surface in the pool.' : 'Between death and birth.') : sh.run && opts.via ? `${roomName(room.id)}, day ${sh.run.day} of 49` : roomName(room.id);
       // one-time HUD labels: the first room of the first run this save has seen
@@ -403,12 +535,26 @@ export function createPlayScene(kind, sh) {
       if (kind === 'room' && opts.via === 'dive' && sh.save?.meta?.flags && !sh.save.meta.flags.hudLabels) { labelT = HUD_LABEL_F; sh.save.meta.flags.hudLabels = true; sh.persist(); }
       loop.resetAccumulator();
       events.emit('room:enter', room.id);
-      sh.audio.ambience(room.env.palette);
-      sh.audio.music(kind === 'hub' ? 'hub' : MUSIC_FOR[room.realm] ?? null);
-      if (kind === 'hub' && opts.rebirth) openTalk('bo', true);
+      // INTEGRATOR R5 (AUDIO DIRECTOR request): the cold half of naraka has its own bed
+      const coldHalf = (runDay && sh.run.realm === 'naraka' && halfOfDay(sh.run.day) === 'cold') || room.def.half === 'cold';
+      sh.audio.ambience(coldHalf ? 'naraka_cold' : room.env.palette);
+      // INTEGRATOR R5 (NARAKA environment request): on the cold half's pale ice the heart's floor pool reads as a cyan disc
+      // (LOCK 3.2: soul-cyan is the hero's); there it takes a lavender-grey, the heart's light on ice. NOT LOCKED.
+      heartPool.color = coldHalf ? HEART_POOL_COLD : HEART_POOL_WARM;
+      // R5 RUN (AUDIO DIRECTOR's request): musicFor picks the boss / cold-half tracks; a run day plays its DAY's realm
+      const mroom = runDay ? { realm: sh.run.realm, half: halfOfDay(sh.run.day), kind: runComp.option.role === 'boss' || runComp.option.role === 'final_boss' ? runComp.option.role : room.kind } : room;
+      sh.audio.music(kind === 'hub' ? 'hub' : typeof musicFor === 'function' ? musicFor(mroom) : MUSIC_FOR[room.realm] ?? null);
+      if (runDay) sh.saveRun();                                           // R5 RUN: saved at every room entry
+      // R5 RUN: the day the soul last fell on: its Echo waits here (WORLD_BIBLE §5.1). The record is save.meta.echo; the
+      // spawn is the enemies / systems builders' (contract-requests R5 RUN DIRECTOR -> ENEMIES / SYSTEMS)
+      if (runDay && sh.save.meta.echo && sh.save.meta.echo.day === sh.run.day) events.emit('x:echo', sh.run.day, room.pxW >> 1, room.spawns.start.y);
+      if (kind === 'hub' && opts.rebirth && !darkOut) openTalk('bo', true);
     },
     exit() {                                                               // INTEGRATOR (fx) + R4 run carry
       fx.exit(); cfx.exit();
+      boss.exit();                                                        // INTEGRATOR R5
+      if (sh.stations?.isOpen()) sh.stations.close();                          // INTEGRATOR R5
+      if (rr) rr.exit();                                                  // R5 RUN
       if (rt) { rt.exit?.(); rt = null; }
       if (kind === 'room' && sh.run && player) { const run = sh.run; run.hp = player.dead ? 0 : Math.max(1, player.hp); run.fading = player.fading ?? 0; run.embers = player.ember; run.emberT = player.emberT; run.joss = player.joss; }
     },
@@ -420,18 +566,38 @@ export function createPlayScene(kind, sh) {
       if (labelT > 0) labelT--;
       if (emberFlash > 0) emberFlash--;
       const choosing = !!(sh.choice && sh.choice.open);
+      // INTEGRATOR R5 (HUB STATIONS request): a station panel is hosted like the cards: only it steps while it is open
+      if (sh.stations && sh.stations.isOpen()) {
+        sh.stations.update();
+        // the panel speaks 'confirm' / 'back' / 'tab' (menus.js says 'ok'); the map key or the swap key turns the tab
+        const c0 = inputCommand(input), c = c0 === 'ok' ? 'confirm' : c0 ?? (input.pressed('map') || input.pressed('skill2') ? 'tab' : null);
+        if (c) { input.consume('jump'); input.consume('interact'); input.consume('attack'); sh.stations.command(c); if (!sh.stations.isOpen()) talkCd = TALK_CD_F; }
+        player.prevX = player.x; player.prevY = player.y;
+        return;
+      }
       // R4-fix (perf-bugs B5, COMBAT's request): the room does not run while the boon cards are open (the hero used to
       // take hits under the overlay). Only the cards step; the kit, enemies, hazards, waves and doors wait.
       if (choosing) {
         sh.choice.update();
         const c = inputCommand(input);
-        if (c) { const r = sh.choice.command(c); if (typeof r === 'number') { input.consume('jump'); events.emit('ui:toast', 'The light is taken.'); events.emit('pickup', 'boon', r); } }
+        if (c) {
+          const r = sh.choice.command(c);
+          // R5 RUN: on a run day the cards are the day's reward (boons, the shop, rest, masks): room_run applies the pick
+          if (r !== null && runDay) { input.consume('jump'); rr.onPick(r); }
+          else if (typeof r === 'number') { input.consume('jump'); events.emit('ui:toast', 'The light is taken.'); events.emit('pickup', 'boon', r); }
+        }
         player.prevX = player.x; player.prevY = player.y;
         return;
       }
       if (lockToastT > 0) lockToastT--;
+      if (talkCd > 0) talkCd--;
       const dead = !!player.dead;
-      const locked = sh.manager.busy() || dlg !== null || dead || choosing;
+      // INTEGRATOR R5: the true ending's dark-out: the Ford goes out lamp by lamp, the four leave; then it relights (post-game)
+      if (darkOut && rt && typeof rt.info === 'function') {
+        const e = rt.info().ending;
+        if (!e || e.done) { darkOut = false; scene.relight(); events.emit('ui:toast', 'The Ford is quiet. Nothing pulls at you now.'); }
+      }
+      const locked = sh.manager.busy() || dlg !== null || dead || choosing || darkOut;
       const inp = locked ? NULL_INPUT : input;
       inStop = false;
       const run = kind === 'room' ? sh.run : null;
@@ -443,30 +609,40 @@ export function createPlayScene(kind, sh) {
       // tick resolves at once (hit order: attack id, then owner id), then the attackers learn what connected.
       kit.update(player, inp, room.map, dt, tick);
       enemies.update(dt, tick, { map: room.map, player, lights: baked.lights, wallet: player });
+      boss.update(dt, tick, { map: room.map, player, input: inp });       // INTEGRATOR R5: after kit.update (the Knot moves the body)
       kit.submit(player);
       enemies.submit(kit.hits);
+      boss.submit(kit.hits);                                              // INTEGRATOR R5
       kit.resolve(player);
       enemies.afterResolve(kit.hits);
+      boss.afterResolve(kit.hits);                                        // INTEGRATOR R5
       if (player.iframes > 0) player.iframes--;
       // hazards (room scenes): 10 damage through the kit (i-frames, knockback, Fading, the 8 f stop, 'player:hurt');
       // the killer is the hazard's material. hazardTouch reads only the spike half of the tile.
-      if (!player.dead && room.map.hazardTouch(player.x, player.y, player.w, player.h)) {
+      if (!player.dead && boss.kind !== 'the_knot' && room.map.hazardTouch(player.x, player.y, player.w, player.h)) {
         if (kit.hurtPlayer(player, 10, player.x + 6 + player.facing * 8, player.y + 28)) lastHurtBy = hazardName(player);
       }
       // a harness that zeroes hp (cheat 'hp' 0) dies through the same door as a hit
       if (!player.dead && player.hp <= 0) kit.killPlayer(player);
       // waves: the next one steps in WAVE_GAP_F ticks after the last enemy of this one went down
-      if (!cleared && !player.dead && enemies.alive() === 0) {
+      // INTEGRATOR R5: a boss the host holds keeps the room shut until its defeat sequence is over
+      if (!cleared && !player.dead && enemies.alive() + boss.alive() === 0) {
         if (wave < lastWave) { if (++waveGap >= WAVE_GAP_F) { waveGap = 0; wave++; if (spawnWave(wave) > 0) events.emit('sfx', 'telegraph'); } }
-        else if (enemies.count() === 0) { cleared = true; events.emit('room:clear', room.id); if (lastWave >= 0) events.emit('ui:toast', 'The street is quiet.'); }
+        else if (enemies.count() === 0) { cleared = true; events.emit('room:clear', room.id); if (lastWave >= 0) events.emit('ui:toast', runDay ? (rr.info()?.reward === 'none' ? 'It is quiet now.' : 'A light hangs where they fell.') : 'The street is quiet.'); }
       }
+      // INTEGRATOR R5: the Knot's ending (day 49) ends the run here: 'ordinary' / 'true' play the ending, 'rebirth' is a
+      // rebirth through a bright door (the death flow, without a fight to lose)
+      if (boss.kind === 'the_knot' && boss.ending && !endingDone && !sh.manager.busy()) { endingDone = true; endRun(boss.ending); }
+      if (runDay && !endingDone) rr.update(player, cleared, tick);         // R5 RUN: fight -> reward -> open
       // the swap cools down; the run mirrors the body (HUD, door carry, harness info)
       if (run) {
-        if (run.swapCd > 0) run.swapCd--;
+        // INTEGRATOR R5 (SYSTEMS request): the body owns the swap cooldown now (the kit writes run.swapCd every tick)
         run.joss = mirror.joss = player.joss; run.embers = mirror.embers = player.ember; run.emberT = player.emberT;
         run.hp = Math.max(0, player.hp); run.fading = player.fading ?? 0;   // R4-fix: info().run.hp is live, not the value at the last door
       }
       // R4-fix (fresh-observer): an Ember spent (the Vault, C) is cued: the pip blinks out and a short tone plays
+      // INTEGRATOR R5 (AUDIO DIRECTOR request): the heartbeat under half health
+      sh.audio.setHeart?.(player.dead ? 0 : player.hp / player.maxHp);
       if (emberWas >= 0 && player.ember < emberWas) { emberFlash = 20; events.emit('sfx', 'ember_spend', player.x + 6, player.y + 14); }
       emberWas = player.ember;
       // INTEGRATOR: the rig (footsteps come from the run clip's events now) and the room FX
@@ -495,11 +671,11 @@ export function createPlayScene(kind, sh) {
       if (player.dead && !dieSent) {
         dieSent = true; events.emit('player:die', 0);
         // the death is written to the save on THIS tick (a reload during the kneel used to dodge the bead)
-        if (kind === 'room' && sh.onDie) sh.onDie({ killer: lastHurtBy, realm: room.realm, day: sh.run?.day ?? 1, room: room.id });
+        if (kind === 'room' && sh.onDie) sh.onDie({ killer: lastHurtBy, realm: runDay ? sh.run.realm : room.realm, day: sh.run?.day ?? 1, room: room.id });
       }
       if (player.dead && !deathSent && player.deadTicks >= T.combat.deathF && !sh.manager.busy()) {
         deathSent = true;
-        if (kind === 'room') sh.onDeath({ killer: lastHurtBy, realm: room.realm, day: sh.run?.day ?? 1, room: room.id });
+        if (kind === 'room') sh.onDeath({ killer: lastHurtBy, realm: runDay ? sh.run.realm : room.realm, day: sh.run?.day ?? 1, room: room.id });
         else { kit.player.revive(player, player.maxHp); hero.reset(player, room.map); deathSent = false; dieSent = false; }   // the hub cannot kill: wake again
       }
       // leaving through a side door: the next day (room) or the descent (hub)
@@ -507,17 +683,34 @@ export function createPlayScene(kind, sh) {
       // R4-fix (fresh-observer via ENVIRONMENTS: Lantern Street was finished by holding Right, zero attacks): a room's
       // side exits are shut while its waves live. The body is held 2 px inside the room and a line says why. God mode
       // (the harness's flow walks, HARNESS.md "Enemies in gates") keeps the doors open.
-      const shut = kind === 'room' && !cleared && !sh.god();
+      // R5 RUN: on a run day every side exit is barred unless the day is won, the reward taken, the door is an exit (not
+      // the way back) and tomorrow has one door only (a fork is chosen at its free-standing doorways)
+      const shut = kind === 'room' && !sh.god() && (runDay || !cleared);
       if (shut && !player.dead) {
         const lo = 2, hi = room.pxW - player.w - 2;
         if (player.x < lo || player.x > hi) {
-          player.x = player.x < lo ? lo : hi; player.rx = 0; player.vx = 0;
-          if (lockToastT === 0) { lockToastT = 240; events.emit('ui:toast', 'The way is shut while they hunger.'); events.emit('sfx', 'ui_back'); }
+          const side = player.x < lo ? 'left' : 'right';
+          const sd = runDay ? room.doors.find((d) => d.side === side && player.y < d.ty * 16 && player.y + player.h > (d.ty - (d.h ?? 3)) * 16) : null;
+          if (!(runDay && sd && rr.sideExit(sd))) {
+            player.x = player.x < lo ? lo : hi; player.rx = 0; player.vx = 0;
+            if (lockToastT === 0) { lockToastT = 240; events.emit('ui:toast', runDay ? shutLine(sd) : 'The way is shut while they hunger.'); events.emit('sfx', runDay ? 'door_locked' : 'ui_back'); }
+          }
         }
       }
-      if (!player.dead && !sh.manager.busy() && !shut) {
+      // R5 (round-4 fresh-observer: "the hub exit both shows 'E Descend' and fires on walking into the edge"): one rule
+      // in the hub, the gate is taken with E only. The body is held at the room's edge and told so.
+      if (kind === 'hub' && !player.dead) {
+        const lo = 2, hi = room.pxW - player.w - 2;
+        if (player.x < lo || player.x > hi) {
+          player.x = player.x < lo ? lo : hi; player.rx = 0; player.vx = 0;
+          if (lockToastT === 0) { lockToastT = 240; events.emit('ui:toast', 'The Descent Gate. Press E beneath it to go down.'); }
+        }
+      }
+      if (!player.dead && !sh.manager.busy() && (!shut || runDay) && kind !== 'hub') {
         const door = findExit(room, player);
-        if (door) { events.emit('door:open', door.id); sh.onDoor(kind, door, room); leaving = sh.manager.busy(); }
+        // R5 RUN: an up / down door (no side bars) obeys the same rule as a side exit
+        if (door && runDay && !sh.god() && !rr.sideExit(door)) { /* barred: the day is not won, or tomorrow is a fork */ }
+        else if (door) { events.emit('door:open', door.id); if (runDay) sh.onRunDoor(0); else sh.onDoor(kind, door, room); leaving = sh.manager.busy(); }
       }
       // talk zones and dialogue (hub)
       zone = null;
@@ -525,20 +718,38 @@ export function createPlayScene(kind, sh) {
         const z = zones[i], r = z.rect;
         if (player.x < r[0] + r[2] && player.x + player.w > r[0] && player.y < r[1] + r[3] && player.y + player.h > r[1]) { zone = z; break; }
       }
+      if (!zone || zone.npc !== heardNpc) { if (!dlg) heardNpc = ''; }     // INTEGRATOR R5: leaving the NPC forgets the line
+      // R5 RUN: the day's own zones (the reward light, a doorway to tomorrow)
+      runZone = runDay && !dlg && !player.dead ? rr.zone(player) : null;
       if (dlg) {
         const blips = dlg.tw.update(1);
         if (blips) events.emit('sfx', 'ui_blip');
         if (input.pressed('jump') || input.pressed('interact') || input.pressed('attack')) {
           input.consume('jump');
-          if (!dlg.tw.done) dlg.tw.skip(); else { dlg = null; events.emit('sfx', 'ui_back'); }
+          if (!dlg.tw.done) dlg.tw.skip(); else { dlg = null; talkCd = TALK_CD_F; events.emit('sfx', 'ui_back'); }
         }
+      } else if (runZone && !locked && !sh.manager.busy() && (input.pressed('interact') || input.pressed('up'))) {
+        input.consume('interact');
+        rr.interact(runZone, { player, kit, events });                    // R5 RUN: take the reward / walk through door k
+        if (sh.manager.busy()) leaving = true;
       } else if (!locked && !sh.manager.busy() && zone && (input.pressed('interact') || input.pressed('up'))) {
         // busy() re-read: findExit above may have started a transition THIS tick (gate fired twice, R3 FIXER)
-        if (zone.npc) { if (openTalk(zone.npc)) events.emit('sfx', 'ui_select'); }
+        if (runDay && rr.ownsTrigger(zone.id)) rr.interact({ kind: 'trigger' }, { player, kit, events });   // R5 RUN: the room's own stall / censer / shrine
+        else if (zone.npc) {
+          // INTEGRATOR R5: the first Interact is the NPC's line; a second one, after it, opens the NPC's station
+          if (talkCd === 0) {
+            if (heardNpc === zone.npc && STATION_NPCS.has(zone.npc) && sh.stations) sh.stations.open(zone.npc, sh.save.meta, readHub(sh.save.meta));
+            else if (openTalk(zone.npc)) { events.emit('sfx', 'ui_select'); heardNpc = zone.npc; }
+          }
+        }
+        else if (zone.id === 'station:rim') { if (talkCd === 0 && sh.stations) sh.stations.open('rim', sh.save.meta, readHub(sh.save.meta)); }   // INTEGRATOR R5: the Rim Walk's Links
         else if (zone.id === 'rest:censer') {
           // INTEGRATOR R4: the rest room's censer (PRETA trigger): once per visit, REST_HEAL_PCT of max HP, Fading cleared
+          // R5 RUN: on a run day the rule is read live (the rest card of room_run sets run.restDay too)
+          if (runDay) rested = sh.run.restDay === sh.run.day;
           if (!rested && player.hp < player.maxHp) {
             rested = true; if (sh.run) (sh.run.rests ??= {})[room.id] = true;
+            if (runDay) { sh.run.restDay = sh.run.day; sh.saveRun(); }          // R5 RUN: once per DAY on a run (round-4 bug)
             player.hp = Math.min(player.maxHp, player.hp + Math.round(player.maxHp * REST_HEAL_PCT)); player.fading = 0;
             events.emit('player:heal', player.hp); events.emit('ui:toast', 'The smoke carries some of it off.');
           } else events.emit('sfx', 'ui_back');
@@ -564,6 +775,7 @@ export function createPlayScene(kind, sh) {
       // like the hero's: counted on sim ticks it stayed pure white, and bloomed, for the whole 3-10 f stop.
       // flashT is presentation state only (nothing in the sim reads it).
       for (const e of enemies.enemies) if (e.flashT > 0) e.flashT--;
+      boss.frozen();                                                      // INTEGRATOR R5
       player.prevX = player.x; player.prevY = player.y;
       camera.px = camera.x; camera.py = camera.y;
       // R4-fix (COMBAT's request, combat-feel F6): the shake runs THROUGH the hitstop (camera shake clock + decay per frozen tick)
@@ -579,8 +791,11 @@ export function createPlayScene(kind, sh) {
       for (let i = 0; i < npcs.length; i++) { const n = npcs[i]; renderer.sprite(n.region, n.x, n.y, LAYER.ACTORS, 120, n.x > player.x); }
       const px = Math.round(player.prevX + (player.x - player.prevX) * alpha), py = Math.round(player.prevY + (player.y - player.prevY) * alpha);
       // INTEGRATOR R4: enemies (their own lights first: ember bellies, moth lanterns, burning paper)
+      if (runDay) rr.draw(renderer, loop.tick);                          // R5 RUN: doors to tomorrow, shutters, the reward light
       enemies.lights(renderer);
       enemies.draw(renderer, inStop ? 1 : alpha);
+      boss.lights(renderer, loop.tick);                                   // INTEGRATOR R5: Moha / the Knot (the Mother draws in rt)
+      boss.draw(renderer, inStop ? 1 : alpha, loop.tick, player, !!enemies.steadyTelegraphs);
       // the i-frame blink starts when the knockback lock ends (the hurt pose itself is never hidden);
       // the death dissolve owns the body from deadTicks 20 (cfx.heroHidden)
       const hidden = cfx.heroHidden();
@@ -631,7 +846,7 @@ export function createPlayScene(kind, sh) {
         cam: { x: Math.round(camera.x * 100) / 100, y: Math.round(camera.y * 100) / 100 },
         player: p && { x: p.x, y: p.y, vx: Math.round(p.vx * 100) / 100, vy: Math.round(p.vy * 100) / 100, state: p.state, hp: p.hp, maxHp: p.maxHp, facing: p.facing, grounded: p.grounded, ...heroInfo() },
         enemies: enemies.info(),
-        play: { fading: Math.round((p?.fading ?? 0) * 10) / 10, combat: p ? kit.info(p) : null, cfx: cfx.info(), wave: lastWave < 0 ? null : { now: wave, last: lastWave, alive: enemies.alive(), cleared }, feel: sh.feel ? { stops: sh.feel.stops, frames: sh.feel.frames, lastStop: sh.feel.lastStop, lastTrauma: sh.feel.lastTrauma, hitstopLeft: loop.hitstopLeft() } : null, choice: sh.choice ? sh.choice.info() : null, fx: fx.info(), leaving, shut: kind === 'room' && !cleared && !sh.god(), labels: labelT, zone: zone?.id ?? null, dialogue: dlg ? { speaker: dlg.speaker, line: dlg.lineId, shown: dlg.tw.shown, done: dlg.tw.done } : null, card: cardTicks > 0 ? cardTitle : null, heartRadius: Math.round(heart.radius), dead: !!p?.dead },
+        play: { darkOut, boss: boss.info(), stations: sh.stations?.isOpen() ? sh.stations.info() : null, run: runDay ? rr.info() : null, fading: Math.round((p?.fading ?? 0) * 10) / 10, combat: p ? kit.info(p) : null, cfx: cfx.info(), wave: lastWave < 0 ? null : { now: wave, last: lastWave, alive: enemies.alive(), cleared }, feel: sh.feel ? { stops: sh.feel.stops, frames: sh.feel.frames, lastStop: sh.feel.lastStop, lastTrauma: sh.feel.lastTrauma, hitstopLeft: loop.hitstopLeft() } : null, choice: sh.choice ? sh.choice.info() : null, fx: fx.info(), leaving, shut: kind === 'room' && !cleared && !sh.god(), labels: labelT, zone: zone?.id ?? null, dialogue: dlg ? { speaker: dlg.speaker, line: dlg.lineId, shown: dlg.tw.shown, done: dlg.tw.done } : null, card: cardTicks > 0 ? cardTitle : null, heartRadius: Math.round(heart.radius), dead: !!p?.dead },
       };
     },
     // ---- hooks for cheats and the shell -----------------------------------------------------
@@ -642,10 +857,37 @@ export function createPlayScene(kind, sh) {
     hurt: (n, by = 'the dark') => { if (player && !player.dead) { lastHurtBy = String(by); takeDamage(Number(n) || 10); } return player ? player.hp : 0; },
     /** INTEGRATOR R4: cheat('kill-all') and the harness */
     enemies: () => enemies,
+    /** INTEGRATOR R5: cheat('boss-hurt' / 'boss-phase') and the harness */
+    boss: () => boss,
+    /**
+     * INTEGRATOR R5 (HUB STATIONS request): repaint the room after a purchase at a station (lamps, Links): a FRESH bake (the
+     * bake hook appends lights, so it never runs twice on one bake), then a new runtime. The body and the camera stay.
+     */
+    relight() {
+      if (!room || kind !== 'hub') return false;
+      setHubView(hubViewOf(sh.save.meta));
+      baked = bakeRoom(room, roomSeedNow);
+      dressRoom(room, baked, roomSeedNow);
+      const hooks = room.def.hooks ?? null;
+      if (hooks?.bake) hooks.bake(room, baked, roomSeedNow);
+      applyRig(baked, rig);
+      renderer.setRoom(baked.layers);
+      if (rt) { rt.exit?.(); rt = null; }
+      rt = hooks?.runtime ? hooks.runtime({ renderer, events, room, baked, seed: roomSeedNow, hits: kit.hits, steadyTelegraphs: enemies.steadyTelegraphs }) : null;
+      return true;
+    },
     kit: () => kit,
     /** named places a harness can warp to: triggers, doors, spawns (returns the body's new top-left or null) */
     place(name) {
       if (!room) return null;
+      // R5 RUN: 'reward' (the day's reward light) and 'door0' / 'door1' (the doorways to tomorrow) on a run day
+      if (runDay && (name === 'reward' || /^door[01]$/.test(name))) {
+        const ri = rr.info();
+        const at = name === 'reward' ? (Array.isArray(ri?.orb) ? { x: ri.orb[0], y: ri.orb[1] } : null) : ri?.doors[Number(name.slice(4))] ?? null;
+        if (at) return { x: Math.round(at.x - 6), y: Math.round(at.y - 28), kind: name === 'reward' ? 'reward' : 'door' };
+        if (name === 'reward' && typeof ri?.orb === 'string') return scene.place(ri.orb);
+        return null;
+      }
       const tr = room.markers.find((m) => m.type === 'trigger' && m.id === name);
       if (tr) return { x: Math.round(tr.x + ((tr.w ?? 1) * 16) / 2 - 6), y: Math.round(tr.y + (tr.h ?? 1) * 16 - 28), kind: 'trigger' };
       const d = room.doors.find((x) => x.id === name) ?? (name === 'exit' ? room.doors.find((x) => x.to && x.side === 'right') ?? room.doors.find((x) => x.to) : null);
@@ -660,6 +902,23 @@ export function createPlayScene(kind, sh) {
       hero.reset(player, room.map);                                      // INTEGRATOR
     },
   };
+  /**
+   * INTEGRATOR R5: the Knot's ending ends the run. 'ordinary' and 'true' pay the Knot's drops (DESIGN_LOCK the_knot.drops,
+   * through the run's reward numbers) and play the ending; 'rebirth' (the soul stood in a bright door) is a rebirth through the
+   * death flow. @param {string} how
+   */
+  function endRun(how) {
+    const run = sh.run;
+    if (how === 'rebirth' || !run) {
+      lastHurtBy = 'the pull of a bright door';
+      sh.onDeath({ killer: lastHurtBy, realm: 'wheel', day: run?.day ?? 49, room: room.id });
+      return;
+    }
+    run.merit += REWARD_NUMBERS.bossMerit.wheel; run.beads += REWARD_NUMBERS.bossBeads.wheel; run.incense += REWARD_NUMBERS.bossIncense.wheel;
+    if (!run.flags.includes('boss_wheel')) run.flags.push('boss_wheel');
+    events.emit('pickup', 'beads', REWARD_NUMBERS.bossBeads.wheel);
+    sh.onVictory({ ending: how });
+  }
   /**
    * R4-fix (fresh-observer): a side-door arrival stands up to ENTRY_IN px inside the room, as far as the floor runs
    * level and the way is free (Ash Stair's west door used to put the hero at x = 4, half off the screen edge and
@@ -677,6 +936,21 @@ export function createPlayScene(kind, sh) {
       return x;
     }
     return d.x;
+  }
+  /** R5 RUN: the door a run day is entered by: the template's `entry`, else the left-side door with a target, else the start */
+  function entryOf(r) {
+    const tpl = sh.director.registry.byKey[runComp?.key];
+    if (tpl?.entry && r.doors.some((d) => d.id === tpl.entry)) return tpl.entry;
+    const d = r.doors.find((x) => x.to && x.side === 'left') ?? null;
+    return d ? d.id : 'start';
+  }
+  /** R5 RUN: why a side door will not open @param {any} d */
+  function shutLine(d) {
+    const ri = rr.info();
+    if (!ri || ri.phase === 'fight') return 'The way is shut while they hunger.';
+    if (ri.phase === 'reward') return 'Take what the day left you first.';
+    if (!d || ri.bars.some((b) => b.entry && b.side === d.side)) return 'The way back is gone.';
+    return ri.doors.length > 1 ? 'Two doors stand open. Choose one.' : 'The way is shut.';
   }
   /** INTEGRATOR: anim/frame for info().player (HARNESS.md) */
   function heroInfo() { const h = hero.info(); return { anim: h.anim, frame: h.frame, steps: h.steps }; }
@@ -696,12 +970,13 @@ export function createPlayScene(kind, sh) {
     // INTEGRATOR R4: Embers and the purse are the body's (the kit spends and re-kindles them); sh.run mirrors them
     hs.embers = player.ember ?? 3; hs.emberMax = T.ember.max; hs.emberT = (player.emberT ?? 0) / EMBER_REGEN;
     if (run) { hs.masks = run.masks; hs.activeMask = run.activeMask; hs.swapCd = run.swapCd; hs.swapCdMax = run.swapCdMax; }
-    hs.joss = player.joss ?? 0; hs.day = Math.max(0, Math.min(49, run?.day ?? 2)); hs.place = REALM_CAPS[room.realm] ?? '';
+    hs.joss = player.joss ?? 0; hs.day = Math.max(0, Math.min(49, run?.day ?? 2)); hs.place = REALM_CAPS[runDay && run ? run.realm : room.realm] ?? '';
     hs.beads = sh.save.meta.deaths;
-    hs.affliction = kind === 'room' ? (REALM_AFFLICTION[room.realm] ?? null) : null;
+    hs.affliction = kind === 'room' ? (REALM_AFFLICTION[runDay && run ? run.realm : room.realm] ?? null) : null;
     hs.afflictionValue = hs.affliction === 'craving' ? Math.min(1, hs.joss / GREED_JOSS) : run ? run.affliction : 0;
     hs.labels = labelT; hs.emberFlash = emberFlash; hs.age = t;
     if (sh.hud) sh.hud.draw(hs, t);
+    boss.hud(ui, t);                                                       // INTEGRATOR R5: one boss bar for all four bosses
     if (cardTicks > 0 && !(sh.choice && sh.choice.open)) {
       if (cardTitle) { ui.print(cardTitle, 320, 64, 'display', 0, -1, -1, 1, -1, 'stone'); ui.print(cardSub, 320, 84, 'body', U.text, U.ink0, -1, 1, -1, 'stone'); }
       else ui.print(cardSub, 320, 38, 'body', U.text, U.ink0, -1, 1, -1, 'stone');
@@ -709,20 +984,34 @@ export function createPlayScene(kind, sh) {
     if (zone && !dlg && !player.dead) {
       const r = zone.rect;
       const sx = Math.round(r[0] + r[2] / 2 - cam.x), sy = Math.round(r[1] - cam.y) - 14;
-      const label = zone.npc ? (zone.npc === 'yid' ? 'Look' : 'Speak') : zone.id === 'gate' ? 'Descend' : zone.id === 'rest:censer' && !rested ? 'Rest' : '';
+      const label = zone.npc ? (heardNpc === zone.npc && STATION_VERB[zone.npc] ? STATION_VERB[zone.npc] : zone.npc === 'yid' ? 'Look' : 'Speak') : zone.id === 'gate' ? 'Descend' : zone.id === 'station:rim' ? 'Look' : runDay && rr.ownsTrigger(zone.id) ? 'Take' : zone.id === 'rest:censer' && !(runDay ? sh.run.restDay === sh.run.day : rested) ? 'Rest' : '';
       if (label) {
         const w = ui.layout(label, 'body').w + 14;
-        const kx = sx - (w >> 1);
+        const kx = Math.max(6, Math.min(640 - w - 6, sx - (w >> 1)));     // INTEGRATOR R5: kept on screen (the gate prompt sat half off the right edge)
         ui.keycap('E', kx, sy);
         ui.print(label, kx + 13, sy, 'body', U.bright, U.ink0, -1, 0, -1, 'stone');
       }
     }
+    // R5 RUN: the day's prompt over the reward light or a doorway: E + the verb, the reward under it (+1 Pull on a Dull door)
+    if (runZone && !dlg && !player.dead && !(sh.choice && sh.choice.open)) {
+      const sx = Math.round(player.x + 6 - cam.x), sy = Math.round(player.y - cam.y) - 30;
+      const w = ui.layout(runZone.label, 'body').w + 14, kx = sx - (w >> 1);
+      ui.keycap('E', kx, sy);
+      ui.print(runZone.label, kx + 13, sy, 'body', U.bright, U.ink0, -1, 0, -1, 'stone');
+      if (runZone.sub) ui.print(runZone.sub, sx, sy + 12, 'small', runZone.light === 'bright' ? U.bright : U.text, U.ink0, -1, 1, -1, 'stone');
+    }
+    // R5 RUN: the Pull the soul has taken on (each Dull door: the Knot's rebirth doors pull 3% harder)
+    // (right of the day counter, clear of the toast line under the place name)
+    if (runDay && run && run.pull > 0 && !(sh.choice && sh.choice.open)) ui.print(PULL_STR[Math.min(48, run.pull)], 384, 12, 'small', U.dim, U.ink0, -1, 0, -1, 'stone');
     if (dlg) {
       // bottom box (Emberwick layout) unless the hero stands in the bottom third: then the top
       const dy = player.y - cam.y > 230 ? 62 : 284;
       ui.dialogue(20, dy, 600, 62, dlg.speaker, dlg.text, dlg.tw.done ? -1 : dlg.tw.shown, dlg.portrait, dlg.tw.done, t);
+      // R5 (round-4 fresh-observer: "dialogue has no E hint"): the key that moves the line on, beside the box's arrow corner
+      ui.keycap('E', 20 + 600 - 30, dy + 62 - 14);
     }
     if (sh.choice && sh.choice.open) sh.choice.draw(t);
+    if (sh.stations && sh.stations.isOpen() && sh.manager.current() === scene) sh.stations.draw(t);   // INTEGRATOR R5
   }
 
   return scene;

@@ -50,6 +50,17 @@ export const IF = Object.freeze({ FLIP_X: 1, SOLID: 2, HERO: 4 });
 
 /** the soul-cyan steps the snap reserves for the hero (LOCK 3.2: scarf / slits #7ff6ff, heart #2fd3e0 and the step between) */
 const RESERVED_CYAN = new Set(rampColors('hero.soul_cyan').slice(-3));
+/** R5: the hero's ramps for the snap's hero clamp (FS_SNAP u_heroPal), darkest step first, and where each ramp starts */
+const HERO_RAMPS = ['hero.hero_ink', 'hero.hero_bone', 'hero.soul_cyan', 'hero.ferry_wood', 'hero.implement_iron'];
+const HERO_PAL = new Float32Array(28 * 3), HERO_OFF = new Int32Array(7);
+{
+  let n = 0;
+  HERO_RAMPS.forEach((rk, r) => {
+    HERO_OFF[r] = n;
+    for (const c of rampColors(rk)) { if (n >= 28) break; HERO_PAL[n * 3] = ((c >> 16) & 255) / 255; HERO_PAL[n * 3 + 1] = ((c >> 8) & 255) / 255; HERO_PAL[n * 3 + 2] = (c & 255) / 255; n++; }
+  });
+  for (let r = HERO_RAMPS.length; r < 7; r++) HERO_OFF[r] = n;
+}
 const WORDS = 6;
 const WHITE_NO_EMIT = 0x00ffffff;
 const CHUNK = 256;
@@ -533,6 +544,7 @@ export function createRenderer(canvas, opts = {}) {
     gl.bindBufferBase(gl.UNIFORM_BUFFER, 0, G.ubo);
     gl.uniform1i(pr.u('u_th'), TARGET_H); gl.uniform1i(pr.u('u_view'), code);
     gl.uniform1i(pr.u('u_A'), G.polarA); gl.uniform1i(pr.u('u_pcf'), quality.pcf);
+    gl.uniform1i(pr.u('u_pcss'), quality.pcss ? 1 : 0); gl.uniform1f(pr.u('u_lightSize'), look.lightSize); gl.uniform1f(pr.u('u_shadowLevelsHi'), look.shadowLevelsHi);
     gl.uniform1i(pr.u('u_shadowOn'), quality.pointShadows && occ ? 1 : 0);
     gl.uniform2i(pr.u('u_playCam'), layerCam[LAYER.PLAY * 2], layerCam[LAYER.PLAY * 2 + 1]);
     if (occ) gl.uniform4i(pr.u('u_occRect'), occ.ox, occ.oy, occ.w, occ.h); else gl.uniform4i(pr.u('u_occRect'), 0, 0, 0, 0);
@@ -673,6 +685,10 @@ export function createRenderer(canvas, opts = {}) {
     bindTex(pr, 0, 'u_comp', fromPost ? G.postTex : G.compTex); bindTex(pr, 1, 'u_pal', G.palTex); bindTex(pr, 2, 'u_lut', G.lutTex, gl.TEXTURE_3D);
     bindTex(pr, 3, 'u_g2', G.g2); bindTex(pr, 4, 'u_g0', G.g0); bindTex(pr, 5, 'u_mat', G.matTex);
     gl.uniform1i(pr.u('u_cyanGuard'), look.cyanGuard > 0 ? 1 : 0);
+    // the ramp snap is the snap half of the hero's light treatment: herohi=0 (the R4 look, r4fix hero-ink's control) turns both off
+    gl.uniform1i(pr.u('u_heroRamp'), look.heroRamp > 0 && look.heroHi > 0 ? 1 : 0);
+    gl.uniform1i(pr.u('u_heroRamps'), HERO_RAMPS.length);
+    gl.uniform3fv(pr.u('u_heroPal[0]'), HERO_PAL); gl.uniform1iv(pr.u('u_heroOff[0]'), HERO_OFF);
     gl.uniform2iv(pr.u('u_layerCam[0]'), layerCam);
     gl.uniform1i(pr.u('u_th'), TARGET_H);
     gl.uniform1i(pr.u('u_snap'), code === 0 && palette.length > 0 ? 1 : 0);
@@ -897,23 +913,48 @@ export function createRenderer(canvas, opts = {}) {
      * @param {{ layer: number, buf: import('../art/pixelbuf.js').PixelBuf, x: number, y: number }[]} layers
      */
     setRoom(layers) {
+      // R5 (perf-bugs: one long frame per door): a room prepared ahead (prepareRoom, e.g. on an earlier frame of the
+      // door fade) only uploads here; raw layers are prepared now, as before
+      const P = /** @type {any} */ (layers).prepared ? /** @type {any} */ (layers) : r.prepareRoom(layers);
+      const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
       atlas.clearGroup('room');
       chunks = [];
-      roomLayers = layers;
-      roomH = 0;
-      for (const L of layers) if (L.layer === LAYER.PLAY) roomH = Math.max(roomH, L.y + L.buf.h);
+      roomLayers = P.layers;
+      roomH = P.roomH;
+      for (const c of P.boxes) {
+        const region = atlas.addRect(c.buf, c.bx, c.by, c.w, c.h, 'room');
+        chunks.push({ layer: c.layer, x: c.x, y: c.y, w: c.w, h: c.h, region });
+      }
+      stats.chunks = chunks.length;
+      occ = P.occ; uploadOcc();
+      water = P.water; uploadWater();
+      skyDirty = true;
+      slots.invalidate();
+      slots.reset();
+      ripN = 0; ripHead = 0;          // ripples belong to the room they were made in
+      stats.setRoomMs = typeof performance !== 'undefined' ? Math.round((performance.now() - t0) * 10) / 10 : 0;
+    },
+    /**
+     * R5: the CPU half of setRoom, with no GL call: chunk bounds, the occluder mask and the water map. Call it on an
+     * earlier frame than the switch (the door fade has several) and hand the result to setRoom, which then only
+     * uploads. The buffers must not be repainted in between.
+     * @param {{ layer: number, buf: import('../art/pixelbuf.js').PixelBuf, x: number, y: number }[]} layers
+     */
+    prepareRoom(layers) {
+      const t0 = typeof performance !== 'undefined' ? performance.now() : 0;
+      let rh = 0;
+      for (const L of layers) if (L.layer === LAYER.PLAY) rh = Math.max(rh, L.y + L.buf.h);
+      const boxes = [];
       for (const L of layers) {
         for (let cy = 0; cy < L.buf.h; cy += CHUNK) for (let cx = 0; cx < L.buf.w; cx += CHUNK) {
           const bb = L.buf.bounds(cx, cy, CHUNK, CHUNK);
           if (!bb) continue;
-          const region = atlas.addRect(L.buf, bb.x, bb.y, bb.w, bb.h, 'room');
-          chunks.push({ layer: L.layer, x: L.x + bb.x, y: L.y + bb.y, w: bb.w, h: bb.h, region });
+          boxes.push({ buf: L.buf, layer: L.layer, bx: bb.x, by: bb.y, x: L.x + bb.x, y: L.y + bb.y, w: bb.w, h: bb.h });
         }
       }
-      stats.chunks = chunks.length;
-      r.invalidateOccluders();
-      slots.reset();
-      ripN = 0; ripHead = 0;          // ripples belong to the room they were made in
+      const out = { prepared: true, layers, roomH: rh, boxes, occ: buildOccluderMask(layers, matTable, LAYER.PLAY, maxTex), water: buildWaterMap(layers, matTable, LAYER.BACK, LAYER.FRONT, maxTex) };
+      stats.prepareRoomMs = typeof performance !== 'undefined' ? Math.round((performance.now() - t0) * 10) / 10 : 0;
+      return out;
     },
     /** Re-derive the occluder mask from the room's buffers (after destruction painted them). */
     invalidateOccluders() {

@@ -14,6 +14,7 @@ import { fileURLToPath } from 'node:url';
 import { FONTS, missingChars, measure, wrap, lineWidth } from '../../src/engine/ui/font.js';
 import { createTypewriter } from '../../src/engine/ui/typewriter.js';
 import { createSaveStore, defaultSave, memoryStorage, sanitizeSave, SAVE_VERSION } from '../../src/game/save.js';
+import { newRunState, sanitizeRun } from '../../src/game/run/state.js';
 import { createSettingsStore, defaultSettings, sanitizeSettings, applySettings } from '../../src/game/settings.js';
 import { sfxParams, validateParams, SFX_NAMES, REQUIRED_SFX, ambienceParams, AMBIENCE_IDS } from '../../src/engine/audio/synth.js';
 import { LINES, pickLine, killerLine } from '../../src/game/scenes/lines.js';
@@ -100,7 +101,9 @@ const read = (f) => readFileSync(join(ROOT, f), 'utf8');
   if (store.load() !== null || store.lastLoad !== 'empty') problems.push('empty storage did not load as null/empty');
   const s = defaultSave();
   s.meta.deaths = 3; s.meta.lastKiller = 'the spikes'; s.meta.relationships.bo = 4; s.meta.flags.met_bo = true; s.meta.seenLines.push('bo_first');
-  s.run = { day: 5, realm: 'preta', room: 'lantern_street', hp: 64, seed: 9 };
+  // R5: a whole run state mid-run (sanitized once: what the game writes) and the Echo of the last death
+  s.run = sanitizeRun({ ...newRunState(100, { seed: 9 }), day: 5, realm: 'preta', room: 'lantern_street', hp: 64, joss: 130, pull: 2, merit: 12, boons: [{ id: 'kindling_strike', rarity: 'rare', light: 'fire', slot: 'attack' }], path: [0, 0, 0, 0, 1, 0], today: { day: 5, phase: 'reward', rewarded: false, shop: [] } });
+  s.meta.echo = { day: 7, realm: 'preta', room: 'ash_stair', weapon: 'ferry_pole', mask: 'ox', boons: [{ id: 'kindling_strike', rarity: 'rare' }], hp: 60, joss: 88 };
   store.save(s);
   const back = store.load();
   if (JSON.stringify(back) !== JSON.stringify(s)) problems.push(`round trip differs: ${JSON.stringify(back)}`);
@@ -124,6 +127,10 @@ const read = (f) => readFileSync(join(ROOT, f), 'utf8');
   st.setItem(store.key, JSON.stringify({ version: 0, deaths: 12, merit: 40, killer: 'the fire', lamps: 9 }));
   const mig = store.load();
   if (store.lastLoad !== 'migrated' || mig?.meta.deaths !== 12 || mig?.meta.lampsLit !== 9 || mig?.v !== SAVE_VERSION) problems.push(`v0 migration gave ${store.lastLoad} ${JSON.stringify(mig?.meta)}`);
+  // R5: a v1 save (R4's shape, a five-key run) keeps its meta and drops the run
+  st.setItem(store.key, JSON.stringify({ v: 1, meta: { deaths: 4, merit: 30 }, run: { day: 3, realm: 'preta', room: 'ash_stair', hp: 50, seed: 7 } }));
+  const m1 = store.load();
+  if (store.lastLoad !== 'migrated' || m1?.meta.deaths !== 4 || m1?.run !== null || m1?.meta.echo !== null) problems.push(`v1 migration gave ${store.lastLoad} ${JSON.stringify(m1)}`);
   if (JSON.parse(st.getItem(store.key) ?? '{}').v !== SAVE_VERSION) problems.push('migrated save was not written back');
   const cl = sanitizeSave({ v: 1, meta: { deaths: -5, lampsLit: 999, merit: 1e9, relationships: { bo: 50 }, flags: { ok: true, bad: 'x' } } });
   if (cl.meta.deaths !== 0 || cl.meta.lampsLit !== 49 || cl.meta.merit !== 99999 || cl.meta.relationships.bo !== 10 || cl.meta.flags.bad) problems.push(`clamp: ${JSON.stringify(cl.meta)}`);
@@ -135,7 +142,7 @@ const read = (f) => readFileSync(join(ROOT, f), 'utf8');
   if (r2 !== null || s2.lastLoad !== 'unreadable' || s2.load()?.meta.deaths !== 3) problems.push(`throwing storage: ${s2.lastLoad}, saved ${saved}`);
   if (problems.length) fail('save', problems.join('; '));
   else if (!ctlRound || !naiveThrew) fail('save', 'CONTROL PASSED: the comparator missed a change, or the corrupt fixture parses');
-  else pass('save', 'round trip exact; corrupt JSON / wrong shapes / future version -> null with the blob kept under .corrupt; v0 migrates and is written back; clamps; throwing storage falls back to memory; controls (changed field seen, corrupt blob really unparseable) hold');
+  else pass('save', 'round trip exact (a mid-run RunState + the Echo record, v2); v1 migrates (meta kept, run dropped); corrupt JSON / wrong shapes / future version -> null with the blob kept under .corrupt; v0 migrates and is written back; clamps; throwing storage falls back to memory; controls (changed field seen, corrupt blob really unparseable) hold');
 }
 
 // ---- 5. settings ------------------------------------------------------------------------------------
@@ -369,6 +376,13 @@ if (!process.argv.includes('--node')) {
       const settle = () => until('!i.shell.transition', 120);
       /** walk out through the room's exit door; false when the room has none */
       const walkOut = async () => {
+        // R5: the hub's Descent Gate is taken with E only (one rule, round-4 fresh-observer); rooms are walked out of
+        if ((await info()).scene === 'hub') {
+          const g = await page.eval('__game.cheat("warp", "gate")');
+          if (!g || g.error) return false;
+          await page.eval('(__game.step(2), __game.input.tap("interact"), __game.step(2), true)');
+          return true;
+        }
         const at = await page.eval('__game.cheat("warp", "exit")');
         if (!at || at.error) return false;
         const dir = at.side === 'left' ? 'left' : at.side === 'right' ? 'right' : null;

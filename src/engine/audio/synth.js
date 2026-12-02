@@ -13,7 +13,13 @@
 // Technique notes from the Emberwick engine digest §7 (recipes built from oscillator sweeps
 // and filtered seeded noise; seeded per-play variation). Recipes are original.
 //
-// Owner: SHELL. DOM-free.
+// R5 (AUDIO): the R5 families (sfx_families.js) are merged in; unknown ids resolve through a keyword fallback
+// (resolveSfxFull) so a sound nobody registered still plays and is reported; ambience beds gained the WORLD_BIBLE §11
+// one-shots and a combat layer per place.
+//
+// Owner: SHELL (R3-R4), AUDIO (R5). DOM-free.
+
+import { familyRecipes, FAMILY_ALIAS } from './sfx_families.js';
 
 /**
  * @typedef {{ type: 'lowpass'|'highpass'|'bandpass'|'peaking', f0: number, f1?: number, q?: number }} FilterSpec
@@ -195,17 +201,49 @@ const RECIPES = {
   crackle: (k) => ({ layers: [k.noise('white', 0, 0.001, k.v(0.006, 0.02), k.v(0.05, 0.15), { type: 'highpass', f0: k.v(2000, 5000), q: 0.8 })] }),
 };
 
-/** Every SFX name the engine can play (WORLD_BIBLE §11 + the SHELL brief). */
+// R5: the families (every game event's id, docs/contract-requests.md "R5 · AUDIO DIRECTOR") and the fallback voice
+for (const [id, fn] of Object.entries(familyRecipes())) { if (RECIPES[id]) throw new Error(`sfx: family id '${id}' shadows an R4 recipe`); RECIPES[id] = fn; }
+/** the voice of an id nobody registered: a short soft blip, pitched by the id's hash (resolveSfxFull) */
+RECIPES.generic = (k) => ({ layers: [k.tone('triangle', 520, 470, 0.05, 0, 0.003, 0.07, 0.16), k.noise('white', 0, 0.002, 0.02, 0.06, { type: 'bandpass', f0: 2400, q: 2 })] });
+
+/** Every SFX name the engine can play (WORLD_BIBLE §11 + the SHELL brief + the R5 families). */
 export const SFX_NAMES = Object.freeze(Object.keys(RECIPES));
 /** Names the brief requires (the check asserts each exists). */
 export const REQUIRED_SFX = Object.freeze(['jump', 'land', 'dash', 'step_stone', 'step_wood', 'step_water', 'slash_light', 'slash_heavy', 'hit_flesh', 'hit_stone', 'enemy_hurt', 'player_hurt', 'pickup', 'door_open', 'lamp_light', 'bell', 'ui_move', 'ui_select', 'ui_back', 'death', 'rebirth']);
 /** Aliases (event names, older ids). */
-export const SFX_ALIAS = Object.freeze({ footstep: 'step_stone', step: 'step_stone', swing_light: 'slash_light', swing_heavy: 'slash_heavy', hurt: 'player_hurt', hit: 'hit_flesh', bowl: 'bell', singing_bowl: 'bell', ui_confirm: 'ui_select', ui_cancel: 'ui_back', whoosh: 'rebirth' });
+export const SFX_ALIAS = Object.freeze({ ...FAMILY_ALIAS, footstep: 'step_stone', step: 'step_stone', swing_light: 'slash_light', swing_heavy: 'slash_heavy', hurt: 'player_hurt', hit: 'hit_flesh', bowl: 'bell', singing_bowl: 'bell', ui_confirm: 'ui_select', ui_cancel: 'ui_back', whoosh: 'rebirth' });
 /** Pitch variation (fraction, +-) per recipe; footsteps vary most. */
-const PITCH_VAR = { step_stone: 0.08, step_wood: 0.08, step_water: 0.06, ui_move: 0.01, ui_select: 0, ui_back: 0, bell: 0.015, death: 0.02, rebirth: 0.02 };
+const PITCH_VAR = { step_stone: 0.08, step_wood: 0.08, step_water: 0.06, step_ash: 0.08, step_ice: 0.05, step_gilt: 0.04, step_bone: 0.07, heartbeat: 0.01, generic: 0, bell_far: 0.01, bowl_far: 0.01, clear_light: 0, title_start: 0, ui_move: 0.01, ui_select: 0, ui_back: 0, bell: 0.015, death: 0.02, rebirth: 0.02 };
 
-/** @param {string} name */
+/** pitch variation of a recipe per play (0 = the same every play: UI confirms, the title and clear-light chords) @param {string} id */
+export const pitchVar = (id) => PITCH_VAR[id] ?? 0.04;
+
+/** @param {string} name exact recipe id or alias, else null (the strict resolver: checks use it) */
 export const resolveSfx = (name) => (RECIPES[name] ? name : SFX_ALIAS[name] ?? null);
+
+/** keyword fallback, tried in order on an id that is neither a recipe nor an alias */
+const KEYWORDS = Object.freeze([
+  [/(_tell|_windup|_telegraph)$/, 'telegraph'], [/_hurt$/, 'enemy_hurt'], [/(_die|_death|_freed)$/, 'enemy_die'],
+  [/(_attack|_swing|_slash|_light|_heavy)$/, 'slash_light'], [/_special$/, 'pole_special'], [/^hit_|_hit$/, 'hit_flesh'],
+  [/^step_/, 'step_stone'], [/^ui_/, 'ui_blip'], [/^pickup_|_pickup$/, 'pickup'], [/_phase$/, 'boss_phase'], [/_spawn$/, 'wave_spawn'],
+  [/^door_|_door$/, 'door_open'], [/_apply$/, 'mark_apply'], [/_tick$/, 'mark_tick'], [/_end$/, 'mark_end'], [/^voice_/, 'voice_wen'],
+  [/^boon_/, 'boon_pick'], [/^mask_/, 'mask_swap'], [/^skill_/, 'skill_ready'], [/^lamp_/, 'lamp_light'], [/(^bell|_bell)$/, 'bell'],
+]);
+/** FNV-1a of a string -> 0..1 (pitch of the generic voice; DOM-free, no rng) */
+function hash01(str) { let h = 0x811c9dc5; for (let i = 0; i < str.length; i++) { h ^= str.charCodeAt(i); h = Math.imul(h, 0x01000193); } return (h >>> 0) / 4294967296; }
+/**
+ * Resolve any id to a playable recipe. how: 'exact' | 'alias' | 'keyword' (a family suffix or prefix matched) |
+ * 'generic' (nothing matched: a soft blip pitched 0.7-1.4x by the id's hash, so two unknown ids still differ).
+ * audio.js reports every non-exact, non-alias id in info().unknown; tools/checks/audio.mjs fails on literal ones.
+ * @param {string} name @returns {{ id: string, how: 'exact'|'alias'|'keyword'|'generic', pitch: number }}
+ */
+export function resolveSfxFull(name) {
+  const n = String(name ?? '');
+  if (RECIPES[n]) return { id: n, how: 'exact', pitch: 1 };
+  if (SFX_ALIAS[n]) return { id: SFX_ALIAS[n], how: 'alias', pitch: 1 };
+  for (const [re, id] of KEYWORDS) if (re.test(n)) return { id, how: 'keyword', pitch: 1 };
+  return { id: 'generic', how: 'generic', pitch: 0.7 + hash01(n) * 0.7 };
+}
 
 /**
  * Build one play's parameters. Consumes the rng (so consecutive plays differ); the same rng state
@@ -263,7 +301,15 @@ export function validateParams(P) {
  * @typedef {{ id: string, gain: number, drones: Drone[], beds: Bed[], sprinkles: Sprinkle[] }} AmbienceParams
  */
 
-/** One drone bed per place (WORLD_BIBLE §11). Deterministic (no rng). @type {Record<string, AmbienceParams>} */
+/**
+ * One drone bed per place (WORLD_BIBLE §11). Deterministic (no rng). R5: each bed sprinkles the one-shots its place
+ * names (Wen's counting murmur, wooden clappers, far anvils, ice creak and a bell decaying 10 s, birdsong ...) and may
+ * carry a `combat` layer (drones + beds at gain 0) that audio.setCombat() opens in a fight: the place's own tension
+ * voice (preta a nasal reed drone, naraka hot a growl under the anvils, naraka cold the throat drone, deva a beating
+ * bell pair). It is a drone, not a beat: the generated music beds carry the rhythm, and a synthesised drum not locked
+ * to their tempo would fight them.
+ * @type {Record<string, AmbienceParams & { combat?: { gain: number, drones: Drone[], beds: Bed[] } }>}
+ */
 const AMBIENCE = {
   hub: { id: 'hub', gain: 0.5, drones: [
     // singing-bowl drone: a low fundamental with a slowly beating inharmonic partial
@@ -271,37 +317,46 @@ const AMBIENCE = {
     { freq: 98.6, wave: 'sine', g: 0.1 },
     { freq: 265.6, wave: 'sine', g: 0.04, lfo: { rate: 0.11, depth: 0.5 } },
   ], beds: [{ color: 'pink', g: 0.05, filter: { type: 'lowpass', f0: 600, q: 0.5 }, lfo: { rate: 0.05, depth: 0.4 } }],
-  sprinkles: [{ sfx: 'drip', perSec: 0.35, gain: 0.5 }, { sfx: 'crackle', perSec: 1.2, gain: 0.35 }] },
+  sprinkles: [{ sfx: 'drip', perSec: 0.35, gain: 0.5 }, { sfx: 'crackle', perSec: 1.2, gain: 0.35 }, { sfx: 'murmur', perSec: 0.12, gain: 0.3 }, { sfx: 'bowl_far', perSec: 0.03, gain: 0.35 }] },
   preta: { id: 'preta', gain: 0.5, drones: [
     { freq: 73.4, wave: 'triangle', g: 0.1, filter: { type: 'lowpass', f0: 300, q: 0.7 } },
     { freq: 110, wave: 'sine', g: 0.05, lfo: { rate: 0.09, depth: 0.6 } },
   ], beds: [{ color: 'pink', g: 0.06, filter: { type: 'bandpass', f0: 420, q: 0.9 }, lfo: { rate: 0.17, depth: 0.5 } }],
-  sprinkles: [{ sfx: 'crackle', perSec: 0.8, gain: 0.3 }] },
+  sprinkles: [{ sfx: 'crackle', perSec: 0.8, gain: 0.3 }, { sfx: 'murmur', perSec: 0.3, gain: 0.22 }, { sfx: 'clapper', perSec: 0.18, gain: 0.25 }, { sfx: 'chain_clink', perSec: 0.05, gain: 0.2 }],
+  combat: { gain: 0.5, drones: [{ freq: 146.83, wave: 'sawtooth', g: 0.05, filter: { type: 'bandpass', f0: 900, q: 5 }, lfo: { rate: 5.5, depth: 0.15 } }, { freq: 73.4, wave: 'sawtooth', g: 0.05, filter: { type: 'lowpass', f0: 260, q: 1.5 } }], beds: [{ color: 'brown', g: 0.05, filter: { type: 'lowpass', f0: 180, q: 1 }, lfo: { rate: 1.2, depth: 0.8 } }] } },
   naraka_hot: { id: 'naraka_hot', gain: 0.5, drones: [
     { freq: 55, wave: 'sawtooth', g: 0.08, filter: { type: 'lowpass', f0: 220, q: 1.5 }, lfo: { rate: 0.13, depth: 0.3 } },
     { freq: 82.4, wave: 'sawtooth', g: 0.04, filter: { type: 'lowpass', f0: 260, q: 1 } },
   ], beds: [{ color: 'brown', g: 0.09, filter: { type: 'lowpass', f0: 500, q: 0.6 }, lfo: { rate: 0.3, depth: 0.35 } }],
-  sprinkles: [{ sfx: 'crackle', perSec: 3, gain: 0.45 }] },
+  sprinkles: [{ sfx: 'crackle', perSec: 3, gain: 0.45 }, { sfx: 'ember_pop', perSec: 1.5, gain: 0.35 }, { sfx: 'anvil_far', perSec: 0.1, gain: 0.3 }, { sfx: 'chain_clink', perSec: 0.12, gain: 0.25 }],
+  combat: { gain: 0.5, drones: [{ freq: 41.2, wave: 'sawtooth', g: 0.08, filter: { type: 'lowpass', f0: 200, q: 2 }, lfo: { rate: 2, depth: 0.4 } }, { freq: 110, wave: 'sawtooth', g: 0.03, filter: { type: 'bandpass', f0: 500, q: 3 } }], beds: [] } },
   naraka_cold: { id: 'naraka_cold', gain: 0.5, drones: [{ freq: 61.7, wave: 'sine', g: 0.05 }],
     beds: [{ color: 'white', g: 0.05, filter: { type: 'bandpass', f0: 900, q: 2.2 }, lfo: { rate: 0.06, depth: 0.7 } },
       { color: 'pink', g: 0.04, filter: { type: 'highpass', f0: 2500, q: 0.6 }, lfo: { rate: 0.09, depth: 0.6 } }],
-    sprinkles: [{ sfx: 'drip', perSec: 0.1, gain: 0.3 }] },
+    sprinkles: [{ sfx: 'drip', perSec: 0.1, gain: 0.3 }, { sfx: 'ice_creak', perSec: 0.15, gain: 0.35 }, { sfx: 'wind_gust', perSec: 0.07, gain: 0.35 }, { sfx: 'bell_far', perSec: 0.02, gain: 0.3 }],
+    combat: { gain: 0.5, drones: [{ freq: 61.7, wave: 'sawtooth', g: 0.07, filter: { type: 'bandpass', f0: 420, q: 6 }, lfo: { rate: 0.4, depth: 0.3 } }, { freq: 123.4, wave: 'sawtooth', g: 0.03, filter: { type: 'bandpass', f0: 700, q: 8 } }], beds: [] } },
   deva: { id: 'deva', gain: 0.45, drones: [
     { freq: 261.6, wave: 'sine', g: 0.05, lfo: { rate: 0.21, depth: 0.2 } },
     { freq: 392.0, wave: 'sine', g: 0.035, detune: 6, lfo: { rate: 0.13, depth: 0.3 } },
     { freq: 523.3, wave: 'triangle', g: 0.02, detune: -8 },
   ], beds: [{ color: 'pink', g: 0.03, filter: { type: 'highpass', f0: 1800, q: 0.5 } }],
-  sprinkles: [{ sfx: 'pickup', perSec: 0.08, gain: 0.15 }] },
+  sprinkles: [{ sfx: 'pickup', perSec: 0.08, gain: 0.15 }, { sfx: 'bird', perSec: 0.2, gain: 0.25 }, { sfx: 'chime_far', perSec: 0.08, gain: 0.25 }],
+  combat: { gain: 0.45, drones: [{ freq: 523.25, wave: 'sine', g: 0.03 }, { freq: 527.5, wave: 'sine', g: 0.03 }, { freq: 130.81, wave: 'triangle', g: 0.05, lfo: { rate: 3, depth: 0.3 } }], beds: [] } },
   wheel: { id: 'wheel', gain: 0.5, drones: [
     { freq: 65.4, wave: 'sine', g: 0.12 }, { freq: 98, wave: 'sine', g: 0.06 }, { freq: 130.8, wave: 'triangle', g: 0.03, lfo: { rate: 0.05, depth: 0.5 } },
-  ], beds: [{ color: 'brown', g: 0.05, filter: { type: 'lowpass', f0: 300, q: 0.5 } }], sprinkles: [] },
+  ], beds: [{ color: 'brown', g: 0.05, filter: { type: 'lowpass', f0: 300, q: 0.5 } }], sprinkles: [{ sfx: 'bowl_far', perSec: 0.05, gain: 0.3 }] },
+  boss: { id: 'boss', gain: 0.45, drones: [{ freq: 49, wave: 'sawtooth', g: 0.06, filter: { type: 'lowpass', f0: 180, q: 1.2 }, lfo: { rate: 0.1, depth: 0.3 } }, { freq: 73.4, wave: 'sine', g: 0.05 }],
+    beds: [{ color: 'brown', g: 0.06, filter: { type: 'lowpass', f0: 400, q: 0.6 }, lfo: { rate: 0.2, depth: 0.4 } }], sprinkles: [] },
+  dive: { id: 'dive', gain: 0.5, drones: [{ freq: 55, wave: 'sine', g: 0.06 }],
+    beds: [{ color: 'pink', g: 0.12, filter: { type: 'bandpass', f0: 700, q: 1.4 }, lfo: { rate: 0.25, depth: 0.5 } }, { color: 'white', g: 0.04, filter: { type: 'highpass', f0: 3000, q: 0.6 }, lfo: { rate: 0.4, depth: 0.6 } }],
+    sprinkles: [{ sfx: 'wind_gust', perSec: 0.2, gain: 0.3 }] },
   title: { id: 'title', gain: 0.4, drones: [{ freq: 98, wave: 'sine', g: 0.1, lfo: { rate: 0.05, depth: 0.3 } }, { freq: 146.8, wave: 'sine', g: 0.03 }],
     beds: [{ color: 'pink', g: 0.035, filter: { type: 'lowpass', f0: 500, q: 0.5 } }], sprinkles: [{ sfx: 'drip', perSec: 0.2, gain: 0.35 }] },
   silence: { id: 'silence', gain: 0, drones: [], beds: [], sprinkles: [] },
 };
 export const AMBIENCE_IDS = Object.freeze(Object.keys(AMBIENCE));
 /** Map a realm / palette set to its ambience bed. */
-export const AMBIENCE_FOR_REALM = Object.freeze({ hub: 'hub', preta: 'preta', naraka: 'naraka_hot', deva: 'deva', wheel: 'wheel' });
+export const AMBIENCE_FOR_REALM = Object.freeze({ hub: 'hub', preta: 'preta', naraka: 'naraka_hot', naraka_hot: 'naraka_hot', naraka_cold: 'naraka_cold', deva: 'deva', wheel: 'wheel', knot: 'wheel', final: 'wheel' });
 
 /** @param {string} id @returns {AmbienceParams} */
 export function ambienceParams(id) {

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Knot fixture</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070c; color: #efeaf5; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// KNOT fixture (owner: HUB + FINALE, R5): the Hub of the Wheel arena (rooms/wheel) baked through the play scene's
+// sequence, the Knot's sim (own hit system) and its view, a stand-in hero, the boss bar and the clear light.
+//   node tools/capture.mjs --entry src/game/bosses/knot/knot-test.html --query "paused=1&phase=2&at=300" --views final,albedo,light
+// Flags: phase=1|2|3 (skip to it), at=N (sim ticks run before the first frame), hero=x (stand-in feet x),
+//   pstate=idle|stillness|let_go (the stand-in's state), segs=0-3 (P3 segments already let go),
+//   ending=release|clear|reflect (play the ending up to that mode), lamps=7-49, links=0-4095 (the hub view), seed.
+import { createRenderer } from '../../../engine/render/renderer.js';
+import { LAYER } from '../../../engine/render/layers.js';
+import { PixelBuf } from '../../../engine/art/pixelbuf.js';
+import { MAT } from '../../../engine/art/materials.js';
+import { RAMPS, paletteFor } from '../../../engine/art/palette.js';
+import { parseRoom } from '../../../engine/world/room.js';
+import { bakeRoom } from '../../../engine/world/bake.js';
+import { createStreams } from '../../../engine/core/rng.js';
+import { createLoop } from '../../../engine/core/loop.js';
+import { createInput } from '../../../engine/core/input.js';
+import { createEvents } from '../../../engine/core/events.js';
+import { createDebugHandle, parseFlags } from '../../../engine/core/debug.js';
+import { createUI } from '../../../engine/ui/ui.js';
+import arena from '../../rooms/wheel/hub_of_the_wheel.js';
+import { setHubView } from '../../hub/view.js';
+import { createKnot, MODE } from './knot.js';
+import { createKnotView } from './view.js';
+
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'knot-test failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+try {
+  const flags = parseFlags(location.search), q = new URLSearchParams(location.search);
+  const num = (k, d) => (q.get(k) === null || q.get(k) === '' ? d : Number(q.get(k)));
+  setHubView({ lamps: num('lamps', 30), links: num('links', 0x7ff), freed: 7 });
+  const canvas = document.getElementById('game');
+  const renderer = createRenderer(canvas, { quality: flags.q, scale: num('scale', undefined) });
+  const ui = createUI(renderer);
+  const room = parseRoom(arena);
+  if (room.errors.length) throw new Error(room.errors.join('\n'));
+  const seed = createStreams(flags.seed).seedFor('room:' + room.id, 0);
+  const baked = bakeRoom(room, seed);
+  arena.hooks.bake(room, baked, seed);
+  renderer.setPalette(paletteFor(room.env.palette));
+  renderer.setEnv(room.env);
+  renderer.setSun(room.env.sun);
+  renderer.setRoom(baked.layers);
+  const rt = arena.hooks.runtime({ renderer, events: null, room, baked, seed });
+  const events = createEvents();
+  const knot = createKnot({ events, seed });
+  knot.reset(room.map, { seed, tick: 0, links: 12 });
+  const view = createKnotView(renderer); view.prewarm();
+  events.on('boss:phase', (id, ph) => { if (ph === 3) view.prewarmP3(knot.rot); });
+
+  const hb = new PixelBuf(12, 28, MAT.ACTOR_CLOTH), ink = RAMPS['hero.hero_ink'], bone = RAMPS['hero.hero_bone'], cy = RAMPS['hero.soul_cyan'];
+  for (let y = 0; y < 28; y++) for (let x = 0; x < 12; x++) { const hw = y < 9 ? 3.5 : 2.5 + (y - 9) * 0.19; if (Math.abs(x - 5.5) <= hw) hb.set(x, y, y < 3 ? ink[1] : ink[y > 20 ? 0 : 1], MAT.ACTOR_CLOTH, 5, 0); }
+  for (let y = 4; y < 9; y++) for (let x = 5; x < 10; x++) hb.set(x, y, bone[2], MAT.ACTOR_SKIN, 6, 0);
+  hb.set(8, 6, cy[3], MAT.ACTOR_EMISSIVE, 6, 255); hb.set(6, 6, cy[3], MAT.ACTOR_EMISSIVE, 6, 255); hb.set(6, 14, cy[2], MAT.ACTOR_EMISSIVE, 6, 220);
+  hb.deriveNormals({ strength: 0.8 });
+  const heroReg = renderer.atlas.add('knottest.hero', hb, 'static');
+  const player = { id: 1, x: num('hero', 236) - 6, y: 304 - 28, w: 12, h: 28, hp: 1e6, iframes: 0, state: q.get('pstate') ?? 'idle', grounded: true, facing: 1 };
+  const holdX = player.x;
+
+  let simTick = 0;
+  function sim(n) { for (let i = 0; i < n; i++) { simTick++; knot.update(1 / 60, simTick, { map: room.map, player }); rt.update(1 / 60, simTick); if (player.iframes > 0) player.iframes--; if (q.get('hold') !== '0') player.x = holdX; } }
+  const phase = num('phase', 1);
+  if (phase > 1) { knot.skipTo(phase); sim(T_SHIFT()); }
+  function T_SHIFT() { return 92; }
+  const segs = num('segs', 0); for (let i = 0; i < Math.min(3, segs); i++) knot.segDone[i] = 1;
+  sim(num('at', 0));
+  const ending = q.get('ending');
+  if (ending) { if (knot.phase < 3) { knot.skipTo(3); sim(92); } for (let i = 0; i < 3; i++) knot.segDone[i] = 1; const want = { release: MODE.RELEASE, clear: MODE.CLEAR, reflect: MODE.REFLECT }[ending]; let g = 0; while (knot.mode !== want && g++ < 2000) sim(1); sim(num('endat', 0)); }
+
+  function draw() {
+    renderer.beginFrame({ x: 0, y: 8 }, simTick);
+    renderer.drawChunks();
+    for (const l of baked.lights) renderer.addLight(l);
+    view.lights(knot, renderer, simTick);
+    view.draw(knot, renderer, simTick, player);
+    if (q.get('nohero') === null) { renderer.sprite(heroReg, player.x, player.y, LAYER.ACTORS, 128); renderer.light(player.x + 6, player.y + 12, 18, 72, 0x2fd3e0, 0.6, 0, false); }
+    rt.draw(renderer, simTick);
+    view.hud(knot, ui, simTick);
+    renderer.endFrame();
+  }
+  const input = createInput({ target: null });
+  const loop = createLoop({
+    update(dt, tick) { input.update(); sim(1); },
+    frozen(dt, tick) { input.update(); },
+    render() { draw(); },
+  });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({ scene: 'knot-test', room: room.id, seed, knot: knot.info(), view: view.info(), arena: rt.info(), render: { ...renderer.stats, palette: renderer.paletteInfo() } }));
+  handle.provide.perf(() => ({ chunks: renderer.stats.chunks, instances: renderer.stats.instances }));
+  handle.provide.goto(async () => {});
+  window.__game = handle;
+  loop.pause(flags.paused);
+  loop.render();
+  handle.ready = true;
+  loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

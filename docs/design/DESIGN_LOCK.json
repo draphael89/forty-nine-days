@@ -126,14 +126,17 @@
       "bloom_k": 0.5
     },
     "wheel": {
-      "source": "judge: hub ramps + lacquer/spoke ramps for the final arena",
+      "source": "judge: hub ramps + lacquer/spoke ramps for the final arena; R5 HUB+FINALE: mist_silver and lamplit_stone (hub copies, the arena is the Ford seen from inside the Wheel) and knot_mauve (deva shade_lilac 0-2: the pig of the Knot, S7-knot)",
       "ramps": {
         "night_indigo": ["#0b0c1a", "#141832", "#22284a", "#363f6b", "#556394"],
         "mirror_water": ["#05080f", "#0a1220", "#121e33", "#1c2d4a", "#2a4266"],
         "butter_lamp": ["#3a1d08", "#7a3c0c", "#c46f17", "#f0a93a", "#ffe08a"],
         "wheel_lacquer": ["#0e080a", "#1c1014", "#2e1a20", "#44262e"],
         "spoke_vermilion": ["#4a1208", "#8a2410", "#c8301a", "#e86a3a"],
-        "antique_gold": ["#2e2008", "#5e4210", "#9a7018", "#d4a62e", "#ffe27a"]
+        "antique_gold": ["#2e2008", "#5e4210", "#9a7018", "#d4a62e", "#ffe27a"],
+        "mist_silver": ["#2a3040", "#434c5e", "#66708a", "#939cb2", "#c4cad8"],
+        "lamplit_stone": ["#2a2220", "#3e3029", "#534137", "#6f5641", "#90704d"],
+        "knot_mauve": ["#453a56", "#62557a", "#84769a"]
       },
       "light": {
         "ambient": { "color": "#141832", "intensity": 0.1 },

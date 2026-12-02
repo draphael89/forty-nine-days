@@ -38,7 +38,11 @@
 import { HITF } from '../../engine/phys/hitbox.js';
 
 /** Extra hit flags above phys/hitbox.js HITF (bit4 matches src/game/enemies/data.js HITF_PLUNGE). */
-export const HITX = Object.freeze({ PLUNGE: 16, SHOCK: 32, SPECIAL: 64, AIR: 128 });
+export const HITX = Object.freeze({ PLUNGE: 16, SHOCK: 32, SPECIAL: 64, AIR: 128,
+  // R5 (SYSTEMS): where a player hit came from, so the modifier pipeline (src/game/systems) can tell the slots apart.
+  // STATUS: damage from a status tick or a proc (Burn, a chime, an explosion): a target should apply the damage and
+  // flash, but NOT stagger, knock back or interrupt (contract request SYSTEMS -> ENEMIES).
+  STATUS: 256, SWAP: 512, SKILL: 1024, DASH: 2048, PROC: 4096, THROW: 8192, CLONE: 16384 });
 
 /** Hands (pole pivot) relative to the feet centre, facing right. */
 export const HAND = Object.freeze([2, -17]);
@@ -48,10 +52,11 @@ export const ARC_INNER = 10;
 const FLOOR_CLIP = 2;
 
 /** Attack kinds (body.atk). */
-export const ATK = Object.freeze({ NONE: 0, C1: 1, C2: 2, C3: 3, FIN: 3, AIR: 4, VAULT: 5, SPECIAL: 5, M3: 6, M4: 7 });
-export const ATK_NAME = Object.freeze(['', 'c1', 'c2', 'c3', 'air', 'vault', 'm3', 'm4']);
-/** how many ATK kinds a weapon's def table holds (player/combat.js DEFS, fx slash tables) */
-export const ATK_KINDS = 8;
+export const ATK = Object.freeze({ NONE: 0, C1: 1, C2: 2, C3: 3, FIN: 3, AIR: 4, VAULT: 5, SPECIAL: 5, M3: 6, M4: 7, SWAP: 8, SKILL: 9 });
+export const ATK_NAME = Object.freeze(['', 'c1', 'c2', 'c3', 'air', 'vault', 'm3', 'm4', 'swap', 'skill']);
+/** how many ATK kinds a def table holds (player/combat.js DEFS, fx slash tables). SWAP and SKILL are not weapon
+ *  attacks: their defs come from src/game/systems/masks.js and are started with playerCombat.startExternal(). */
+export const ATK_KINDS = 10;
 
 /**
  * @typedef {Object} AttackDef
@@ -68,15 +73,17 @@ export const ATK_KINDS = 8;
 
 /** @returns {AttackDef} */
 function attack(o) {
-  const a = { ground: true, arc: null, flags: 0, hitstop: 'light', shake: 'light', knock: [60, 0], hitstun: 14, poiseMult: 1, index: -1, last: false, special: '', ...o };
+  const a = { ground: true, arc: null, box: null, flags: 0, hitstop: 'light', shake: 'light', knock: [60, 0], hitstun: 14, poiseMult: 1, index: -1, last: false, special: '', ...o };
   a.total = a.startup + a.active + a.recovery;
   a.boxes = new Int16Array(a.active * 4);
   for (let i = 0; i < a.active; i++) {
     const b = a.arc ? sectorBox(a.arc, (i + 1) / a.active, a.ground) : a.box;
-    a.boxes.set(b, i * 4);
+    if (b) a.boxes.set(b, i * 4);
   }
   return Object.freeze(a);
 }
+/** Build an AttackDef from a plain object (src/game/systems/masks.js: the swap strike and the skills). */
+export const makeAttack = (o) => attack(o);
 
 /**
  * Bounding box of the sector swept from a0 to a0 + (a1 - a0) * frac, radii inner..tip, around HAND.
@@ -232,7 +239,7 @@ export const WEAPON_UNLOCK = Object.freeze({ ferry_pole: null, sickle_moons: Obj
  * @returns {(AttackDef | null)[]} length ATK_KINDS
  */
 export function defsOf(w) {
-  const out = new Array(ATK_KINDS).fill(null);
+  const out = /** @type {any[]} */ (new Array(ATK_KINDS).fill(null));
   for (const d of w.combo) out[d.kind] = d;
   out[ATK.AIR] = w.air; out[ATK.SPECIAL] = w.special;
   return out;

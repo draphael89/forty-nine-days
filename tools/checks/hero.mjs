@@ -15,7 +15,10 @@ import { HERO_CLIPS, HERO_CLIP_NAMES, heroClipJSON, CLEAN_FILES, LOCK_ANIMS, RUN
 import { createPuppet, heroStill } from '../../src/game/player/hero/puppet.js';
 import { renderPreview } from '../../src/engine/art/index.js';
 import { RAMPS, HERO_OUTLINE } from '../../src/engine/art/palette.js';
-import { FERRY_POLE, arcAngle } from '../../src/game/combat/weapons.js';
+import { FERRY_POLE, SICKLE_MOONS, MILLSTONE, HAND, arcAngle } from '../../src/game/combat/weapons.js';
+import { TUNING } from '../../src/game/player/tuning.js';
+import { MASK_ART, MILL, SICKLE } from '../../src/game/player/hero/rig.js';
+import { CARRY } from '../../src/game/player/hero/clips.js';
 import { decodePng, encodePng } from '../png.mjs';
 import { Img, textWidth } from '../image.mjs';
 
@@ -32,11 +35,14 @@ import { spawnSync } from 'node:child_process';
 import { createRig, createPose, poseFromJSON, rasterize, rigBuffer } from '../../src/engine/anim/rig.js';
 import { loadClip } from '../../src/engine/anim/clips.js';
 import { HEART_LIGHT } from '../../src/game/player/hero/index.js';
-import { createHeroView, CLIP_OF, HURT_RIM, HURT_RIM_F, skidHold } from '../../src/game/hero_view.js';
+import { createHeroView, CLIP_OF, HURT_RIM, HURT_RIM_F, skidHold, IDLE_FIDGET } from '../../src/game/hero_view.js';
 import { jointsOf } from '../../src/game/player/hero/poses.js';
 import { STATES } from '../../src/game/player/controller.js';
 import { COMBAT_STATES } from '../../src/game/player/combat.js';
 
+import { WEAPON_CLIPS } from '../../src/game/player/hero/clips.js';
+/** R5: the weapon a clip is authored for (locomotion clips: the pole) */
+const weaponOf = (name) => Object.keys(WEAPON_CLIPS).find((w) => WEAPON_CLIPS[w].has(name)) ?? 'ferry_pole';
 const LOCK = JSON.parse(readFileSync(join(ROOT, 'docs', 'design', 'DESIGN_LOCK.json'), 'utf8'));
 const hashBuf = (b) => { let h = 0x811c9dc5; for (let i = 0; i < b.color.length; i++) { h ^= b.color[i]; h = Math.imul(h, 0x01000193); } for (let i = 0; i < b.data.length; i++) { h ^= b.data[i]; h = Math.imul(h, 0x01000193); } return h >>> 0; };
 const partIds = (names) => new Set(names.map((n) => HERO.parts.findIndex((q) => q.name === n) + 1));
@@ -58,7 +64,8 @@ const eq = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 if (!has('--sheets-only')) {
 // ---- 1. the figure: 32 px tall, 14 px wide at the hem, drafts load, DOM-free ---------------------------------
 {
-  const measure = (name, tick) => { const { pup, buf } = heroStill(name, tick, { vx: 0 }); const skip = new Set([...POLE_IDS, ...partIds(['scarf'])]); const b = bounds(pup, buf, skip); return { h: AY - b.y0, w: b.x1 - b.x0 + 1, bottom: b.y1 }; };
+  // R5: the pole's iron cap is outlined now, so the pole and scarf are left out of the raster (not just skipped by part id)
+  const measure = (name, tick) => { const { pup, buf } = heroStill(name, tick, { vx: 0 }); const skip = new Uint8Array(pup.rig.P); for (const n of [...HERO_PARTS.weapon, 'scarf']) skip[pup.rig.partIndex[n]] = 1; rasterize(pup.rig, pup.pose, buf, { facing: 1, skip }); const b = bounds(pup, buf, null); return { h: AY - b.y0, w: b.x1 - b.x0 + 1, bottom: b.y1 }; };
   const idle = measure('idle', 0), ctl = measure('land_heavy', 0);         // control: a crouch is not 32 px
   { // width of the body itself (cloak, hood, mask, legs): arms, hood tail, scarf and pole are not the 14 px
     const rig = createRig(HERO), p = poseFromJSON(rig, heroClipJSON('idle').poses.idle_0), bb = rigBuffer(rig), skip = new Uint8Array(rig.P);
@@ -128,7 +135,7 @@ if (!has('--sheets-only')) {
       const t = c.starts[i], n = (c.ik.foot_n ?? []).some(([a, b]) => t >= a && t <= b), fr = (c.ik.foot_f ?? []).some(([a, b]) => t >= a && t <= b);
       if (!n && !fr) return;
       keys++;
-      const { pup, buf } = heroStill(name, t);
+      const { pup, buf } = heroStill(name, t, { weapon: weaponOf(name) });
       const ids = new Set(); if (n) ids.add(HERO.parts.findIndex((q) => q.name === 'foot_n') + 1); if (fr) ids.add(HERO.parts.findIndex((q) => q.name === 'foot_f') + 1);
       const row = lowestRow(pup, buf, ids), low = lowestAny(buf);
       if (row !== AY - 2) floating.push(`${name}#${i} boot row ${row - AY}`);
@@ -174,7 +181,7 @@ if (!has('--sheets-only')) {
   const allowed = new Set([HERO_OUTLINE, ...['hero_ink', 'hero_bone', 'soul_cyan', 'ferry_wood', 'implement_iron'].flatMap((r) => RAMPS[`hero.${r}`])]);
   const scan = (buf, extra) => { let bad = 0; for (let i = 0; i < buf.w * buf.h; i++) { if (!buf.color[i * 4 + 3]) continue; const c = (buf.color[i * 4] << 16) | (buf.color[i * 4 + 1] << 8) | buf.color[i * 4 + 2]; if (!allowed.has(c) && c !== extra) bad++; } return bad; };
   let bad = 0, frames = 0; const worst = [];
-  for (const name of HERO_CLIP_NAMES) { const c = HERO_CLIPS[name]; for (let i = 0; i < c.frames.length; i++) for (const facing of [1, -1]) { const n = scan(heroStill(name, c.starts[i], { facing }).buf); frames++; if (n) { bad += n; worst.push(`${name}#${i}`); } } }
+  for (const name of HERO_CLIP_NAMES) { const c = HERO_CLIPS[name]; for (let i = 0; i < c.frames.length; i++) for (const facing of [1, -1]) { const n = scan(heroStill(name, c.starts[i], { facing, weapon: weaponOf(name) }).buf); frames++; if (n) { bad += n; worst.push(`${name}#${i}`); } } }
   const flashBad = scan(heroStill('hurt', 0, { flash: 1 }).buf, 0xffffff), flashCtl = scan(heroStill('hurt', 0, { flash: 1 }).buf);
   // control: plant an off-palette colour through a ramp override
   const rig = createRig(HERO), p = poseFromJSON(rig, heroClipJSON('idle').poses.idle_0), b = rigBuffer(rig);
@@ -212,7 +219,7 @@ if (!has('--sheets-only')) {
 // ---- 7. timing: DESIGN_LOCK player.animations and the weapon's startup / active / recovery -----------------------------
 {
   const errs = [], anims = Object.fromEntries(LOCK.player.animations.map((a) => [a.id, a]));
-  for (const [id, name] of Object.entries(LOCK_ANIMS)) { const a = anims[id], c = HERO_CLIPS[name]; if (!a) { errs.push(`${id}: not in DESIGN_LOCK`); continue; } if (!eq(a.ticks, ticksOf(c))) { if (id === 'air_attack' && c.length === a.ticks.reduce((s, v) => s + v, 0)) continue; errs.push(`${name} ${ticksOf(c)} != lock ${a.ticks}`); } if (a.loop !== undefined && !!a.loop !== c.loop) errs.push(`${name} loop ${c.loop}`); }
+  for (const [id, name] of Object.entries(LOCK_ANIMS)) { const a = anims[id], c = HERO_CLIPS[name]; if (!a) { errs.push(`${id}: not in DESIGN_LOCK`); continue; } if (!a.ticks && a.ticks_total) { /* R5: frames + total only (idle_fidget, resurface) */ if (c.frames.length !== a.frames || c.length !== a.ticks_total) errs.push(`${name} ${c.frames.length} frames / ${c.length} ticks != lock ${a.frames} / ${a.ticks_total}`); continue; } if (!eq(a.ticks, ticksOf(c))) { if (id === 'air_attack' && c.length === a.ticks.reduce((s, v) => s + v, 0)) continue; errs.push(`${name} ${ticksOf(c)} != lock ${a.ticks}`); } if (a.loop !== undefined && !!a.loop !== c.loop) errs.push(`${name} loop ${c.loop}`); }
   const fp = LOCK.weapons.find((w) => w.id === 'ferry_pole').combo, perHit = anims.weapon_combo.frames_per_hit;
   ['atk1', 'atk2', 'atk3'].forEach((name, i) => {
     const c = HERO_CLIPS[name], on = c.events.find((e) => e.type === 'hitbox_on'), off = c.events.find((e) => e.type === 'hitbox_off'), def = FERRY_POLE.combo[i];
@@ -370,7 +377,7 @@ if (!has('--sheets-only')) {
   const colAt = (buf, i) => (buf.color[i * 4] << 16) | (buf.color[i * 4 + 1] << 8) | buf.color[i * 4 + 2];
   const INK = [...RAMPS['hero.hero_ink']], BONE2 = RAMPS['hero.hero_bone'][2];
   /** per-part colour census of a still, and whether each ink-3 pixel sits right under the outline */
-  const census = (pup, buf) => { const m = {}; let looseRim = 0; for (let i = 0; i < buf.w * buf.h; i++) { const id = pup.rig.partId[i]; if (!id || id === 255 || !buf.color[i * 4 + 3]) continue; const n = HERO.parts[id - 1].name, c = colAt(buf, i); (m[n] ??= {})[c] = (m[n][c] ?? 0) + 1; if (c === INK[3] && pup.rig.partId[i - buf.w] !== 255) looseRim++; } return { m, looseRim }; };
+  const census = (pup, buf) => { const m = {}; let looseRim = 0; for (let i = 0; i < buf.w * buf.h; i++) { const id = pup.rig.partId[i]; if (!id || id === 255 || !buf.color[i * 4 + 3]) continue; const n = HERO.parts[id - 1].name, c = colAt(buf, i); (m[n] ??= {})[c] = (m[n][c] ?? 0) + 1; if (c === INK[3] && pup.rig.partId[i - buf.w] !== 255 && pup.rig.partId[i - 1] !== 255) looseRim++; /* R5: the lit edge also runs down the BACK (rimBack) */ } return { m, looseRim }; };
   const share = (o, c) => { const t = Object.values(o ?? {}).reduce((a, v) => a + v, 0); return t ? ((o[c] ?? 0) / t) : 0; };
 
   // -- parts read in albedo: hood and arm on ink 1, the cloak one calm ink-2 panel, ink 3 only as the lit top edge
@@ -385,18 +392,18 @@ if (!has('--sheets-only')) {
     if (hoodDark < 0.95) errs.push(`hood is ${(hoodDark * 100).toFixed(0)}% #1a1626 + lit edge (want >= 95%)`);
     if (cloakBody < 0.55) errs.push(`cloak is ${(cloakBody * 100).toFixed(0)}% #2a2438 (want one calm panel, >= 55%)`);
     if (armDark < 0.99) errs.push('near arm leaves the ink 1 / rim steps');
-    if (looseRim) errs.push(`${looseRim} px of #3e3650 are not on the top edge`);
+    if (looseRim) errs.push(`${looseRim} px of #3e3650 are not on the top / back edge`);
     if (rimPx < 8) errs.push(`only ${rimPx} lit-edge px`);
     if (errs.length) fail('hero-parts-read', errs.join('; '));
     else if (ctl >= 0.95) fail('hero-parts-read', 'CONTROL PASSED: a hood painted on the cloak ink still measured as dark');
-    else pass('hero-parts-read', `idle albedo: hood ${(hoodDark * 100).toFixed(0)}% #1a1626 (with its lit edge), cloak ${(cloakBody * 100).toFixed(0)}% #2a2438 (one fold), ${rimPx} px of #3e3650 all directly under the outline; hood-on-cloak-ink control ${(ctl * 100).toFixed(0)}% (caught)`);
+    else pass('hero-parts-read', `idle albedo: hood ${(hoodDark * 100).toFixed(0)}% #1a1626 (with its lit edge), cloak ${(cloakBody * 100).toFixed(0)}% #2a2438 (one fold), ${rimPx} px of #3e3650 all directly under or in front of the outline (top / back edge); hood-on-cloak-ink control ${(ctl * 100).toFixed(0)}% (caught)`);
   }
   // -- silhouette: a pointed hood whose peak sits behind the crown, a cloak that flares, boots that stand apart, a 2x2 heart, 12 px of mask
   {
     const rowSpan = (pup, buf, ids, y) => { let x0 = 1e9, x1 = -1; for (let x = 0; x < buf.w; x++) if (ids.has(pup.rig.partId[y * buf.w + x])) { if (x < x0) x0 = x; x1 = x; } return x1 < 0 ? null : [x0 - AX, x1 - AX]; };
     const runs = (pup, buf, ids, y) => { let n = 0, on = false; for (let x = 0; x < buf.w; x++) { const v = ids.has(pup.rig.partId[y * buf.w + x]); if (v && !on) n++; on = v; } return n; };
     const shape = (name, tick) => {
-      const { pup, buf } = heroStill(name, tick, { vx: 0 }); const hoodIds = partIds(['hood', 'hood_tail']), cloakIds = partIds(['cloak']);
+      const { pup, buf } = heroStill(name, tick, { vx: 0 }); const hoodIds = partIds(['hood', 'hood_tail']), cloakIds = partIds(['cloak', 'lining']);   // R5: the lining is the cloak's front edge
       let top = -1; for (let y = 0; y < buf.h && top < 0; y++) if (rowSpan(pup, buf, hoodIds, y)) top = y;
       const peak = rowSpan(pup, buf, hoodIds, top), base = rowSpan(pup, buf, hoodIds, top + 3);
       let cTop = -1, cBot = -1; for (let y = 0; y < buf.h; y++) if (rowSpan(pup, buf, cloakIds, y)) { if (cTop < 0) cTop = y; cBot = y; }
@@ -499,6 +506,150 @@ if (!has('--sheets-only')) {
   else if (ctl >= Math.min(idleA, idleB) - 0.1) fail('ref-silhouette', `CONTROL PASSED: the dash pose scored ${ctl} against the standing reference (idle ${idleA})`);
   else pass('ref-silhouette', `idle vs S4a #3 IoU ${idleA}, vs S4b #12 ${idleB}; run contact vs S4c #1 ${runC} (the sheet plants the pole each step; ours carries it); wrong-pose control (dash vs S4a #3) ${ctl} (caught). Side-by-sides in out/hero/sbs-*.png`);
 }
+
+// ---- R5 (HERO ANIMATOR): the vault plant, the other two weapons, masks, skills, quiet verbs, secondary motion, death ----
+{
+  const ids = (names) => partIds(names);
+  const countIds = (pup, buf, set) => { let n = 0; for (let i = 0; i < buf.w * buf.h; i++) if (set.has(pup.rig.partId[i])) n++; return n; };
+  const fakeRenderer = { atlas: { add: (k, b) => ({ w: b.w, h: b.h }) }, sprite() {} };
+  const newBody = (o = {}) => ({ state: 'idle', stateTicks: 0, x: 0, y: 0, vx: 0, vy: 0, facing: 1, grounded: true, landed: false, hp: 100, maxHp: 100, atk: 0, atkT: 0, plungePhase: 0, lastJump: '', deadTicks: 0, weaponId: 'ferry_pole', ...o });
+
+  // -- strings-on-arc: every active tick of every new strike puts its implement on weapons.js's arc, at its reach --------
+  {
+    const errs = [], worst = { d: 0, at: '' }; let n = 0;
+    const SKS = SICKLE_MOONS, MLS = MILLSTONE;
+    /** the drawn implement's angle and reach (px from the combat pivot) on a still: near / far sickle or the stone */
+    const measure = (name, t, which) => {
+      const { pup } = heroStill(name, t, { weapon: weaponOf(name) }); const r = pup.rig, ji = r.jointIndex;
+      if (which === 'ml') { const hx = r.jx[ji.hand_n], hy = r.jy[ji.hand_n], sx = r.jx[ji.ml_head], sy = r.jy[ji.ml_head]; const a = Math.atan2(sy - hy, sx - hx) * 180 / Math.PI; return { a, reach: Math.hypot(sx - HAND[0], sy - HAND[1]) + MILL.r + HAND[0] }; }
+      const j = which === 'n' ? ji.weapon : ji.weapon_f, hand = which === 'n' ? ji.hand_n : ji.hand_f, a = r.qW[j];
+      const tx = r.jx[hand] + Math.cos(a * Math.PI / 180) * SICKLE.reach, ty = r.jy[hand] + Math.sin(a * Math.PI / 180) * SICKLE.reach;
+      return { a, reach: Math.hypot(tx - HAND[0], ty - HAND[1]) + HAND[0] };
+    };
+    const wrapD = (d) => { d = ((d + 540) % 360) - 180; return Math.abs(d); };
+    const cases = [['sk1', SKS.combo[0], 'n', SKS], ['sk2', SKS.combo[1], 'f', SKS], ['sk3', SKS.combo[2], 'n', SKS], ['sk4', SKS.combo[3], 'f', SKS], ['sk5', SKS.combo[4], 'n', SKS], ['sk_air', SKS.air, 'n', SKS],
+      ['ml1', MLS.combo[0], 'ml', MLS], ['ml2', MLS.combo[1], 'ml', MLS], ['ml_air', MLS.air, 'ml', MLS]];
+    const SK_FLOOR = Math.asin((-2.5 - HAND[1]) / (SKS.reach - HAND[0])) * 180 / Math.PI, ML_FLOOR = Math.asin((-1.5 - MILL.r - HAND[1]) / (MLS.reach - HAND[0] - MILL.r)) * 180 / Math.PI;
+    for (const [name, def, which, W] of cases) {
+      const c = HERO_CLIPS[name], on = c.events.find((e) => e.type === 'hitbox_on'), off = c.events.find((e) => e.type === 'hitbox_off');
+      if (!on || on.tick !== def.startup || !off || off.tick !== def.startup + def.active) errs.push(`${name}: hitbox events ${on?.tick}/${off?.tick} != ${def.startup}/${def.startup + def.active}`);
+      if (c.length !== def.startup + def.active + def.recovery) errs.push(`${name}: ${c.length} ticks != ${def.total}`);
+      if (c.frames.length > 6) errs.push(`${name}: ${c.frames.length} frames (lock weapon_combo frames_per_hit 4-6)`);
+      const floor = which === 'ml' ? ML_FLOOR : SK_FLOOR;
+      for (let i = 1; i <= def.active; i++) {
+        let want = arcAngle(def.arc, i / def.active); if (def.ground) want = Math.min(want, floor);
+        const m = measure(name, def.startup + i - 1, which), d = wrapD(m.a - want);
+        n++; if (d > worst.d) { worst.d = d; worst.at = `${name} f${i}`; }
+        if (d > 16) errs.push(`${name} active ${i}: implement at ${m.a.toFixed(0)} deg, arc ${want.toFixed(0)}`);
+        if (m.reach < W.reach - 9) errs.push(`${name} active ${i}: reach ${m.reach.toFixed(1)} px (weapon ${W.reach})`);
+      }
+    }
+    // control: the wind-up tick of sk1 is far from the arc's first active angle
+    const ctl = wrapD(measure('sk1', 0, 'n').a - arcAngle(SKS.combo[0].arc, 0.5));
+    if (errs.length) fail('strings-on-arc', errs.slice(0, 6).join('; '));
+    else if (ctl < 25) fail('strings-on-arc', `CONTROL PASSED: the sk1 wind-up sits ${ctl.toFixed(0)} deg from the arc`);
+    else pass('strings-on-arc', `${n} active ticks over sk1-5, sk_air, ml1, ml2, ml_air: implement within 16 deg of weapons.js arcAngle (worst ${worst.d.toFixed(1)} at ${worst.at}; ground hits stop at the floor), reach within 9 px; hitbox_on/off = startup / startup + active; <= 6 frames per hit; wind-up control ${ctl.toFixed(0)} deg off (caught)`);
+  }
+  // -- weapons and masks on the rig: only the held weapon draws, the carry grips, six distinct masks ----------------------
+  {
+    const errs = [], W = HERO_PARTS.weapons, all = new Set(Object.values(W).flat());
+    for (const [w, names] of Object.entries(W)) {
+      const { pup, buf } = heroStill('idle', 0, { vx: 0, weapon: w }); const mine = countIds(pup, buf, ids(names)), others = countIds(pup, buf, ids([...all].filter((q) => !names.includes(q))));
+      if (mine < 6 || others) errs.push(`${w}: ${mine} px of its own parts, ${others} px of other weapons`);
+    }
+    { const { pup } = heroStill('idle', 0, { vx: 0, weapon: 'millstone' }); const r = pup.rig, ji = r.jointIndex; if (!(r.jy[ji.ml_head] < r.jy[ji.neck] && r.jx[ji.ml_head] < r.jx[ji.neck])) errs.push(`millstone carry: the stone is not up behind the shoulder (${r.jx[ji.ml_head].toFixed(0)}, ${r.jy[ji.ml_head].toFixed(0)})`); }
+    { const { pup } = heroStill('run', 4, { weapon: 'sickle_moons' }); const r = pup.rig; if (Math.abs(r.qW[r.jointIndex.weapon] - CARRY.sickle_moons.near) > 12) errs.push(`sickle carry: blade at ${r.qW[r.jointIndex.weapon]} deg in the run`); }
+    // empty hands (Crescent Throw in flight)
+    { const pup = createPuppet(), buf = pup.buffer(); pup.setWeapon('sickle_moons'); pup.update({}); pup.raster(buf); const a = countIds(pup, buf, ids(W.sickle_moons)); pup.setEmptyHands(true); pup.raster(buf); const b = countIds(pup, buf, ids(W.sickle_moons)); if (!(a > 6 && b === 0)) errs.push(`empty hands: ${a} -> ${b} blade px`); }
+    // masks: each adds its own pixels in the head, all six differ, palette = hero + the lamp's two flame steps
+    const bare = heroStill('idle', 0, { vx: 0 }); const maskPx = {}, flame = new Set([RAMPS['ui.light_fire_red'][2], RAMPS['ui.light_earth_yellow'][2]]);
+    const heroCols = new Set([HERO_OUTLINE, ...['hero_ink', 'hero_bone', 'soul_cyan', 'ferry_wood', 'implement_iron'].flatMap((r) => RAMPS[`hero.${r}`])]);
+    for (const m of Object.keys(MASK_ART)) {
+      const s2 = heroStill('idle', 0, { vx: 0, mask: m }); let d = 0, off = 0; const sig = [];
+      for (let i = 0; i < s2.buf.w * s2.buf.h; i++) { const a = s2.buf.color[i * 4 + 3] ? (s2.buf.color[i * 4] << 16) | (s2.buf.color[i * 4 + 1] << 8) | s2.buf.color[i * 4 + 2] : -1, b = bare.buf.color[i * 4 + 3] ? (bare.buf.color[i * 4] << 16) | (bare.buf.color[i * 4 + 1] << 8) | bare.buf.color[i * 4 + 2] : -1; if (a !== b) { d++; sig.push(i, a); } if (a >= 0 && !heroCols.has(a) && !(m === 'lamp' && flame.has(a))) off++; }
+      maskPx[m] = sig.join(','); if (d < 4) errs.push(`mask ${m} changes only ${d} px`); if (off) errs.push(`mask ${m}: ${off} px off the hero ramps`);
+    }
+    if (new Set(Object.values(maskPx)).size !== 6) errs.push('two masks draw the same pixels');
+    const ctlPup = createPuppet(); ctlPup.setMask('nonsense'); const ctlNull = ctlPup.mask() === null;
+    if (errs.length) fail('hero-weapons-masks', errs.join('; '));
+    else if (!ctlNull) fail('hero-weapons-masks', 'CONTROL PASSED: an unknown mask id was accepted');
+    else pass('hero-weapons-masks', `each weapon draws only its own parts (pole / sickles / millstone); Millstone carried up behind the shoulder, sickles point-down outside their strings; empty hands hide both blades; six masks (S4d) each change the head (${Object.keys(MASK_ART).map((m) => maskPx[m].split(',').length / 2).join(' / ')} px) and differ; hero ramps only (+2 flame steps on the Lamp); unknown-mask control rejected`);
+  }
+  // -- the vault: the tip stays on the plant while the body rises over it, then lets go ----------------------------------
+  {
+    const run = (plantOn) => {
+      const v = createHeroView({ renderer: fakeRenderer, events: { emit() {} } }), b = newBody({ x: 100, y: 100 }); v.reset(b, null);
+      if (!plantOn) v.puppet.plantAt = () => {};
+      const tips = [], ys = []; let planted = 0, released = -1;
+      const VS = FERRY_POLE.special;
+      for (let t = 0; t < 40; t++) {
+        const atkOn = t < VS.startup + VS.active;
+        b.state = 'vault'; b.atk = atkOn ? 5 : 0; b.atkT = atkOn ? t + 1 : 0; b.stateTicks = t;
+        if (t >= VS.startup) { b.grounded = false; b.y -= Math.max(0, 5.5 - (t - VS.startup) * 0.2); b.x += 1.4; }   // about the controller's vault: 80 px up and forward by the apex
+        v.update(b, t); v.draw(0, 0);
+        const r = v.puppet.rig, ji = r.jointIndex, f = v.puppet.facing;
+        const tx = b.x + 6 + f * r.jx[ji.pole_tip], ty = b.y + 28 + r.jy[ji.pole_tip];
+        if (v.puppet.planted()) { planted++; tips.push([tx, ty]); ys.push(b.y); } else if (planted && released < 0) released = t;
+      }
+      const sx = tips.map((q) => q[0]), sy = tips.map((q) => q[1]);
+      return { planted, released, spread: tips.length ? Math.max(Math.max(...sx) - Math.min(...sx), Math.max(...sy) - Math.min(...sy)) : 0, rise: ys.length ? ys[0] - Math.min(...ys) : 0 };
+    };
+    const ok = run(true), ctl = run(false);
+    // control: without the plant the tip travels with the body
+    const free = (() => { const v = createHeroView({ renderer: fakeRenderer, events: { emit() {} } }), b = newBody({ x: 100, y: 100 }); v.reset(b, null); v.puppet.plantAt = () => {}; const xs = []; for (let t = 0; t < 14; t++) { const on = t < 9; b.state = 'vault'; b.atk = on ? 5 : 0; b.atkT = t + 1; if (t >= 6) { b.grounded = false; b.y -= 6; b.x += 2; } v.update(b, t); const r = v.puppet.rig; xs.push(b.y + 28 + r.jy[r.jointIndex.pole_tip]); } return Math.max(...xs) - Math.min(...xs); })();
+    if (!(ok.planted >= 7 && ok.spread <= 2 && ok.rise >= 8 && ok.released > 0)) fail('vault-plant', `planted ${ok.planted} ticks, tip spread ${ok.spread.toFixed(1)} px while the body rose ${ok.rise.toFixed(1)} px, released at ${ok.released}`);
+    else if (ctl.planted || free < 8) fail('vault-plant', `CONTROL PASSED: without the plant the tip moved ${free.toFixed(1)} px`);
+    else pass('vault-plant', `the tip holds its floor point (spread ${ok.spread.toFixed(1)} px) for ${ok.planted} ticks while the body rises ${ok.rise.toFixed(0)} px over it, then lets go (tick ${ok.released}); no-plant control: the tip rides up ${free.toFixed(0)} px (caught)`);
+  }
+  // -- the view: new states reach their clips --------------------------------------------------------------------------
+  {
+    const errs = [], v = createHeroView({ renderer: fakeRenderer, events: { emit() {} } }), b = newBody(); v.reset(b, null);
+    const step = (o, n = 1) => { for (let i = 0; i < n; i++) { Object.assign(b, typeof o === 'function' ? o(i) : o); v.update(b, i); v.draw(0, 0); } return v.info(); };
+    let i = step({ state: 'sk3', weaponId: 'sickle_moons', atk: 6, atkT: 5 }); if (i.anim !== 'sk3' || i.clipTick !== 4 || i.weapon !== 'sickle_moons') errs.push(`sk3 -> ${i.anim} @${i.clipTick} (${i.weapon})`);
+    i = step({ state: 'grind', weaponId: 'millstone', atk: 5, atkT: 15 }); if (i.anim !== 'grind' || i.clipTick !== 14) errs.push(`grind -> ${i.anim} @${i.clipTick}`);
+    i = step({ state: 'skill_cast', weaponId: 'ferry_pole', atk: 9, atkT: 3, skillId: 'gore', masks: ['ox', null], maskActive: 0 }); if (i.anim !== 'skill_gore' || i.mask !== 'ox') errs.push(`gore -> ${i.anim} (${i.mask})`);
+    i = step({ skillId: 'stoop', skillPhase: 3, masks: ['hawk', null] }); if (i.anim !== 'skill_stoop_dive') errs.push(`stoop phase 3 -> ${i.anim}`);
+    i = step({ skillId: 'closed_lotus', skillPhase: 1, atkT: 40 }); if (i.anim !== 'skill_lotus') errs.push(`lotus -> ${i.anim}`);
+    i = step({ state: 'swap_strike', atk: 8, atkT: 6 }); if (i.anim !== 'swap_strike' || i.clipTick !== 5) errs.push(`swap -> ${i.anim} @${i.clipTick}`);
+    i = step({ state: 'let_go', atk: 0, atkT: 0 }, 3); if (i.anim !== 'let_go') errs.push(`let_go -> ${i.anim}`);
+    let fid = -1; for (let k = 0; k < 400; k++) { b.state = 'idle'; v.update(b, k); if (v.info().anim === 'idle_fidget' && fid < 0) fid = k; } if (fid < 300 || fid > 380) errs.push(`fidget first at ${fid} idle ticks (want ${IDLE_FIDGET.first})`);
+    v.cue('resurface'); i = step({ state: 'idle' }); if (i.anim !== 'resurface') errs.push(`cue resurface -> ${i.anim}`);
+    // control: a state the view does not know falls back to idle
+    const c = createHeroView({ renderer: fakeRenderer, events: { emit() {} } }), cb = newBody({ state: 'no_such_state' }); c.reset(cb, null); c.update(cb, 0);
+    if (errs.length) fail('hero-states-r5', errs.join('; '));
+    else if (c.info().anim !== 'idle') fail('hero-states-r5', 'CONTROL PASSED: an unknown state found a clip');
+    else pass('hero-states-r5', `sk3 / grind play on atkT - 1 with the weapon held; skill_cast picks skill_gore (Ox worn), stoop phase 3 the dive, lotus its kneel; swap_strike on atkT - 1; let_go loops; the fidget first plays after ${fid} idle ticks; cue('resurface') plays; unknown-state control -> idle`);
+  }
+  // -- secondary motion: scarf tip, back hem corner and hood tip each visibly react to a stop, a jump and a turn ---------------
+  {
+    const react = (lagOn) => {
+      const pup = createPuppet(); const r = pup.rig, ji = r.jointIndex; if (!lagOn) { r.def.lag && (r.lagScale = 0); }
+      const ctx = { vx: 0, vy: 0, facing: 1, worldX: 0, worldY: 0, landTicks: 99, tick: 0, grounded: true };
+      // hem / hood: the lag springs' own displacement of the joint (what the cloth adds over the keyed pose, rig px)
+      const lagOf = (j) => [r.lagW.x * r.lagScale * r.lagWX[j], r.lift.x * r.lagScale * r.lagWY[j]];
+      const rel = () => { const ch = r.chain; return { s: [(ch.x[ch.n - 1] - ctx.worldX) * ctx.facing - r.jx[ji.neck], ch.y[ch.n - 1] - ctx.worldY - r.jy[ji.neck]], hem: lagOf(ji.c_hb), hood: lagOf(ji.hood_tip) }; };
+      const out = { s: 0, hem: 0, hood: 0 }; let x = 0, y = 0;
+      const seg = (clip, n, vx, vy, face) => { pup.play(clip); const a = rel(); let m = { s: 0, hem: 0, hood: 0 }; for (let k = 0; k < n; k++) { ctx.vx = vx; ctx.vy = vy; ctx.facing = face; x += vx / 60; y += vy / 60; ctx.worldX = x; ctx.worldY = y; ctx.tick++; pup.update(ctx); if (!lagOn) { r.lagW.x = r.lagW.v = r.lift.x = r.lift.v = 0; } const b2 = rel(); for (const kk of ['s', 'hem', 'hood']) m[kk] = Math.max(m[kk], Math.hypot(b2[kk][0] - a[kk][0], b2[kk][1] - a[kk][1])); } return m; };
+      seg('idle', 40, 0, 0, 1); seg('run', 40, 140, 0, 1);
+      for (const m of [seg('idle', 20, 0, 0, 1), seg('rise', 14, 60, -300, 1), seg('run', 20, -140, 0, -1)]) for (const kk of Object.keys(out)) out[kk] = Math.max(out[kk], m[kk]);
+      return out;
+    };
+    const on = react(true), off = react(false);
+    // the cloth lag is the reaction of hem and hood; the scarf is the chain (its control freezes the lag only)
+    if (!(on.s >= 6 && on.hem >= 3 && on.hood >= 1.5)) fail('hero-secondary', `stop / jump / turn moved the scarf tip ${on.s.toFixed(1)} px, the hem corner ${on.hem.toFixed(1)}, the hood tip ${on.hood.toFixed(1)} relative to the body (want 6 / 3 / 1.5)`);
+    else if (off.hem >= 3 || off.hood >= 1.5) fail('hero-secondary', `CONTROL PASSED: with the lag springs held at rest the hem still moved ${off.hem.toFixed(1)} px, the hood ${off.hood.toFixed(1)}`);
+    else pass('hero-secondary', `stop / jump / turn: scarf tip moves ${on.s.toFixed(1)} px, back hem corner ${on.hem.toFixed(1)} px, hood tip ${on.hood.toFixed(1)} px relative to the body; lag-held control ${off.hem.toFixed(1)} / ${off.hood.toFixed(1)} px (caught)`);
+  }
+  // -- death: the collapse reads before the dissolve takes the body (TUNING.combat.deathKneelF) ---------------------------
+  {
+    const kneelF = TUNING.combat.deathKneelF, at = (t) => { const { pup, buf } = heroStill('death', t, { vx: 0 }); const b = bounds(pup, buf, ids(HERO_PARTS.weapon)); const r = pup.rig; return { top: b.y0, head: r.jy[r.jointIndex.head], poleA: r.qW[r.jointIndex.weapon] }; };
+    const k20 = at(20), k45 = at(45), kEnd = at(kneelF - 1), ctl = at(21);
+    if (!(kEnd.top - k20.top >= 6 && kEnd.head - k20.head >= 4 && Math.abs(kEnd.poleA - k20.poleA) >= 30)) fail('death-collapse', `tick ${kneelF - 1} vs 20: top ${k20.top} -> ${kEnd.top}, head ${k20.head.toFixed(1)} -> ${kEnd.head.toFixed(1)}, pole ${k20.poleA} -> ${kEnd.poleA} (want the fold: 6 px lower, the head 4 px down, the pole falling 30 deg)`);
+    else if (kneelF < 46) fail('death-collapse', `TUNING.combat.deathKneelF ${kneelF}: the dissolve takes the body before the fold (key 7 starts at tick 46)`);
+    else if (ctl.top - k20.top >= 6) fail('death-collapse', 'CONTROL PASSED: one tick later already counted as the collapse');
+    else pass('death-collapse', `the live rig is drawn to deadTicks ${kneelF} (TUNING.combat.deathKneelF); by then the kneel (tick 20) has folded: top ${k20.top} -> ${k45.top} (tick 45) -> ${kEnd.top}, head down ${(kEnd.head - k20.head).toFixed(1)} px, the pole fallen ${Math.abs(kEnd.poleA - k20.poleA).toFixed(0)} deg; tick-21 control not a collapse`);
+  }
+}
 }
 
 // ---- sheets ----------------------------------------------------------------------------------------
@@ -517,6 +668,12 @@ const REFS = {
   atk3: ['S4b', [106, 842, 575, 409], 'S4b #8'], air_atk: ['S4b', [1089, 755, 258, 466], 'S4b #10'], plunge_hang: ['S4b', [1089, 755, 258, 466], 'S4b #10'], plunge_fall: ['S4b', [1089, 755, 258, 466], 'S4b #10'],
   hurt: ['S4b', [1393, 762, 338, 471], 'S4b #11'], vault_fly: ['S4b', [1393, 762, 338, 471], 'S4b #11'], death: ['S4b', [2384, 831, 253, 425], 'S4b #14'], skid: ['S4b', [97, 264, 430, 408], 'S4b #1'],
   land: ['S4a', [1089, 343, 523, 912], 'S4a #3'], land_heavy: ['S4a', [1089, 343, 523, 912], 'S4a #3'],
+  // R5
+  vault: ['S4b', [1393, 762, 338, 471], 'S4b #11'], vault_swing: ['S4b', [1393, 762, 338, 471], 'S4b #11'],
+  ...Object.fromEntries(['sk1', 'sk2', 'sk3', 'sk4', 'sk5', 'sk_air', 'crescent'].map((n) => [n, ['S4d', [1105, 871, 543, 425], 'S4d #8-9']])),
+  ...Object.fromEntries(['ml1', 'ml2', 'ml_air', 'grind'].map((n) => [n, ['S4d', [1949, 762, 293, 602], 'S4d #10']])),
+  let_go: ['S4b', [2081, 791, 234, 466], 'S4b #13'], idle_fidget: ['S4b', [1742, 791, 288, 466], 'S4b #12'], resurface: ['S4b', [2384, 831, 253, 425], 'S4b #14'],
+  skill_lotus: ['S4b', [2384, 831, 253, 425], 'S4b #14'], skill_stoop_dive: ['S4b', [1089, 755, 258, 466], 'S4b #10'],
 };
 const refImgs = new Map();
 const refImg = (sheet) => { if (!refImgs.has(sheet)) refImgs.set(sheet, decodePng(readFileSync(join(ROOT, 'refs', 'locked', `${sheet}.png`)))); return refImgs.get(sheet); };
@@ -527,7 +684,7 @@ function stripSheet(names, file, S = 4, WMAX = 1900) {
   for (const n of names) {
     const c = HERO_CLIPS[n];
     cells.push({ n, ref: REFS[n] ?? null, label: `${n} ${c.frames.map((q) => q.ticks).join(',')}${c.loop ? ' loop' : ''}  REF ${REFS[n]?.[2] ?? 'none (no locked pose)'}` });
-    c.frames.forEach((f, i) => cells.push({ n, i, label: `${i}`, px: cropPx(heroStill(n, c.starts[i]).buf) }));
+    c.frames.forEach((f, i) => cells.push({ n, i, label: `${i}`, px: cropPx(heroStill(n, c.starts[i], { weapon: weaponOf(n), mask: SHEET_MASK[n] }).buf) }));
   }
   const per = Math.max(1, Math.floor((WMAX - 8) / cw));
   const pos = []; let x = 0, y = 0;
@@ -555,7 +712,15 @@ const GROUPS = {
   'd-combo': ['atk1', 'atk2', 'atk3'],
   'e-air-combat': ['air_atk', 'plunge_hang', 'plunge_fall', 'plunge_land'],
   'f-hurt-death-cast': ['hurt', 'death', 'skill_cast'],
+  // R5
+  'g-vault': ['vault', 'vault_swing', 'vault_fly'],
+  'h-sickles': ['sk1', 'sk2', 'sk3', 'sk4', 'sk5', 'sk_air', 'crescent'],
+  'i-millstone': ['ml1', 'ml2', 'ml_air', 'grind'],
+  'j-masks-skills': ['swap_strike', 'skill_gore', 'skill_stoop', 'skill_stoop_dive', 'skill_lotus', 'skill_lamp', 'skill_mimic', 'skill_gaff'],
+  'k-quiet': ['stillness', 'let_go', 'idle_fidget', 'resurface'],
 };
+/** the mask each skill clip is drawn with on the sheets (the mask whose skill it is) */
+const SHEET_MASK = { skill_gore: 'ox', skill_stoop: 'hawk', skill_stoop_dive: 'hawk', skill_lotus: 'lotus', skill_lamp: 'lamp', skill_mimic: 'monkey', skill_gaff: 'fisher', swap_strike: 'monkey' };
 if (has('--sheets')) {
   const OUT = join(ROOT, 'out', 'hero'); mkdirSync(OUT, { recursive: true });
   const only = process.argv[process.argv.indexOf('--sheets') + 1];
@@ -608,6 +773,32 @@ if (has('--zoom')) {                                         // node tools/check
     cells.forEach((px, k) => { const x0 = 8 + (k % per) * (CROP.w * S + 4), y0 = 8 + ((k / per) | 0) * (CROP.h * S + 6); img.fill(x0, y0, CROP.w * S, CROP.h * S, k % 2 ? 0x6a6876 : 0x4a4656); img.fill(x0, y0 + 58 * S, CROP.w * S, 1, 0x8a6a2a); img.blit(px, CROP.w, CROP.h, x0, y0, S); });
     writeFileSync(join(OUT, `zoom-${n}.png`), encodePng(img.w, img.h, img.rgba)); console.log(`sheet out/hero/zoom-${n}.png`);
   }
+}
+
+// ---- R5: findability in real rooms (browser; fresh-observer M1 3/10, LOCK 6.4). Skip with --no-browser. ---------------
+if (!has('--sheets-only') && !has('--no-browser')) {
+  const { startServer } = await import('../serve.mjs');
+  const { withBrowser } = await import('../cdp.mjs');
+  const { findability, FIND } = await import('./_hero_find.mjs');
+  const SPOTS = [['hub spawn', 'scene=hub'], ['hub quay', 'scene=hub&x=520'], ['lantern_street', 'scene=room&room=lantern_street&god=1&x=188'], ['ash_stair', 'scene=room&room=ash_stair&god=1'], ['incense_garden', 'scene=room&room=incense_garden&god=1'], ['test', 'scene=room&room=test']];
+  const server = await startServer({ quiet: true }); const rows = [], errs = []; let ctlPassed = 0;
+  try {
+    await withBrowser({ gpu: 'swiftshader', width: 1280, height: 720 }, async (page) => {
+      for (const [name, q] of SPOTS) {
+        await page.goto(`${server.url}index.html?paused=1&save=0&mute=1&seed=7&nohud=1&${q}`); await page.waitFor('window.__game && window.__game.ready', 'the game to boot', 60000);
+        await page.eval('(__game.step(30), true)');
+        const grab = async (v) => decodePng(Buffer.from(String(await page.eval(`__game.capture("${v}")`)).split(',')[1], 'base64'));
+        const A = await grab('final'), L = await grab('layerid'), r = findability(A, L), c = findability(A, L, { camouflage: true });
+        rows.push(`${name} edge ${r.summary.edge} dark ${r.summary.dark} light ${r.summary.light}`);
+        if (!r.ok) errs.push(`${name}: ${JSON.stringify(r.summary)}`);
+        if (c.ok) ctlPassed++;
+        if (has('--find-crops')) { mkdirSync(join(ROOT, 'out', 'hero'), { recursive: true }); writeFileSync(join(ROOT, 'out', 'hero', `find-${name.replace(/ /g, '_')}.png`), encodePng(r.crop.w, r.crop.h, r.crop.rgba)); }
+      }
+    });
+  } catch (e) { errs.push(`browser: ${e.message || e}`); } finally { server.close(); }
+  if (errs.length) fail('hero-findable', errs.join('; '));
+  else if (ctlPassed) fail('hero-findable', `CONTROL PASSED: the hero repainted in its wall's median tone still measured findable in ${ctlPassed} spot(s)`);
+  else pass('hero-findable', `final frames, 6 spots (${rows.join('; ')}): >= ${FIND.MIN_EDGE * 100}% of the silhouette ring out-contrasted by a hero pixel (OKLab dE >= ${FIND.EDGE_DE}), >= ${FIND.MIN_DARK} px darker and >= ${FIND.MIN_LIGHT} px lighter / soul-cyan than the ring by ${FIND.STEP} luma; hero-in-wall-tone control fails in all 6`);
 }
 
 process.exit(failed ? 1 : 0);

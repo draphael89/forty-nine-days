@@ -19,6 +19,7 @@
 //   z, tr, emis, hide, show, smear   passed through to the pose JSON
 //   two                  true = show the far glove on the pole (implied by hf: 'pole')
 //   rootRot              degrees the whole figure turns about the pelvis (+ = a forward roll), applied after the IK
+//   fang                 R5: world angle of the FAR hand's implement (the second sickle), like `pole` for the near one
 
 import { createRig, createPose, poseFromJSON, poseToJSON } from '../../../engine/anim/rig.js';
 import { HERO } from './rig.js';
@@ -57,6 +58,8 @@ export function key(k) {
   if (k.hf === 'pole') {
     for (let it = 0; it < 2; it++) { rig.rawFK(p); rig.solveIK(p, { hand_f: [rig.rx[ji.grip_f], rig.ry[ji.grip_f], 1, NaN, 1, k.bf ?? 0] }); }
   }
+  // R5: the far hand's implement (weapon_f) keeps its keyed world angle
+  if (k.fang != null) { rig.rawFK(p); p.rot[ji.weapon_f] = wrap180(k.fang - rig.rw[ji.hand_f] - rig.rest[ji.weapon_f]); }
   // R4-fix: rootRot turns the whole solved figure about its pelvis (the double jump's tuck-flip). Applied after
   // the IK, so targets are written for the upright figure.
   if (k.rootRot) p.rot[ji.root] = k.rootRot;
@@ -75,6 +78,8 @@ export function key(k) {
 /** z override that brings the far arm in front of the cloak (two-handed strikes; critiques' far-limb swap). */
 const partIdx = rig.partIndex;
 export const FAR_ARM_FRONT = Object.freeze({ arm_f_up: partIdx.pole_shaft - 0.6, arm_f_lo: partIdx.pole_shaft - 0.5 });
+/** R5: the far arm AND its sickle in front of the body (the far hand's strikes) */
+export const FAR_BLADE_FRONT = Object.freeze({ ...FAR_ARM_FRONT, skf_handle: partIdx.pole_shaft - 0.45, skf_blade: partIdx.pole_shaft - 0.44 });
 /** z override that puts the near arm behind the head (hands at chin height must not cover the mask). */
 export const NEAR_ARM_UNDER_HEAD = Object.freeze({ arm_n_up: partIdx.cloak + 0.3, arm_n_lo: partIdx.cloak + 0.4, pole_shaft: partIdx.cloak + 0.2, pole_ferrule: partIdx.cloak + 0.25 });
 

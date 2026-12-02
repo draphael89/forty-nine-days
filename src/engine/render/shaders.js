@@ -256,7 +256,8 @@ uniform vec4 u_heroRim;      // R4-fix: rim colour (rgb, lit units) and strength
 uniform ivec2 u_heroRimDir;  // screen-space direction TO the room's cool light, each -1 / 0 / 1 (y down)
 uniform vec2 u_heroL;        // lowest / highest light (max channel) a hero-tagged, non-emissive pixel may take (y <= 0: off)
 uniform highp usampler2D u_polar;
-uniform int u_th, u_view, u_A, u_pcf, u_shadowOn;
+uniform int u_th, u_view, u_A, u_pcf, u_shadowOn, u_pcss;
+uniform float u_lightSize, u_shadowLevelsHi;
 uniform ivec2 u_playCam;
 uniform ivec4 u_occRect;
 uniform vec3 u_ambient, u_void, u_sunCol, u_shaftCol;
@@ -293,6 +294,34 @@ float polarVis(int slot, vec2 d, float r, float radius, bool solid) {
     acc += soakVis(r - hit, solid, u_soak);
   }
   return quantVis(acc / float(2 * hw + 1));
+}
+// R5, q=high: contact-hardening polar shadows. 7 taps search +-12 texels round the pixel's angle for blockers nearer than
+// it; their mean distance dB sizes the penumbra as an area light of radius u_lightSize would (half-width on the receiver
+// lightSize * (r - dB) / dB px, turned into texels at distance r), and 9 taps filter over it. Posterised to flat steps.
+float polarVisSoft(int slot, vec2 d, float r, float radius, bool solid) {
+  if (r < 0.5) return 1.0;
+  float th = atan(d.y, d.x);
+  if (th < 0.0) th += 6.283185307179586;
+  int A = u_A;
+  int a = int(floor(th / 6.283185307179586 * float(A))) % A;
+  float sum = 0.0, nb = 0.0;
+  for (int k = -3; k <= 3; k++) {
+    uint v = texelFetch(u_polar, ivec2((a + k * 4 + A * 4) % A, slot), 0).r;
+    float hit = v == 65535u ? 1e9 : float(v) / 8.0;
+    if (hit < r - 1.0) { sum += hit; nb += 1.0; }
+  }
+  if (nb == 0.0) return 1.0;
+  float dB = max(sum / nb, 2.0);
+  float w = clamp(u_lightSize * (r - dB) / (dB * r) * float(A) / 6.283185307179586, 0.5, 12.0);
+  float acc = 0.0;
+  for (int k = -4; k <= 4; k++) {
+    int t = (a + int(floor(float(k) * w * 0.25 + 0.5)) + A * 4) % A;
+    uint v = texelFetch(u_polar, ivec2(t, slot), 0).r;
+    float hit = v == 65535u ? 1e9 : float(v) / 8.0;
+    acc += soakVis(r - hit, solid, u_soak);
+  }
+  float vis = acc / 9.0;
+  return u_shadowLevelsHi > 0.5 ? floor(vis * u_shadowLevelsHi + 0.5) / u_shadowLevelsHi : vis;
 }
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy);
@@ -387,7 +416,7 @@ void main() {
       int slot = int(lc.w + 0.5);
       float sh = 1.0;
       if (lc.w > -0.5 && u_shadowOn == 1 && receives) {
-        sh = polarVis(slot, sp - lp.xy, sqrt(d2), lp.w, solid);
+        sh = u_pcss == 1 ? polarVisSoft(slot, sp - lp.xy, sqrt(d2), lp.w, solid) : polarVis(slot, sp - lp.xy, sqrt(d2), lp.w, solid);
         shW += att; shA += att * sh;
       }
       if (sh <= 0.0) continue;
@@ -776,8 +805,22 @@ uniform sampler3D u_lut;
 uniform ivec2 u_layerCam[8];
 uniform int u_th, u_snap, u_cyanGuard;
 uniform float u_load;
+// R5 (style-hub / characters: the cloak came out navy at the hub spawn): the hero's own ramps, sRGB 0..1, ramp r holds
+// entries u_heroOff[r] .. u_heroOff[r + 1] - 1, darkest first. u_heroRamp 0 = off (the check's control).
+uniform vec3 u_heroPal[28];
+uniform int u_heroOff[7];
+uniform int u_heroRamp, u_heroRamps;
 out vec4 o;
 const float BAYER[16] = float[16](0.,8.,2.,10.,12.,4.,14.,6.,3.,11.,1.,9.,15.,7.,13.,5.);
+float srgbLin(float v) { return v <= 0.04045 ? v / 12.92 : pow((v + 0.055) / 1.055, 2.4); }
+/** OKLab lightness of an sRGB colour */
+float okL(vec3 c) {
+  vec3 l = vec3(srgbLin(c.r), srgbLin(c.g), srgbLin(c.b));
+  float a = 0.4122214708 * l.r + 0.5363325363 * l.g + 0.0514459929 * l.b;
+  float b = 0.2119034982 * l.r + 0.6806995451 * l.g + 0.1073969566 * l.b;
+  float d = 0.0883024619 * l.r + 0.2817188376 * l.g + 0.6299787005 * l.b;
+  return 0.2104542553 * pow(a, 1.0 / 3.0) + 0.7936177850 * pow(b, 1.0 / 3.0) - 0.0040720468 * pow(d, 1.0 / 3.0);
+}
 void main() {
   ivec2 q = ivec2(gl_FragCoord.xy);
   vec3 c = clamp(texelFetch(u_comp, q, 0).rgb * u_load, 0.0, 1.0);
@@ -807,6 +850,25 @@ void main() {
         ivec3 c2 = ivec3(round(clamp(k == 0 ? mix(vec3(lum), c, 0.3) : vec3(lum), 0.0, 1.0) * 63.0));
         vec4 p2 = texelFetch(u_pal, ivec2(int(round(texelFetch(u_lut, ivec3(c2.b, c2.g, c2.r), 0).r * 255.0)), 0), 0);
         if (p2.a >= 0.75) { pc = p2; break; }
+      }
+    }
+  }
+  // R5: a hero-tagged pixel (not mid-flash) snaps to a step of the ramp its own paint is on, by lightness alone. The lit
+  // cloak keeps the ink hue whatever light it stands in: the room's blues (or a lantern's oranges) can no longer win the
+  // nearest-colour search. Paint that is on no hero ramp (a flash rim, a reflection) keeps the normal snap.
+  if (u_heroRamp == 1 && !empty && layer == 5) {
+    int tag = int(texelFetch(u_g2, q, 0).g * 255.0 + 0.5);
+    if (tag >= 128 && (tag & 127) == 0) {
+      vec3 alb = texelFetch(u_g0, q, 0).rgb;
+      int r0 = -1, r1 = -1;
+      for (int r = 0; r < 6; r++) {
+        if (r >= u_heroRamps) break;
+        for (int i = u_heroOff[r]; i < u_heroOff[r + 1]; i++) if (all(lessThan(abs(u_heroPal[i] - alb), vec3(0.75 / 255.0)))) { r0 = u_heroOff[r]; r1 = u_heroOff[r + 1]; }
+        if (r0 >= 0) break;
+      }
+      if (r0 >= 0) {
+        float L = okL(c), best = 9.0;
+        for (int i = r0; i < r1; i++) { float dL = abs(okL(u_heroPal[i]) - L); if (dL < best) { best = dL; pc = vec4(u_heroPal[i], 1.0); } }
       }
     }
   }

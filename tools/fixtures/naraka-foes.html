@@ -1,0 +1,196 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Naraka foes</title>
+<style>
+  html, body { margin: 0; height: 100%; background: #07070c; overflow: hidden; }
+  #game { display: block; width: 100vw; height: 100vh; image-rendering: pixelated; outline: none; }
+  #err { position: fixed; inset: 0; margin: 0; padding: 24px; background: #07070c; color: #efeaf5; font: 13px/1.5 ui-monospace, Menlo, monospace; white-space: pre-wrap; }
+  #err[hidden] { display: none; }
+</style>
+</head>
+<body>
+<canvas id="game"></canvas>
+<pre id="err" hidden></pre>
+<script type="module">
+// NARAKA FOES fixture (owner: NARAKA enemy + boss builder, R5). Boots the real renderer, core's loop / input /
+// debug handle and ONLY the realm II enemy modules (no game scene), with a HARNESS-compatible window.__game, so
+// `node tools/capture.mjs --entry tools/fixtures/naraka-foes.html?...` works.
+//
+//   ?mode=strips&enemy=ox_skull_warden|linewright|lotus_penitent
+//        idle / wind-up / attack / hurt / death strips at 1x on five ledges of a plain naraka room, lit warm from
+//        the left and cool from the right, palette-snapped by the real pipeline (capture --scale 4 for the 4x read;
+//        the S6 crop comparison is tools/side-by-side.mjs on the PNGs `naraka_foes.mjs --sheets` writes)
+//   ?mode=coil           the Coil's head (plain, wind-up rim, veiled, ghost, pearl), a body strip and the ring
+//   ?mode=live&spawn=ox_skull_warden,linewright,lotus_penitent[&px=320][&warm=1]
+//        the naraka enemy system against a dummy player on a floor (inputs as enemy-test: left / right move,
+//        attack hits the nearest enemy, special kills all, dash teleports 150 px). warm=1 adds a brazier light.
+//   ?mode=arena[&phase=1|2|3][&move=breach|sweep|grudge|spit|bite|shed][&px=200][&auto=1]
+//        the real Coil Chamber (bosses/divided_coil/arena.js, its bake and runtime hooks) with the Divided Coil
+//        running against the dummy; phase jumps there (walls, skin, light); move forces the next move; auto=1
+//        walks the dummy and hits the head whenever it is out. The HUD shows the boss-bar hook (bossBar()).
+// Other flags: paused view q seed and the renderer's look keys.
+import { createRenderer } from '../../src/engine/render/renderer.js';
+import { LAYER, DEFAULT_PARALLAX } from '../../src/engine/render/layers.js';
+import { PixelBuf } from '../../src/engine/art/pixelbuf.js';
+import { MAT } from '../../src/engine/art/materials.js';
+import { PALETTE_SETS, FOG_RECIPES, paletteFor, hex } from '../../src/engine/art/palette.js';
+import { createLoop } from '../../src/engine/core/loop.js';
+import { createInput } from '../../src/engine/core/input.js';
+import { createEvents } from '../../src/engine/core/events.js';
+import { createDebugHandle, parseFlags } from '../../src/engine/core/debug.js';
+import { Tilemap, TK } from '../../src/engine/phys/tilemap.js';
+import { parseRoom } from '../../src/engine/world/room.js';
+import { bakeRoom } from '../../src/engine/world/bake.js';
+import { getFrameSet, frameVariant } from '../../src/game/enemies/index.js';
+import { createNarakaEnemySystem, installNarakaArt } from '../../src/game/enemies/naraka/system.js';
+import { headBuf, discBuf, PITCHES, radiusIndex } from '../../src/game/bosses/divided_coil/art.js';
+import { COIL_CHAMBER } from '../../src/game/bosses/divided_coil/arena.js';
+
+const fail = (e) => { const el = document.getElementById('err'); el.textContent = 'naraka-foes failed\n\n' + String(e && (e.stack || e.message) || e); el.hidden = false; throw e; };
+const N = PALETTE_SETS.naraka, H = PALETTE_SETS.hero;
+const W = 640, HH = 360, SEED = 7;
+
+try {
+  installNarakaArt();
+  const flags = parseFlags(location.search);
+  const q = new URLSearchParams(location.search);
+  const mode = q.get('mode') ?? 'strips', which = q.get('enemy') ?? 'ox_skull_warden';
+  const canvas = /** @type {HTMLCanvasElement} */ (document.getElementById('game'));
+  const renderer = createRenderer(canvas, { quality: flags.q });
+  if (renderer.views().includes(flags.view)) renderer.setView(flags.view);
+  renderer.setHud(true);
+  const pal = paletteFor('naraka');
+  if (renderer.prefetchPalette) { renderer.prefetchPalette(pal); await renderer.whenLutsReady(); }
+  renderer.setPalette(pal);
+
+  const events = createEvents();
+  const counts = { telegraph: 0, hit: 0, kill: 0, hurt: 0, phase: 0 };
+  events.on('telegraph', () => counts.telegraph++); events.on('hit', () => counts.hit++); events.on('kill', () => counts.kill++);
+  events.on('player:hurt', () => counts.hurt++); events.on('boss:phase', () => counts.phase++);
+  for (const n of ['sfx', 'hitstop', 'shake', 'pickup', 'projectile:spawn']) events.on(n, () => {});
+
+  let map, room = null, baked = null, rt = null;
+  const specimens = [];
+  let uploadN = 0;
+  const place = (buf, ax, ay, pivX, pivY, flip = false) => specimens.push({ region: renderer.atlas.add('spec|' + (uploadN++), buf, 'static'), x: Math.round(flip ? pivX - (buf.w - ax) : pivX - ax), y: Math.round(pivY - ay), flip });
+
+  if (mode === 'arena') {
+    room = parseRoom(COIL_CHAMBER);
+    const seed = flags.seed ?? SEED;
+    baked = bakeRoom(room, seed);
+    COIL_CHAMBER.hooks.bake(room, baked, seed);
+    renderer.setEnv(room.env); renderer.setSun(room.env.sun); renderer.setRoom(baked.layers);
+    map = room.map;
+    rt = COIL_CHAMBER.hooks.runtime({ renderer, events, room, baked, seed });
+  } else {
+    // a plain room painted here: calm iron back wall, ash ledges (the fixture judges the enemies, not masonry)
+    const fog = FOG_RECIPES.naraka;
+    renderer.setEnv({ palette: 'naraka', ambient: mode === 'live' ? [0.34, 0.3, 0.32] : [0.62, 0.6, 0.62], voidColor: N.iron[0], fogColor: hex(fog.color), fgColor: N.iron[0], fogAmt: [0, 0, 0, 0, 0, 0, 0, 0], parallax: DEFAULT_PARALLAX.map((p) => [...p]), key: null });
+    const ledges = mode === 'live' ? [320] : mode === 'coil' ? [320] : [62, 124, 186, 248, 320];
+    const back = new PixelBuf(W, HH, MAT.BACKWALL), play = new PixelBuf(W, HH, MAT.STONE);
+    for (let y = 0; y < HH; y++) for (let x = 0; x < W; x++) back.set(x, y, x < 320 ? N.iron[2] : N.abyss_ink[2], MAT.BACKWALL, 0, 0);
+    for (const ly of ledges) { const th = ly === 320 ? HH - ly : 5; for (let y = ly; y < ly + th; y++) for (let x = 0; x < W; x++) play.set(x, y, y === ly ? N.ash[3] : N.ash[1], MAT.STONE, y === ly ? 5 : 3, 0); }
+    renderer.setRoom([{ layer: LAYER.BACK, buf: back, x: 0, y: 0 }, { layer: LAYER.PLAY, buf: play, x: 0, y: 0 }]);
+    map = new Tilemap(40, 23);
+    for (let x = 0; x < 40; x++) for (let y = 20; y < 23; y++) map.set(x, y, TK.SOLID, 1);
+    if (mode === 'strips') {
+      const set = getFrameSet(which), art = set.art;
+      ['idle', 'windup', 'attack', 'hurt', 'death'].forEach((k, r) => {
+        const strip = art.strips[k] ?? art.strips.thaw ?? art.strips.idle, [clip, idx] = strip;
+        let l = 0, rr = 0; for (const fi of idx) { const f = set.clips[clip].frames[fi]; l = Math.max(l, f.cr.ax + 3); rr = Math.max(rr, f.cr.w - f.cr.ax + 3); }
+        idx.forEach((fi, c) => { const f = set.clips[clip].frames[fi], x = 12 + c * (l + rr) + l; if (x + rr < W - 8) place(frameVariant(set, f, f.rim ? (c % 2 ? 'rimB' : 'rimA') : 'plain'), f.cr.ax, f.cr.ay, x, ledges[r]); });
+      });
+    } else if (mode === 'coil') {
+      const pi0 = PITCHES.indexOf(0);
+      [['plain', 0, pi0], ['rimA', 2, PITCHES.indexOf(-30)], ['veiled', 0, pi0], ['ghost', 1, pi0], ['pearl', 0, pi0]].forEach(([v, ji, pi], k) => { const h = headBuf(pi, ji, v); place(h.buf, h.ax, h.ay, 40 + k * 64, 80); });
+      for (let k = 39; k >= 0; k--) { const t = k / 39, cx = 40 + (1 - t) * 300, cy = 200 + Math.sin(t * 7) * 14, a = Math.atan2(-Math.cos(t * 7) * 98 / 300, 1), dk = ((Math.round((a / (Math.PI * 2)) * 16) % 16) + 16) % 16, d = discBuf(dk, radiusIndex(11 - 7 * t), 'plain'); place(d.buf, d.ax, d.ay, cx, cy); }
+      const hh = headBuf(PITCHES.indexOf(0), 0, 'plain'); place(hh.buf, hh.ax, hh.ay, 340 + 4, 200 + Math.sin(0) * 14 - 2);
+      for (let i = 0; i < 30; i++) { const th = -Math.PI / 2 + (i / 30) * Math.PI * 2, d = discBuf(((Math.round(((th + Math.PI / 2) / (Math.PI * 2)) * 16) % 16) + 16) % 16, radiusIndex(8), 'plain'); place(d.buf, d.ax, d.ay, 500 + Math.cos(th) * 38, 274 + Math.sin(th) * 38); }
+    }
+  }
+
+  // ---- the system -----------------------------------------------------------------------------------------------
+  const sys = createNarakaEnemySystem({ events, seed: flags.seed ?? SEED, steadyTelegraphs: q.get('steady') === '1' });
+  const floorY = mode === 'arena' ? 304 : 320;
+  const player = { id: 1, x: Number(q.get('px') ?? (mode === 'arena' ? 200 : 320)), y: floorY - 28, w: 12, h: 28, vx: 0, vy: 0, hp: 100, maxHp: 100, joss: 0, ire: Number(q.get('ire') ?? 0), iframes: 0, state: 'idle', facing: 1 };
+  const LAMPS = mode === 'arena' ? [] : q.get('warm') === '1' ? [{ x: 200, y: 280, radius: 120, color: N.molten[4], intensity: 1, warm: true }] : [];
+  let boss = null;
+  if (mode === 'live' || mode === 'arena') {
+    sys.reset(map, { seed: flags.seed ?? SEED, tick: 0 });
+    if (mode === 'arena') { sys.spawnFromRoom(room); boss = sys.boss(); const ph = Number(q.get('phase') ?? 1); if (ph > 1) boss.debugPhase(ph, sys.world); if (q.get('move')) { boss.forceNext = q.get('move'); if (boss.state === 'intro') { boss.state = 'swim'; boss.st = 0; } boss.gapT = 30; } }
+    else (q.get('spawn') ?? 'ox_skull_warden,linewright,lotus_penitent').split(',').filter(Boolean).forEach((t, i, a) => sys.spawn(t, 110 + i * (420 / Math.max(1, a.length - 1)), 320, { facing: -1 }));
+    sys.prewarm(renderer);
+  }
+  let simTick = 0;
+  const input = createInput({ target: window });
+  const auto = q.get('auto') === '1';
+  function simulate(tick) {
+    simTick = tick;
+    rt?.update(1 / 60, tick, player);
+    if (mode !== 'live' && mode !== 'arena') return;
+    if (player.iframes > 0) player.iframes--;
+    let ax = input.axisX();
+    if (auto) ax = Math.sin(tick * 0.013) > 0 ? 1 : -1;
+    const lo = boss ? boss.wallL + 2 : 8, hi = boss ? boss.wallR - 14 : W - 20;
+    if (ax) { player.x = Math.max(lo, Math.min(hi, player.x + ax * 140 / 60)); player.facing = ax; }
+    player.vx = ax * 140;
+    const swing = input.pressed('attack') || (auto && tick % 12 === 0);
+    if (swing) {
+      let best = null, bd = 60;
+      for (const e of sys.enemies) { const d = Math.hypot(e.cx - (player.x + 6), e.cy - (player.y + 14)); if (!e.dying && d < bd) { bd = d; best = e; } }
+      if (best) { const hit = { attackId: 1, attackerId: 1, targetId: best.id, target: best, damage: 20, flags: 0, knockX: 0, knockY: 0, hitstop: 3, x: (best.cx + player.x + 6) / 2, y: best.cy }; best.onHit(hit); counts.hit++; }
+      if (boss && (boss.exposed || boss.tailOn) && (auto || Math.abs(boss.cx - player.x) < 70)) boss.onHit({ attackId: 1, attackerId: 1, targetId: boss.id, target: boss, damage: 20, flags: 0, knockX: 0, knockY: 0, hitstop: 3, x: boss.cx, y: boss.cy });
+    }
+    if (input.pressed('special')) sys.killAll();
+    if (input.pressed('dash')) player.x = Math.max(lo, Math.min(hi, player.x + (player.x < 320 ? 150 : -150)));
+    sys.update(1 / 60, tick, { map, player, lights: LAMPS });
+  }
+  const cam = { x: 0, y: mode === 'arena' ? 8 : 0 };
+  function draw(alpha = 1) {
+    renderer.beginFrame(cam, simTick);
+    renderer.drawChunks();
+    if (baked) for (const l of baked.lights) renderer.addLight(l);
+    for (const s of specimens) renderer.sprite(s.region, s.x, s.y, LAYER.ACTORS, 128, s.flip);
+    if (mode === 'live' || mode === 'arena') {
+      for (const L of LAMPS) { renderer.rect(L.x - 6, L.y - 2, 13, 6, LAYER.PLAY, 60, N.iron[2], MAT.FIXTURE, 0, 4); renderer.rect(L.x - 4, L.y - 5, 9, 3, LAYER.PLAY, 61, N.molten[4], MAT.FLAME, 0.8, 5); renderer.light(L.x, L.y - 10, 20, L.radius, L.color, 1, 0.12, false); }
+      const blink = player.iframes > 0 && ((player.iframes >> 2) & 1) === 1;
+      if (!blink) {
+        renderer.rect(Math.round(player.x), Math.round(player.y), 12, 28, LAYER.ACTORS, 120, H.hero_ink[2], MAT.ACTOR_CLOTH, 0, 5);
+        renderer.rect(Math.round(player.x) + (player.facing > 0 ? 7 : 2), Math.round(player.y) + 5, 3, 2, LAYER.ACTORS, 121, H.soul_cyan[4], MAT.ACTOR_EMISSIVE, 0.5, 6);
+      }
+      renderer.light(player.x + 6, player.y + 12, 14, 32 + 40 * (player.hp / player.maxHp), H.soul_cyan[2], 0.6, 0, false);
+      sys.lights(renderer);
+      sys.draw(renderer, alpha);
+      rt?.draw(renderer, simTick, cam, player);
+      // the boss-bar hook: what the HUD reads (name, hp, phase marks)
+      const bar = sys.bossBar();
+      if (bar && bar.visible) {
+        const bw = 300, bx = (W - bw) >> 1, by = HH - 18, fill = Math.round((bw - 2) * bar.hp / bar.maxHp);
+        renderer.hud.rect(bx, by, bw, 6, 0x0b0a12); renderer.hud.rect(bx + 1, by + 1, fill, 4, 0xa8323a);
+        for (const m of bar.marks) renderer.hud.rect(bx + Math.round(bw * m), by - 1, 1, 8, 0xc9c3d4);
+      }
+      renderer.hud.rect(8, 8, 102, 6, 0x0b0a12); renderer.hud.rect(9, 9, Math.max(0, player.hp), 4, 0xa8323a);
+    } else {
+      renderer.light(140, 30, 40, 420, N.molten[4], 0.55, 0, false);          // warm from the left (foundry)
+      renderer.light(520, 30, 40, 420, N.frost_lavender[3], 0.5, 0, false);   // cool from the right (ice)
+    }
+    renderer.endFrame();
+  }
+  const loop = createLoop({ update(dt, tick) { input.update(); simulate(tick); }, frozen(dt, tick) { input.update(); simTick = tick; }, render(a) { draw(a); } });
+  const handle = createDebugHandle({ loop, input, renderer, flags });
+  handle.provide.info(() => ({ scene: 'naraka-foes', mode, enemy: which, seed: flags.seed ?? SEED, specimens: specimens.length,
+    player: { x: Math.round(player.x), y: player.y, hp: player.hp, iframes: player.iframes },
+    enemies: mode === 'live' || mode === 'arena' ? sys.info() : [], boss: boss ? boss.info() : null, bar: sys.bossBar ? sys.bossBar() : null, counts: { ...counts },
+    hazards: sys.narakaHazards.count, digest: mode === 'live' || mode === 'arena' ? sys.digest() : '', room: rt ? rt.info() : null }));
+  window.__game = handle;
+  loop.pause(flags.paused);
+  loop.render();
+  handle.ready = true;
+  loop.start();
+} catch (e) { fail(e); }
+</script>
+</body>
+</html>

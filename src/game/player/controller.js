@@ -12,6 +12,10 @@
 //   the dive starts on the first tick after it, if down is still held and the body is still airborne.
 // R4-fix (COMBAT, combat-feel F5): a dash pressed while an attack sets noDash is held (dashWant) without ageing
 //   and fires on the first tick noDash clears (it used to expire in the 6 f buffer on finisher ticks 3-8).
+// R5 (SYSTEMS): `sysLock` (ticks: the body takes no input: Frozen by Frost, asleep from Drowsiness; the systems count
+//   it down), DRIVE (`driveT` ticks: vx = driveVx; with driveHoldY vy = driveVy too, else gravity; no input, no jump,
+//   no dash: the mask skills' motion, Gore's charge, Stoop's dive, the Gaff's pull), `airDashMax` (Swift Wick adds one)
+//   and `iframesAdd` (Link 7: + hurt i-frames). A body that never sets them moves exactly as in R4.
 // Implements every movement number in DESIGN_LOCK player.tuning (via ./tuning.js):
 //   run accel/decel + air control, jump with variable cut, double jump, rise/fall gravity,
 //   max/fast fall, coyote, jump buffer, corner correction, auto-mantle, wall slide/stick/jump,
@@ -64,6 +68,8 @@ const DEFAULT_FIELDS = Object.freeze({
   noMove: false, noTurn: false, noJump: false, noDash: false, noPlunge: false, atkState: '', inputGap: 0,
   didJump: false, didDash: false, vaultLock: 0, dead: false,
   plungeLock: 0, plungeWant: false, dashWant: 0,
+  // R5 systems seam (see the header)
+  sysLock: 0, driveT: 0, driveVx: 0, driveVy: 0, driveHoldY: false, iframesAdd: 0,
 });
 
 /**
@@ -81,6 +87,7 @@ export function createPlayerBody(fx, feetY, T = TUNING) {
 export function initPlayerFields(b, T = TUNING) {
   for (const k in DEFAULT_FIELDS) if (b[k] === undefined) b[k] = /** @type {any} */ (DEFAULT_FIELDS)[k];
   if (b.maxHp === undefined) b.maxHp = T.maxHp;
+  if (b.airDashMax === undefined) b.airDashMax = T.airDashes;
   b.ctl = true;
   return b;
 }
@@ -143,14 +150,28 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       p.didJump = false; p.didDash = false;
       const gap = p.inputGap > 0 ? p.inputGap : 0;
       const wasGrounded = p.grounded;
-      const locked = p.hurtLock > 0 || p.plungePhase === 3 || p.dead;
+      const locked = p.hurtLock > 0 || p.plungePhase === 3 || p.dead || p.sysLock > 0;
       let ax = locked || p.noMove ? 0 : input.axisX();
       const downHeld = !locked && input.down('down');
 
       // coyote + 1: the counter is decremented on the first airborne tick BEFORE the jump test, so
       // airborne ticks 1..T.coyote (6) may ground-jump and tick 7 may not (R3 fix; tools/checks/phys.mjs 'coyote')
-      if (wasGrounded) { p.coyote = T.coyote + 1; p.airDashes = T.airDashes; p.doubleJumps = 1; p.airStallUsed = false; p.airTicks = 0; p.topY = p.y; }
+      if (wasGrounded) { p.coyote = T.coyote + 1; p.airDashes = p.airDashMax ?? T.airDashes; p.doubleJumps = 1; p.airStallUsed = false; p.airTicks = 0; p.topY = p.y; }
       else { if (p.coyote > 0) p.coyote--; p.airTicks++; if (p.y < p.topY) p.topY = p.y; }
+
+      // ---- R5 drive (mask skills): the systems own the motion, the controller only moves and collides ----
+      if (p.driveT > 0 && !p.dead) {
+        p.driveT--;
+        p.vx = p.driveVx;
+        if (p.driveHoldY) p.vy = p.driveVy;
+        else { p.vy += (p.vy < 0 ? T.gravityRise : T.gravityFall) * dt; if (p.vy > T.maxFall) p.vy = T.maxFall; }
+        p.dashTicks = 0; p.wallSliding = false; p.jumping = false; p.invuln = false;
+        moveBody(p, map, dt, 0);
+        if (p.hitX !== 0) p.driveVx = 0;
+        finish(p, map, events, wasGrounded, dt, false);
+        updateState(p, 0, false, input);
+        return;
+      }
 
       // ---- plunge (down + attack in the air): hover, dive, landing recovery --------------------
       if (wasGrounded || locked || !downHeld) p.plungeWant = false;
@@ -313,14 +334,14 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
       if (p.invuln || p.iframes > 0) return false;
       const dir = p.x + p.w / 2 >= srcX ? 1 : -1;
       p.vx = dir * T.hurtKnockback[0] * mult; p.vy = -T.hurtKnockback[1] * mult;
-      p.hurtLock = T.hurtInputLock; p.iframes = T.hurtIframes;
+      p.hurtLock = T.hurtInputLock; p.iframes = T.hurtIframes + (p.iframesAdd | 0);
       p.dashTicks = 0; p.plungePhase = 0; p.wallSliding = false; p.jumping = false; p.vaultLock = 0; p.plungeWant = false;
       setState(p, 'hurt');
       return true;
     },
     /** The player's attack landed: refill the air dash, and stall the fall once per airtime. @param {any} p */
     hitLanded(p) {
-      p.airDashes = T.airDashes;
+      p.airDashes = p.airDashMax ?? T.airDashes;
       if (T.airStallOnHit && !p.grounded && !p.airStallUsed) { p.airStallUsed = true; if (p.vy > 0) p.vy = 0; }
     },
     /** A plunge hit something: bounce up bounceOnHitPx and end the dive. @param {any} p */
@@ -341,7 +362,7 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
     /** 0 HP: no more input; the body falls and settles, state 'dead'. @param {any} p */
     kill(p) {
       p.dead = true; p.dashTicks = 0; p.plungePhase = 0; p.wallSliding = false; p.jumping = false; p.invuln = false;
-      p.vaultLock = 0; p.atkState = '';
+      p.vaultLock = 0; p.atkState = ''; p.driveT = 0; p.sysLock = 0;
       setState(p, 'dead');
     },
   };
@@ -361,7 +382,7 @@ export function createPlayerController(tuning = TUNING, opts = {}) {
   }
 
   function landOn(p, events, vy) {
-    p.airDashes = T.airDashes; p.doubleJumps = 1; p.airStallUsed = false; p.wallSliding = false; p.vaultLock = 0;
+    p.airDashes = p.airDashMax ?? T.airDashes; p.doubleJumps = 1; p.airStallUsed = false; p.wallSliding = false; p.vaultLock = 0;
     p.fallPx = p.y - p.topY;
     p.landHeavy = p.fallPx >= T.landHeavyFall;
     p.landTicks = p.landHeavy ? ONE_SHOT.land_heavy : ONE_SHOT.land;

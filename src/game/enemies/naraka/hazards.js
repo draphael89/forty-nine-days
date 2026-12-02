@@ -23,6 +23,8 @@ const DT = 1 / SIM_HZ;
 const LINES = 32, PETALS = 96, ZONES = 16;
 /** px between the boxes that carry a cut along a slanted line, and their size */
 const SEG = 10, BOX = 10;
+/** px round the hero inside which a slanted line's boxes are submitted */
+const NEAR = 24;
 const FADE_F = 8;
 
 /** which phase a line is in */
@@ -40,7 +42,7 @@ export function createNarakaHazards(sys) {
   const lines = [], petals = [], zones = [];
   for (let i = 0; i < LINES; i++) lines.push({ naraka: true, alive: false, kind: HK.LINE, name: 'line', id: 0, ownerId: 0, attackId: 0, ox: 0, oy: 0, x0: 0, y0: 0, x1: 0, y1: 0, age: 0, drawF: 45, wrathF: 10, cutF: 5, dmg: 0, style: 0, delay: 0 });
   for (let i = 0; i < PETALS; i++) petals.push({ naraka: true, alive: false, kind: HK.PETAL, name: 'petal', id: 0, ownerId: 0, attackId: 0, x: 0, y: 0, px: 0, py: 0, vx: 0, vy: 0, g: 0, age: 0, life: 0, dmg: 0, dir: 0, style: 0, r: 4 });
-  for (let i = 0; i < ZONES; i++) zones.push({ naraka: true, alive: false, kind: HK.ZONE, name: 'zone', id: 0, ownerId: 0, attackId: 0, x0: 0, x1: 0, y: 0, zk: 0, age: 0, life: 0, dmg: 0, tickF: 30, growF: 0, wrathF: 0 });
+  for (let i = 0; i < ZONES; i++) zones.push({ naraka: true, alive: false, kind: HK.ZONE, name: 'zone', id: 0, ownerId: 0, attackId: 0, x0: 0, x1: 0, y: 0, zk: 0, age: 0, life: 0, dmg: 0, tickF: 30, growF: 0, wrathF: 0, tellF: 0 });
   let live = 0;
 
   const free = (pool) => { for (let i = 0; i < pool.length; i++) if (!pool[i].alive) return pool[i]; return null; };
@@ -84,14 +86,14 @@ export function createNarakaHazards(sys) {
     },
 
     /**
-     * @param {number} zk ZK.* @param {{ life?: number, dmg?: number, tickF?: number, growF?: number, wrathF?: number }} [o]
-     *   growF: ticks over which the strip spreads from its centre (frost); wrathF: its last ticks turn wrath
+     * @param {number} zk ZK.* @param {{ life?: number, dmg?: number, tickF?: number, growF?: number, wrathF?: number, tellF?: number }} [o]
+     *   growF: ticks over which the strip spreads from its centre (frost); wrathF: the last ticks of the tell (tellF, default growF) turn wrath
      */
     zone(owner, x0, x1, y, zk, o = {}) {
       const z = free(zones); if (!z) return null;
       open(z, owner);
       z.x0 = Math.min(x0, x1); z.x1 = Math.max(x0, x1); z.y = y; z.zk = zk; z.life = o.life ?? 180; z.dmg = o.dmg ?? 0; z.tickF = o.tickF ?? 30;
-      z.growF = o.growF ?? 0; z.wrathF = o.wrathF ?? 0;
+      z.growF = o.growF ?? 0; z.wrathF = o.wrathF ?? 0; z.tellF = o.tellF ?? 0;
       return z;
     },
 
@@ -148,8 +150,14 @@ export function createNarakaHazards(sys) {
         if (Math.abs(dy) < 3) hits.hitbox(l.attackId, l.id, TEAM.ENEMY, Math.min(l.x0, l.x1), Math.min(l.y0, l.y1) - 3, Math.abs(dx) + 1, Math.abs(dy) + 6, l.dmg, 120, 100, 6, 0, TEAM.PLAYER);
         else if (Math.abs(dx) < 3) hits.hitbox(l.attackId, l.id, TEAM.ENEMY, Math.min(l.x0, l.x1) - 3, Math.min(l.y0, l.y1), Math.abs(dx) + 6, Math.abs(dy) + 1, l.dmg, 120, 100, 6, 0, TEAM.PLAYER);
         else {
-          const n = Math.max(1, Math.ceil(len / SEG));
-          for (let k = 0; k <= n; k++) { const t = k / n; hits.hitbox(l.attackId, l.id, TEAM.ENEMY, l.x0 + dx * t - BOX / 2, l.y0 + dy * t - BOX / 2, BOX, BOX, l.dmg, 120, 100, 6, 0, TEAM.PLAYER); }
+          // a slanted line is a chain of 10 px boxes; only the ones near the hero are submitted, so eight Grudge lines
+          // never fill the kit's 256-box pool (lines can only hit the player: TEAM.PLAYER mask)
+          const n = Math.max(1, Math.ceil(len / SEG)), pl = sys.world?.player;
+          for (let k = 0; k <= n; k++) {
+            const t = k / n, bx = l.x0 + dx * t - BOX / 2, by = l.y0 + dy * t - BOX / 2;
+            if (pl && (bx > pl.x + pl.w + NEAR || bx + BOX < pl.x - NEAR || by > pl.y + pl.h + NEAR || by + BOX < pl.y - NEAR)) continue;
+            hits.hitbox(l.attackId, l.id, TEAM.ENEMY, bx, by, BOX, BOX, l.dmg, 120, 100, 6, 0, TEAM.PLAYER);
+          }
         }
       }
       for (let i = 0; i < PETALS; i++) {

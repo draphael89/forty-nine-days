@@ -28,12 +28,17 @@ export const LOOK_DEFAULTS = Object.freeze({
   heroHi: 0.36,         // most light the hero's DARK paint takes: the ink cloak snaps to hero_ink steps 0-1 under any
                         // lantern, so it stays the darkest shape in the frame (0 = no clamp, the check's control)
   heroRimK: 1.0,        // strength of the 1 px rim on the side facing the room's cool light (0 = off, the check's control)
+  heroRamp: 1,          // R5 (style-hub V3, characters fixer's request): 1 = a hero pixel snaps to a step of the hero ramp its own
+                        // paint is on, by OKLab lightness (the cloak stays ink in a blue room); 0 = the plain snap (the check's control).
+                        // Only while heroHi > 0: heroHi 0 switches the hero's whole light treatment off
   // -- shadows (no blind verdict yet) --
   skin: 3,              // px of a wall's own lit face that never self-shadows (rendering.md §4.1: 3-4)
   soak: 20,             // point lights: solid pixels past the skin fade to dark over this many px (Emberwick soak 28)
   sunSoak: 3,           // sun: solid pixels lit within skin, fading over 3 more px (Emberwick lip: 2.5 lit / 6 half)
   penumbra: 2.0,        // polar PCF width growth with distance (texels at the radius)
   shadowLevels: 2,      // point-shadow visibility quantised to {0, .5, 1} (2 steps); 0 = smooth
+  lightSize: 5,         // R5, q=high only: radius in px of a point light as an area light (contact-hardening penumbra; no blind verdict yet)
+  shadowLevelsHi: 4,    // R5, q=high only: the soft penumbra posterised to this many flat steps (no blind verdict yet)
   // -- sun / sky key (no blind verdict yet) --
   sunK: 1.0,            // multiplier on env.key.intensity
   sunZ: 0.45,           // z of the sun's to-light vector before normalising (flat back walls catch it)
@@ -107,13 +112,18 @@ export const LOOK_DEFAULTS = Object.freeze({
 });
 
 /** Look keys that are whole numbers in the shaders (rounded when merged). */
-const INT_KEYS = Object.freeze(['waterScale', 'waterHold', 'shimmerHold', 'shadowLevels', 'shaftBands', 'landBands', 'waterBands']);
+const INT_KEYS = Object.freeze(['waterScale', 'waterHold', 'shimmerHold', 'shadowLevels', 'shadowLevelsHi', 'shaftBands', 'landBands', 'waterBands']);
 
-/** Quality tiers (rendering.md §4.5). High is Medium plus a radiance-cascades STUB. */
+/**
+ * Quality tiers (rendering.md §4.5). R5: High is Medium plus CONTACT-HARDENING point shadows (pcss): the polar map is
+ * searched for the blockers round each shadowed pixel and the penumbra is sized by the light's own size and the gap
+ * between blocker and receiver (crisp where a post meets the floor, soft far behind it), filtered with 9 taps and
+ * posterised to look.shadowLevelsHi flat steps. The radiance-cascades stub is gone (rc false everywhere).
+ */
 export const QUALITY = Object.freeze({
-  low: Object.freeze({ name: 'low', maxLights: 16, pointShadows: false, shadowRows: 0, polarA: 512, pcf: 1, sky: true, bloomLevels: 2, perLayerFrac: false, rc: false }),
-  med: Object.freeze({ name: 'med', maxLights: 32, pointShadows: true, shadowRows: 16, polarA: 1024, pcf: 5, sky: true, bloomLevels: 4, perLayerFrac: true, rc: false }),
-  high: Object.freeze({ name: 'high', maxLights: 32, pointShadows: true, shadowRows: 16, polarA: 1024, pcf: 5, sky: true, bloomLevels: 4, perLayerFrac: true, rc: 'stub' }),
+  low: Object.freeze({ name: 'low', maxLights: 16, pointShadows: false, shadowRows: 0, polarA: 512, pcf: 1, sky: true, bloomLevels: 2, perLayerFrac: false, rc: false, pcss: false }),
+  med: Object.freeze({ name: 'med', maxLights: 32, pointShadows: true, shadowRows: 16, polarA: 1024, pcf: 5, sky: true, bloomLevels: 4, perLayerFrac: true, rc: false, pcss: false }),
+  high: Object.freeze({ name: 'high', maxLights: 32, pointShadows: true, shadowRows: 16, polarA: 1024, pcf: 5, sky: true, bloomLevels: 4, perLayerFrac: true, rc: false, pcss: true }),
 });
 
 /** @param {string | undefined | null} q 'low' | 'med' | 'medium' | 'high' */

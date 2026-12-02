@@ -175,7 +175,8 @@ export function ice(b, x0, y0, x1, y1, inside, seed, o = {}) {
     // facets: bands along the diagonal x + y, broken into shards by a second diagonal
     const d1 = x + y * 0.8, d2 = x * 0.55 - y;
     const f1 = fbm(seed >>> 0, d1, d2 * 0.25, 46, 2), f2 = fbm(seed + 11 >>> 0, d1 * 0.3, d2, 64, 2);
-    let t = base + (f1 > 0.62 ? 1 : f1 < 0.36 ? -1 : 0);
+    const hi = o.calm ? 0.7 : 0.62, lo = o.calm ? 0.27 : 0.36;              // calm: big back-plane masses keep fewer, larger facets (LOCK 1.4)
+    let t = base + (f1 > hi ? 1 : f1 < lo ? -1 : 0);
     if (f2 > 0.7) t = Math.max(t, base + 1);
     let h = hh + (f1 > 0.62 ? 1 : 0);
     if (o.glint !== false) {
@@ -184,8 +185,8 @@ export function ice(b, x0, y0, x1, y1, inside, seed, o = {}) {
       if (gl === 0 && gk > 0.45 && run > 6 && run < 6 + 14 * gk) { t = base + 2; h = hh + 2; }
     }
     // cracks: hairlines where a low-frequency field crosses a level
-    const cr = fbm(seed + 31 >>> 0, x * 0.8, y * 1.3, 38, 2);
-    if (Math.abs(cr - 0.5) < 0.012) { t = base - 1; h = hh - 2; }
+    const cr = fbm(seed + 31 >>> 0, x * 0.6, y * 1.0, 64, 2);
+    if (o.cracks !== false && Math.abs(cr - 0.5) < 0.006) { t = base - 1; h = hh - 2; }
     if (o.dark) t -= Math.round(o.dark(x, y) * 2);
     b.set(x, y, at(ramp, t), m, h, e);
   }
@@ -223,7 +224,8 @@ export function frostCap(b, x0, x1, y, seed, o = {}) {
   for (let x = x0; x < x1; x++) {
     const n = fbm(seed >>> 0, x, y, 13, 2), th = 1 + Math.round(max * n);
     const up = n > 0.62 ? 1 : 0;                                      // bumps rise a pixel over the collision line (D9: painters hide the grid)
-    for (let k = -up; k < th; k++) b.set(x, y + k, k <= 0 ? F[3] : k === th - 1 ? F[1] : F[2], m, hh, 0);
+    // the top step is frost 2: under the cold key and bloom a frost-3 cap reached #ffffff (LOCK 3.5)
+    for (let k = -up; k < th; k++) b.set(x, y + k, k <= 0 ? F[2] : k === th - 1 ? F[0] : F[1], m, hh, 0);
     const dk = r01(seed + 7, x, y);
     if (dk > 0.86 && o.drips !== false) { const len = 2 + Math.floor((dk - 0.86) * 60); for (let k = 0; k < len; k++) b.set(x, y + th + k, k > len - 2 ? F[1] : F[2], m, hh - 1, 0); }
   }
@@ -251,12 +253,16 @@ export function figure(b, cx, cy, T, seed, o = {}) {
   } else if (pose === 'kneel') {
     blob(0, -15, 3, 3.4, T.shade); limb(0, -11, -1, -1, 3.4, T.shade); limb(-1, -1, 5, 1, 2.6, T.shade); limb(5, 1, 0, 6, 2.2, T.shade);
     limb(-2, -9, 4, -6, 1.5, T.shade); limb(-3, 0, -5, 6, 2.2, T.shade);
+  } else if (pose === 'splay') {
+    // spread-eagle in a pillar (S1-ice-plain): arms up and out, legs apart, the head bowed
+    blob(0, -15, 3, 3.4, T.shade); limb(0, -11, 0, 2, 3.3, T.shade); limb(0, 2, -6, 14, 2.2, T.shade); limb(0, 2, 6, 14, 2.2, T.shade);
+    limb(-2, -9, -11, -18, 1.6, T.shade); limb(2, -9, 11, -18, 1.6, T.shade);
   } else {
     blob(0, -20, 3, 3.6, T.shade); limb(0, -16, 0, -4, 3.6, T.shade); limb(-1, -4, -2, 10, 2.2, T.shade); limb(1, -4, 2, 10, 2.2, T.shade);
     limb(-3, -14, -5, -3, 1.5, T.shade); limb(3, -14, 5, -4, 1.5, T.shade);
   }
   // petal cracks: a few lines radiating from the chest, each 1 px, glowing; brighter at the root
-  const n = o.cracks ?? 5, ox = pose === 'curl' ? -3 : 0, oy = pose === 'stand' ? -10 : pose === 'kneel' ? -6 : 0;
+  const n = o.cracks ?? 5, ox = pose === 'curl' ? -3 : 0, oy = pose === 'stand' ? -10 : pose === 'kneel' ? -6 : pose === 'splay' ? -6 : 0;
   for (let i = 0; i < n; i++) {
     const a = (i / n) * 6.2832 + r01(seed + 3, i, 0) * 0.9, len = (7 + r01(seed + 4, i, 1) * 9) * s;
     let x = ox, y = oy, ang = a;

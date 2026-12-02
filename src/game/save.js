@@ -11,9 +11,13 @@
 // Model from the Emberwick content digest §6.6 (one key, version, migrate then sanitize,
 // in-memory fallback); fields from WORLD_BIBLE §3 "What persists".
 //
-// Owner: SHELL. DOM-free (localStorage is touched only inside defaultStorage()).
+// Owner: SHELL (R4); RUN DIRECTOR (R5: v2 = the run state + the Echo). DOM-free (localStorage is touched only inside defaultStorage()).
 
-export const SAVE_VERSION = 1;
+import { sanitizeRun } from './run/state.js';
+import { sanitizeHub, defaultHub, readHub } from './hub/state.js';   // INTEGRATOR R5 (HUB STATIONS request): the hub state persists
+
+/** R5 (RUN DIRECTOR): v2 saves the whole run state mid-run (run/state.js) and the Echo of the last death. */
+export const SAVE_VERSION = 2;
 export const SAVE_KEY = 'fortynine.save';
 
 /**
@@ -26,7 +30,9 @@ export const SAVE_KEY = 'fortynine.save';
  * @property {Record<string, number>} relationships  wen kaal tsel bo
  * @property {Record<string, boolean>} flags  persistent story flags
  * @property {string[]} seenLines  dialogue line ids already played (once-lines)
- * @typedef {{ day: number, realm: string, room: string, hp: number, seed: number } | null} SaveRun
+ * @property {SaveEcho | null} echo  the last death, for the Echo next run (WORLD_BIBLE §5.1)
+ * @typedef {{ day: number, realm: string, room: string, weapon: string, mask: string | null, boons: { id: string, rarity: string }[], hp: number, joss: number }} SaveEcho
+ * @typedef {import('./run/state.js').RunState | null} SaveRun
  * @typedef {{ v: number, meta: SaveMeta, run: SaveRun }} SaveV1
  */
 
@@ -37,7 +43,8 @@ export function defaultSave() {
     meta: {
       deaths: 0, runs: 0, clears: 0, merit: 0, beads: 0, incense: 0, lampsLit: 7,
       lastKiller: null, lastRealm: null, lastDay: 0, bestDay: 0,
-      relationships: { wen: 0, kaal: 0, tsel: 0, bo: 0 }, flags: {}, seenLines: [],
+      relationships: { wen: 0, kaal: 0, tsel: 0, bo: 0 }, flags: {}, seenLines: [], echo: null,
+      hub: defaultHub(),                                   // INTEGRATOR R5
     },
     run: null,
   };
@@ -50,6 +57,8 @@ export function defaultSave() {
  */
 export const MIGRATIONS = {
   0: (o) => ({ v: 1, meta: { deaths: o.deaths, merit: o.merit, lastKiller: o.killer ?? null, lampsLit: o.lamps }, run: null }),
+  // R5: v1 never wrote a run (R4 cleared it at every death and rebirth) and had no Echo; the meta carries over as is
+  1: (o) => ({ ...o, v: 2, meta: o.meta && typeof o.meta === 'object' ? { ...o.meta, echo: null } : o.meta, run: null }),
 };
 
 const NUM = (v, lo, hi, d) => (typeof v === 'number' && Number.isFinite(v) ? Math.max(lo, Math.min(hi, Math.floor(v))) : d);
@@ -77,11 +86,21 @@ export function sanitizeSave(o) {
   for (const k of Object.keys(meta.relationships)) meta.relationships[k] = NUM(m.relationships?.[k], 0, 10, 0);
   if (m.flags && typeof m.flags === 'object') for (const [k, v] of Object.entries(m.flags)) if (typeof k === 'string' && k.length <= 48 && v === true) meta.flags[k] = true;
   if (Array.isArray(m.seenLines)) meta.seenLines = m.seenLines.filter((s) => typeof s === 'string' && s.length <= 48).slice(0, 2000);
-  const r = o?.run;
-  const run = r && typeof r === 'object' && typeof r.room === 'string'
-    ? { day: NUM(r.day, 1, 49, 1), realm: STR(r.realm, 16) ?? 'hub', room: String(r.room).slice(0, 48), hp: NUM(r.hp, 1, 999, 100), seed: NUM(r.seed, 0, 0xffffffff, 7) }
-    : null;
-  return { v: SAVE_VERSION, meta, run };
+  meta.echo = sanitizeEcho(m.echo);
+  // INTEGRATOR R5 (HUB STATIONS request): meta.hub, else the 'hub~NN~' pieces an R5 save wrote into seenLines before this line existed
+  meta.hub = m.hub && typeof m.hub === 'object' ? sanitizeHub(m.hub) : readHub({ seenLines: meta.seenLines });
+  return { v: SAVE_VERSION, meta, run: sanitizeRun(o?.run) };
+}
+
+/** @param {any} e @returns {SaveEcho | null} */
+function sanitizeEcho(e) {
+  if (!e || typeof e !== 'object' || typeof e.day !== 'number') return null;
+  const id = (v, n = 48) => (typeof v === 'string' && /^[a-z0-9_/:-]{1,48}$/i.test(v) ? v.slice(0, n) : null);
+  return {
+    day: NUM(e.day, 2, 49, 2), realm: id(e.realm, 16) ?? 'preta', room: id(e.room) ?? '', weapon: id(e.weapon, 24) ?? 'ferry_pole', mask: id(e.mask, 24),
+    boons: Array.isArray(e.boons) ? e.boons.slice(0, 2).filter((b) => b && id(b.id)).map((b) => ({ id: b.id, rarity: id(b.rarity, 12) ?? 'common' })) : [],
+    hp: NUM(e.hp, 1, 999, 60), joss: NUM(e.joss, 0, 99999, 0),
+  };
 }
 
 /**

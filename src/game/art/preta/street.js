@@ -352,6 +352,14 @@ export function courseStone(b, x0, y0, x1, y1, seed, topY, rimL = false, rimR = 
       else if (joint) { c = R.soot[1]; e = 0; hh = 2; }
       else if (ly === 1 && id > 0.35 && lx > 2 + Math.floor(id * 9) && lx < BW - 3 - Math.floor(id * 6)) c = R.smoke[2];   // chipped lit top edge (never the whole stone)
       else if (id < 0.12) { c = R.soot[2]; e = 0; }                                                          // a few darker, warmer stones
+      else {
+        // R5 (style-preta: 'filled' 63-76% against 89-92%): a hairline crack in about half the stones and a pock or
+        // two, one step darker, so a dressed face carries detail at the 8 px scale without any dither
+        const k2 = r01(seed + 5, bx, row), k3 = r01(seed + 6, bx, row);
+        const cx0 = 4 + Math.floor(k2 * (BW - 14)), cy0 = 3 + Math.floor(k3 * (BH - 7)), len = 4 + Math.floor(k3 * 6), sl = k2 > 0.5 ? 0.5 : -0.5;
+        if (k2 > 0.3 && lx >= cx0 && lx < cx0 + len && ly === cy0 + Math.round((lx - cx0) * sl)) { c = R.soot[1]; e = 0; hh = 3; }
+        else if (k3 > 0.55 && lx === Math.floor(k3 * 97) % (BW - 6) + 3 && ly === 2 + Math.floor(k2 * 9)) { c = R.smoke[0]; e = 0; hh = 3; }
+      }
       // weep hole: a 3 x 5 slot with a short stain under it
       const wx = ((x % 48) + 48) % 48, wy = ((d % 48) + 48) % 48, wk = r01(seed + 3, Math.floor(x / 48), Math.floor(d / 48));
       if (wk > 0.66 && d > 16) {
@@ -919,6 +927,13 @@ export function paintFg(b, seed, o = {}) {
       for (let yy = 0; yy < ph; yy++) { const cx = p.x + Math.round(lean * (1 - yy / ph)); for (let xx = -1; xx <= 2; xx++) put(cx + xx, by - ph + yy); }
       const px0 = p.x + lean, py0 = by - ph + 7; for (let xx = -4; xx <= 5; xx++) put(px0 + xx, py0); put(px0 - 4, py0 + 1);
       for (let k = 0; k < 9; k++) { put(px0 + 5, py0 + 1 + k); if (k > 1 && k < 7) put(px0 + 6, py0 + 1 + k); if (k > 3 && k < 6) put(px0 + 7, py0 + 1 + k); }
+    }
+  }
+  // R5 sides: ragged rock columns standing at a layer edge (vertical rooms frame their height, not only the floor)
+  for (const sd of o.sides ?? []) {
+    for (let yy = Math.max(0, sd.y0); yy < Math.min(h, sd.y1); yy++) {
+      const wd = sd.w * (0.55 + 0.45 * fbm(seed + 41 >>> 0, sd.x, yy, 60, 2)) + (fbm(seed + 42 >>> 0, sd.x, yy, 11, 1) > 0.7 ? 3 : 0);
+      for (let k = 0; k < wd; k++) put(sd.left ? sd.x + k : sd.x - k, yy);
     }
   }
   // ropes: a sagging line between posts with knots and a few hanging ends
