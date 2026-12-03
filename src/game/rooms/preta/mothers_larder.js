@@ -13,7 +13,7 @@ import { PRETA_HOOKS, PARALLAX } from '../../art/preta/index.js';
 import { dressPreta } from '../../art/preta/dress.js';
 import { larderRuntime, paintBelly, bellySeedOf, ARENA } from '../../bosses/mother_of_hunger/index.js';
 import { LAYER } from '../../../engine/render/layers.js';
-import { grid, d, far, PRETA_SHAFT } from './grid.js';
+import { grid, d, far, PRETA_SHAFT, PRETA_WARM } from './grid.js';
 
 const W = 40, H = 23, FLOOR = ARENA.FLOOR;
 const g = grid(W, H);
@@ -112,7 +112,7 @@ export default {
     voidColor: '#1a2326', fogColor: '#2b3a3d', fogAmt: [0, 0, 0, 0, 0, 0, 0, 0], fgColor: '#0e0b0a',
     parallax: PARALLAX.map((p) => [...p]),
     sun: { angle: 250, color: '#9fb3ab', intensity: 1.15 },
-    look: { sat: [1, 1, 1], dustK: 0.22, ...PRETA_SHAFT },
+    look: { sat: [1, 1, 1], dustK: 0.22, ...PRETA_SHAFT, ...PRETA_WARM },
   },
 };
 void PRETA_HOOKS;

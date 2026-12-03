@@ -8,7 +8,7 @@
 // Size note: DESIGN_LOCK lists ash_stair as 80 x 30; the R4 brief asks for a SHORT traversal room.
 
 import { PRETA_HOOKS, PARALLAX } from '../../art/preta/index.js';
-import { grid, d, far, PRETA_SHAFT } from './grid.js';
+import { grid, d, far, PRETA_SHAFT, PRETA_WARM } from './grid.js';
 
 const W = 48, H = 30;
 const STEPS = [[0, 8, 8], [9, 15, 11], [16, 22, 14], [23, 30, 17], [31, 38, 20], [39, 47, 23]];   // [col0, col1, top row]
@@ -111,6 +111,6 @@ export default {
     sun: { angle: 250, color: '#9fb3ab', intensity: 1.25 },
     // R4-fix: the far planes are painted at final palette values, so the far saturation squash is off (it pushed
     // teal 0 onto the blue-violet #22242c); shaft dust at half strength so a mote never snaps to #ffffff (LOCK 3.5)
-    look: { sat: [1, 1, 1], dustK: 0.22, ...PRETA_SHAFT },
+    look: { sat: [1, 1, 1], dustK: 0.22, ...PRETA_SHAFT, ...PRETA_WARM },
   },
 };

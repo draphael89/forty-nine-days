@@ -12,17 +12,19 @@ the keys are in `out/r9b/judge/` (gitignored).
 
 ## What shipped
 
-**The grate shafts are soft beams.** In the air, and where they land, the sun is read through a 25 px average across
-the beam, so a grate's bars no longer cut the light into stripes. The beam is drawn smooth and the palette snap
-dithers it. The landing is one patch. All eight Lantern rooms.
+1. **The grate shafts are soft beams.** In the air, and where they land, the sun is read through a 25 px average across
+   the beam, so a grate's bars no longer cut the light into stripes. The beam is drawn smooth and the palette snap
+   dithers it. The landing is one patch. All eight Lantern rooms. High confidence.
+2. **Warm emitter light** (added in the paint pass, below). Every warm glow lights the paint beside it. All eight
+   Lantern rooms. Low to medium confidence.
 
-That is one of the four parts the audit listed under change 1. The other three did not ship:
+The audit listed four parts under change 1:
 
 | Part | Outcome |
 |---|---|
 | Soft shaft and landing | **Shipped.** Both judges, 5 of 5 frames. |
-| Emitters light their neighbours ("warm pools") | **Built, judged, not shipped.** The judges split, and it failed two gates (below). The settings stay in the engine, off. |
-| Lantern paint de-lit, far planes darker | **Not done.** The two settings-only substitutes I tried (lower ambient with focused falloff; fog on the far planes) could not be told from the baseline and made artefacts. It needs paint. |
+| Emitters light their neighbours | **Shipped in the paint pass, warm glow only.** The first form (with a 1.5x light multiplier) split the judges and failed two gates. |
+| Lantern paint de-lit, far planes darker | **Not done.** Blocked; see "The paint pass". |
 | Hero freed from the light clamp | **Not shipped.** Not visible at this size in a blind pair; the hero-ink gate also forbids it. It belongs with the hero repaint (change 2). |
 
 ## Verdicts
@@ -99,18 +101,19 @@ form normals on the big props. Those are paint passes, not settings.
 
 ## What is in the code
 
-- `src/engine/render/look.js`: three settings, all off by default: `shaftSoft` (used by the Lantern rooms),
-  `glowLit` and `lightK` (used by no room; each carries what round 9 found).
+- `src/engine/render/look.js`: three settings, all off by default: `shaftSoft` and `glowLit` (used by the Lantern
+  rooms) and `lightK` (used by no room; it carries what round 9 found).
 - `src/engine/render/shaders.js`: `sunVisSoft` and `sunLandSoft` (the wide averages), the rim fade, the emitter-light
-  term in the composite (skipped on bright pixels and on the hero), `u_lightK` in the light pass.
+  term in the composite (warm glow only; skipped on bright pixels and on the hero), `u_lightK` in the light pass.
 - `src/engine/render/renderer.js`: the uniforms.
-- `src/game/rooms/preta/grid.js`: `PRETA_SHAFT`, with its verdict beside it, spread into each room's `env.look`.
+- `src/game/rooms/preta/grid.js`: `PRETA_SHAFT` and `PRETA_WARM`, each with its verdict beside it, spread into each
+  room's `env.look`.
 - `src/game/scenes/light_rig.js`: the three round-4 `barSoft: 0.6` corrections are gone (the rooms set it themselves
   now; the rig may only shrink).
 
 Every other room renders as before: Foundry Floor is byte-identical to its capture from before the build, and Lantern
 Street with the old values in the URL is byte-identical to its old frame. To see the old look, add
-`shaftsoft=0&shaftbands=3&landbands=3&barsoft=0.6&shaftk=0.35&landk=0.9&shaftnoise=0.4` to the URL in Lantern Street,
+`shaftsoft=0&shaftbands=3&landbands=3&barsoft=0.6&shaftk=0.35&landk=0.9&shaftnoise=0.4&glowlit=0` to the URL in Lantern Street,
 Ash Stair and Incense Garden, and the same with `barsoft=0` in the other five rooms (they never had the round-4
 correction).
 
@@ -134,3 +137,62 @@ correction).
 - Mirage Fountain Court, Bone Market, the Light Shrine and the Mask Hall were looked at, not judged.
 - Judged frames are SwiftShader stills. Motion was measured, not watched; no person has seen it move.
 - The hub, the other realms and the other bosses are untouched.
+
+## The paint pass that followed
+
+Asked for: take the baked light out of the Lantern paint and set the far planes darker. **Neither shipped.** What was
+tried instead was three settings, one finding, and one of the three adopted. Kits and keys: `out/r9c/judge/`.
+
+![emitter light](img/paint/emitter-light.png)
+*Without (left) and with (right) warm emitter light, the change that shipped.*
+
+| Change (against the shipped soft shaft) | Claude judge | Gemini judge | Decision |
+|---|---|---|---|
+| Warm emitter light, `glowLit 2` | chose it in 2 of 5 (55 to 65 %), no visible difference in 3 | chose it in 4 (70 to 90 %), no consistent difference in 1 | **Shipped.** Neither chose the old frame anywhere. |
+| The realm's own warm lights x1.5 | chose it in 3 (55 to 75 %), 2 no difference | against in 2, 88 to 95 %: rings on the stone; sided with position in 3 | Rejected. |
+| Far haze base one step down | no visible difference in 5 | "same" in 5 | Rejected. See below. |
+| All three | chose it in 3, 2 no difference | chose it in 3, against in 2 (75, 65 %): rings | Not as a whole. |
+| Emitter light + darker haze | not sent | chose it in 4 (74 to 90 %), against in 1 | The haze half is invisible, so only the light shipped. |
+
+How much to trust it: the Gemini judge never had an identical-pair control, and in the stronger-lights kit it followed
+the side in three frames at 76 to 94 %. Two Gemini calls on larger kits timed out and were re-sent in smaller ones. The
+Claude judge sided with position on its identical pairs, so its flips are read as "no difference".
+
+The adopted setting was narrowed first: only the warm share of a glow lights anything. Without that, reward orbs pushed
+stone to `#ffffff` and into the reserved soul-cyan (`run-reserved` failed).
+
+Checks on it: the tree draws the judged frames byte for byte; enemy and hero outline contrast (the round-9 oracle's
+measure, `contrast.py`, one frame per room at tick 80) is unchanged to within 0.008; pixels changing per tick while
+standing rise from a median 1.55 % to 1.74 % because the lanterns swing; panning is unchanged. The same measure shows
+the soft shaft had already raised the needle-neck's outline separation in Lantern Street from 0.13 (17 % lost) to 0.185
+(11 % lost) at that frame.
+
+### The finding: the palette cannot carry warm light on cool stone
+
+![rings](img/paint/rings.png)
+*Ash Stair, one stone block at 3x. Left: the lit colour before the snap, a smooth warm falloff. Right: what is drawn.
+Bottom row: the same with every light 1.5x.*
+
+The rings are made by the snap, at today's light levels too. Lit stone wants colours such as `#3d453b` and `#494d3f`
+(a warm grey). The Lantern palette has no step there, so the first is drawn teal (`#374a4c`) and the second brown
+(`#5e4b31`), with a hard contour between. A mean-error number does not see it (0.020 OKLab on that block), which is why
+the audit wrongly cleared the snap.
+
+This is why de-lighting the paint is blocked. Taking the painted warmth out would hand the room's warmth to the light
+path, and the light path draws it as rings. The pre-lit steps in the paint exist to avoid exactly that. Two or three
+warm-grey steps between the smoke teals and the lamplit browns in the preta ramps would be the prerequisite. That is a
+`DESIGN_LOCK.json` change and David's decision.
+
+### Darker far planes
+
+Not achievable as a setting. The haze is clamped at teal step 3 (`far.js`), so lowering its base changed little that
+either judge could see. Behind it the far plane's body is teal 2 and the mid plane already uses teal 0 to 2, the floor
+of the ramp. One step down for everything would paint the mid plane nearly one tone. It needs a darker teal step (again
+`DESIGN_LOCK.json`) or a repaint that accepts less shading in the mid plane.
+
+### A branch that overlaps this work
+
+`claude/forty-nine-days-review-9b2ce0` (commit `97584cc`, local only on 2026-12-02: not pushed, no pull request)
+repaints the strip of Lantern backdrop behind the actors unlit, puts out the lamps in it, and tunes its beam landing
+against the old striped shaft. It edits four room files and `envframe.mjs` that this branch also edits. Whichever lands
+second needs a merge, and its frames judged again. No more Lantern painting should happen until that order is decided.

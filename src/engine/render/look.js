@@ -54,11 +54,11 @@ export const LOOK_DEFAULTS = Object.freeze({
   shaftSoft: 0,         // R9 (round-9 art audit): share of the air shaft read through a 25 px wide average across the beam,
                         // so a grate's bars blur out in the air and the beam's edges are soft. 0 = the hard-edged shaft
                         // (default until a room opts in; no blind verdict yet)
-  glowLit: 0,           // R9: emitter light. The bloom field (every glowing or bright pixel, blurred wide) lights the
-                        // ALBEDO of play-side pixels (layers 3-6) by this much, so a painted lamp warms the wood, shelf
-                        // and floor beside it without a light of its own; bright pixels and the hero take none.
-                        // 0 = off (default; no blind verdict yet). No room uses it: at 2, alone, a blind judge could not
-                        // tell it from the baseline (round 9, LIGHT-BUILD.md)
+  glowLit: 0,           // R9: emitter light. The WARM share of the bloom field (lantern orange passes, white and blue
+                        // pass nothing) lights the ALBEDO of play-side pixels (layers 3-6) by this much, so a painted
+                        // lamp warms the wood, shelf and floor beside it without a light of its own; bright pixels and
+                        // the hero take none. 0 = off (default). The preta rooms set 2 (rooms/preta/grid.js PRETA_WARM,
+                        // with its verdict; no verdict for any other realm)
   shaftOpen: 1.0,       // R4: shaft + dust strength under OPEN sky (no occluder within shaftWide px across the beam);
                         // 1 = shafts everywhere the sun reaches, 0 = only real beams (a moonlit court keeps a clean sky)
   shaftWide: 32,        // R4: px across the beam searched for a shadow edge when shaftOpen < 1

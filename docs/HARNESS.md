@@ -152,8 +152,8 @@ Day 49 is the cap (`DAY_LAST`); there is no ending behind it yet.
 ## R9 additions (art audit follow-up)
 
 **Look keys** (lower-cased in the URL): `shaftsoft` (1 = the soft grate shaft the preta rooms use; 0 = the hard-edged
-shaft), `glowlit` (emitter light on play-side paint; 0 in every room) and `lightk` (multiplier on every point light; 1 in
-every room). The preta rooms' old look: `shaftsoft=0&shaftbands=3&landbands=3&barsoft=0.6&shaftk=0.35&landk=0.9&shaftnoise=0.4`
+shaft), `glowlit` (warm emitter light on play-side paint; 2 in the preta rooms, 0 elsewhere) and `lightk` (multiplier on every point light; 1 in
+every room). The preta rooms' old look: `shaftsoft=0&shaftbands=3&landbands=3&barsoft=0.6&shaftk=0.35&landk=0.9&shaftnoise=0.4&glowlit=0`
 (`barsoft=0` outside Lantern Street, Ash Stair and Incense Garden). Verdicts: `docs/reviews/round-9/LIGHT-BUILD.md`.
 
 **Gate:** `env-shaft-rim` in `tools/checks/envframe.mjs` (no shaft light along a room's rim).

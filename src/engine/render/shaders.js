@@ -643,7 +643,13 @@ void main() {
     // multiplied by their own paint, so lamps with no light of their own still warm what is next to them
     // (what is already bright takes none: emitter cores and a boss's ember belly must not get hotter; nor does the
     // hero, whose light is held by the clamp in the light pass: g2.g >= 128 is the hero tag)
-    if (u_glowLit > 0.0 && !empty && layer >= 3 && layer != 7 && g2.g < 0.5) c += g0.rgb * glow * (u_glowLit * (1.0 - smoothstep(0.5, 1.0, max(max(c.r, c.g), c.b))));
+    // Only the WARM share of the glow lights anything: a lantern's orange passes whole, a white or blue glow (a reward
+    // orb, a door, the grate's sky) passes none, so it can never push stone to #ffffff or into the soul-cyan band
+    // (LOCK 3.2, 3.5; found by run-reserved).
+    if (u_glowLit > 0.0 && !empty && layer >= 3 && layer != 7 && g2.g < 0.5) {
+      float warm = clamp((glow.r - glow.b) / max(glow.r, 1e-3) * 2.0, 0.0, 1.0);
+      c += g0.rgb * glow * (u_glowLit * warm * (1.0 - smoothstep(0.5, 1.0, max(max(c.r, c.g), c.b))));
+    }
     bl = glow * u_bloomK;
     // R4-fix (style-preta, blind-ab; LOCK 4.1): a warm halo ADDED over a cool far plane lands between the two hues
     // and snapped to a dark slate disc round the lantern. Over far planes and open air the halo now lifts the

@@ -37,3 +37,14 @@ export const lx = (plane, camX, sx) => sx + Math.floor(camX * K[plane]);
  * values unjudged (looked at only).
  */
 export const PRETA_SHAFT = Object.freeze({ shaftSoft: 1, shaftBands: 0, landBands: 0, barSoft: 1, shaftK: 0.7, landK: 0.9, shaftNoise: 0.2 });
+
+/**
+ * R9: warm emitter light. Every WARM glow (a lantern, a niche lamp; not a white or blue one) lights the play-side paint
+ * beside it (look.glowLit), so a painted lamp warms the wood, shelf and stone next to it (LOCK 4.1).
+ * Blind verdict (2026-12-02; docs/reviews/round-9/LIGHT-BUILD.md), against the same frames without it, five frames of
+ * four rooms, both left/right orders: LOW TO MEDIUM confidence. A Gemini judge chose it in 4 and saw no consistent
+ * difference in 1 (70-90 %); it had no identical-pair control. A Claude judge chose it in 2 (55-65 %) and could not
+ * tell in 3. Neither chose the frame without it in any room. Enemy and hero outline contrast do not change; pixels
+ * changing per tick while standing rise from 1.55 % to 1.74 % (the lanterns swing).
+ */
+export const PRETA_WARM = Object.freeze({ glowLit: 2 });
