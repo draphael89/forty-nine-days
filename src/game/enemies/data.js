@@ -102,6 +102,12 @@ export const TUNING = Object.freeze({
   // (same distance, front-loaded), it was a flat 1 px per tick
   knock: Object.freeze({ L: Object.freeze([120, 9]), M: Object.freeze([60, 9]), H: Object.freeze([0, 0]) }),
   joss_drop: Object.freeze([1, 3]),  // DESIGN_LOCK currencies.joss "kills 1-3"
+  // R10 (KILL; docs/reviews/round-10/KILL.md): the killing blow throws the body clear, so it dies beside the hero and
+  // not under him. px over f ticks, front-loaded like every push (most of it in the first 8 ticks); hop_v lifts a
+  // GROUNDED walker about 10 px (v^2 / 2 g, in the air about 18 ticks). By weight: light and medium bodies fly the whole
+  // way; a HEAVY body slides 0.4 of it and never leaves the floor. A flyer is thrown the whole way and falls as before.
+  // A body killed in the air (a juggle) is thrown but gets no hop. Nobody struck it (from 0: a cheat, a script): no throw.
+  death_throw: Object.freeze({ px: 40, f: 12, hop_v: 134, factor: Object.freeze({ L: 1, M: 1, H: 0.4 }), hop: Object.freeze({ L: 1, M: 1, H: 0 }) }),
   needle_neck: Object.freeze({
     weight: 'M', kind: 'melee', sense_px: 176, sense_dy: 56, lose_px: 260,
     lock_frac: 0.7,                  // aim frozen for the last 30% of the wind-up

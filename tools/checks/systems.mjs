@@ -91,7 +91,7 @@ check('prose-numbers', () => {
     stoop: [SKILL_PROSE.stoopTiles, SKILL_PROSE.stoopWeight], lotus: [SKILL_PROSE.lotusF, SKILL_PROSE.lotusHeal, SKILL_PROSE.lotusPushPx], gaff: SKILL_PROSE.gaffPx, swapCd: SKILL_PROSE.swapCooldownF,
     tell: [FALSE_TELL.onF, FALSE_TELL.everyF], prices: [PRICES.boon, PRICES.heal, PRICES.reroll], echo: ECHO_MERIT_PCT };
   const want = { trailF: 120, markEveryNth: 4, executeBelowPct: 30, flyerF: 90, walkerF: 60, immuneF: 240, goreDist: 96, goreF: 18, lampR: 80, lampF: 480, mimic: [3, 60],
-    stoop: [3, 1], lotus: [120, 4, 32], gaff: 128, swapCd: 300, tell: [6, 60], prices: [[120, 180], 60, 40], echo: 50 };
+    stoop: [3, 1], lotus: [120, 4, 32], gaff: 128, swapCd: 300, tell: [12, 24], prices: [[120, 180], 60, 40], echo: 50 };
   const bad = Object.keys(want).filter((k) => !eq(got[k], want[k])).map((k) => `${k} ${JSON.stringify(got[k])} want ${JSON.stringify(want[k])}`);
   if (SKILL_PROSE.swapCooldownF !== LOCK.player.tuning.mask_swap_cooldown.value) bad.push('mask_rules.swap disagrees with player.tuning.mask_swap_cooldown');
   // control: a reworded lock line must throw, not drift
@@ -472,9 +472,11 @@ check('affliction-thresholds', () => {
     if (f < 440 || f > 560 || tw < 170 || tw > 230) problems.push(`false joss ${f}/2000, true water ${tw}/400`); else ok.push(`false joss ${(f / 20).toFixed(1)} %, true water ${(tw / 4).toFixed(0)} %`);
     const w = world({ realm: 'preta' }); w.settle(); w.p.joss = 300; w.step(2); const g300 = w.p.greed; w.p.joss = 301; w.step(2);
     if (g300 || !w.p.greed) problems.push(`greed at 300 ${g300}, at 301 ${w.p.greed}`); else ok.push('greed at 301');
-    // a false mote burns 6 instead of paying
-    const m = world({ realm: 'preta' }); m.settle(); let id = 0; while (!falseJoss(7, id, 0)) id++; m.kit.joss.drop(m.p.x + 6, m.p.y + 10, 1, id); const hp0 = m.p.hp, j0 = m.p.joss; m.step(80);
-    if (hp0 - m.p.hp !== 6 || m.p.joss !== j0) problems.push(`false mote: hp ${hp0}->${m.p.hp}, joss ${j0}->${m.p.joss}`); else ok.push('false mote burns 6'); }
+    // a false mote burns 6 instead of paying. R10: it never flies to the hero (tools/checks/kill.mjs measures that): it lies
+    // where it fell and burns when he walks onto it. Dropped 4 px over the floor so its pop cannot carry it under him.
+    const m = world({ realm: 'preta' }); m.settle(); let id = 0; while (!falseJoss(7, id, 0)) id++; m.kit.joss.drop(m.p.x + 6 - 60, m.p.y + 24, 1, id); const hp0 = m.p.hp, j0 = m.p.joss; m.step(120);
+    const stood = hp0 - m.p.hp; m.input.script.hold('left'); m.step(60); m.input.script.release('left');
+    if (stood !== 0 || hp0 - m.p.hp !== 6 || m.p.joss !== j0) problems.push(`false mote: standing still cost ${stood}, walking onto it hp ${hp0}->${m.p.hp}, joss ${j0}->${m.p.joss}`); else ok.push('false mote: 0 standing still, burns 6 when walked onto'); }
   // control: outside the realm nothing builds
   const c = world({ realm: 'hub' }); c.settle(); for (let k = 0; k < 6; k++) { c.p.iframes = 0; c.kit.hurtPlayer(c.p, 1, c.p.x + 30, c.p.y); c.step(1); } c.step(700);
   if (problems.length) fail('affliction-thresholds', problems.join('; '));

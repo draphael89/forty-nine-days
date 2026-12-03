@@ -1,0 +1,2 @@
+query: scene=dive&seed=7&save=0&mute=1
+script: wait:200,+right,wait:161,+attack,wait:1,-attack,wait:5,+attack,wait:1,-attack,wait:5,+attack,-right,wait:1,-attack,wait:2,+right,wait:3,+attack,wait:1,-right,-attack,wait:5,+attack,wait:1,-attack,wait:5,+attack,wait:1,-attack,-right,-left,tap:dash,wait:45

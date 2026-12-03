@@ -1,0 +1,2 @@
+query: scene=hub&seed=7&save=0&mute=1
+script: wait:20,right:50,wait:20,tap:jump,wait:50,+right,wait:20,tap:jump,wait:45,tap:dash,wait:40,-right,wait:20,tap:attack,wait:8,tap:attack,wait:8,tap:attack,wait:50,+right,wait:15,tap:dash,wait:6,tap:jump,wait:60,-right,wait:20,tap:jump,wait:10,tap:attack,wait:8,tap:attack,wait:8,tap:attack,wait:60,left:30,wait:30

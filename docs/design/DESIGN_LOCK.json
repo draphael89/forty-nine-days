@@ -297,7 +297,7 @@
     },
     "echo": { "spawn": "the room and day where the soul last died", "hp_pct_of_last_max": 60, "boons_carried": 2, "reward": "50% of the Joss lost at that death as Merit, plus pick 1 of its 2 boons" },
     "realm_afflictions": {
-      "preta_craving": { "false_joss_pct": 25, "false_joss_tell": "6 f vermilion flicker every 60 f", "false_joss_damage": 6, "mirage_flip_radius_px": 64, "mirage_damage_per_half_s": 8, "true_water_pct": 50, "true_water_heal": 5, "greed_threshold_joss": 300, "greed_enemy_speed_mult": 1.2 },
+      "preta_craving": { "false_joss_pct": 25, "false_joss_tell": "12 f vermilion flicker every 24 f, 3 x 3 px, one rising smoke pixel; a false mote never flies to the hero and burns only on touch", "false_joss_damage": 6, "mirage_flip_radius_px": 64, "mirage_damage_per_half_s": 8, "true_water_pct": 50, "true_water_heal": 5, "greed_threshold_joss": 300, "greed_enemy_speed_mult": 1.2 },
       "naraka_ire": { "live_in": ["naraka", "the_knot fight"], "per_hit_taken": 12, "max": 100, "threshold": 50, "damage_mult_at_threshold": 1.3, "revive_after_f": 240, "revive_hp_pct": 50, "wind_tell_f": 60, "decay_per_s_when_not_attacking": 10, "decay_delay_f": 60, "stillness_decay_per_s": 40 },
       "naraka_frost": { "half": "cold", "build_per_s_still_outside_warm_light": 10, "frozen_at": 100, "frozen_f": 60, "decay_per_s_moving": 20, "decay_per_s_in_warm_light": 50 },
       "deva_drowsiness": { "per_pollen_touch": 20, "max": 100, "asleep_f": 90, "asleep_damage_taken_mult": 1.5, "decay_per_s": 8, "stillness_decay_per_s": 40, "lamp_light_blocks": true }

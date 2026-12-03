@@ -59,7 +59,7 @@ export function strike(t, hit, cx) {
     t.dead = true; t.deadTicks = 0; t.hitstun = 0; t.poiseTaken = 0; t.kills++;
     startKnock(t, hit.knockX, hit.knockY);
     const mx = Math.round(t.x + t.w / 2), my = Math.round(t.y + t.h / 2);
-    cx.events.emit('kill', t.id, mx, my);
+    cx.events.emit('kill', t.id, mx, my, -from);                    // 4th: the side the blow came from (R10; `from` here is the push)
     if (t.joss) cx.dropJoss(mx, my, t.joss[0] + (hash3(cx.seed, t.id, t.kills) % (t.joss[1] - t.joss[0] + 1)), t.id);
     return;
   }
