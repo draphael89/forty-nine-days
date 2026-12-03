@@ -58,6 +58,13 @@ it named and I confirmed:
 
 After both fixes the same judge chose the soft shaft in all five frames.
 
+A gate now stands where the judge stood: `env-shaft-rim` in `tools/checks/envframe.mjs` reads the shaft-only view and
+fails if any shaft light sits in the outer 8 columns of Incense Garden or Mother's Larder (control: the same measure on
+the beam's own columns must find light). On its first run it failed: a 1 px line of the old bar was still there at
+value 2 of 255. The fade now runs over the map's last 40 px. Because of that last fix the shipped frames differ from
+the judged ones by 87 to 283 pixels in three of the five frames, all in screen columns 628 to 635; the other two are
+byte-identical.
+
 ## What the gates caught
 
 ![warm pools](img/build/not-adopted.png)
@@ -102,13 +109,28 @@ form normals on the big props. Those are paint passes, not settings.
   now; the rig may only shrink).
 
 Every other room renders as before: Foundry Floor is byte-identical to its capture from before the build, and Lantern
-Street with the old values in the URL is byte-identical to its old frame. To see the old look in a Lantern room, add
-`shaftsoft=0&shaftbands=3&landbands=3&barsoft=0.6&shaftk=0.35&landk=0.9&shaftnoise=0.4` to the URL.
+Street with the old values in the URL is byte-identical to its old frame. To see the old look, add
+`shaftsoft=0&shaftbands=3&landbands=3&barsoft=0.6&shaftk=0.35&landk=0.9&shaftnoise=0.4` to the URL in Lantern Street,
+Ash Stair and Incense Garden, and the same with `barsoft=0` in the other five rooms (they never had the round-4
+correction).
+
+## Motion, cost and a real GPU
+
+- **Shimmer.** Pixels that change from one tick to the next in the play area above the walkway, Lantern Street, 64
+  ticks standing and 48 panning with the camera's own motion taken out: median 1.55 % standing and 9.2 % panning with
+  the new beam, 1.55 % and 9.6 % with the old one. The smooth beam does not crawl more than the banded one did.
+- **Frame cost.** `tools/perf.mjs --gpu metal`, 10 s of walking and attacking in Lantern Street: 60 fps and no
+  dropped time with the new look and with the old.
+- **Metal against SwiftShader.** One capture of the shipped Lantern Street frame on Metal differs from the software
+  one in 785 of 230,400 pixels (0.34 %).
+- **Gates.** `node tools/check.mjs`: all 27 files. In this worktree that needed the 38 full-size sheets in
+  `refs/locked/` linked in from the main checkout (they are gitignored, and three check files read them); the links
+  are untracked and I left them in place.
 
 ## Known costs, and what was not checked
 
 - The soft beam veils what is behind it: both judges noted the pagoda inside the beam going pale and the background
   skull pillar losing contrast.
 - Mirage Fountain Court, Bone Market, the Light Shrine and the Mask Hall were looked at, not judged.
-- All frames are SwiftShader. Nothing here was seen on a real GPU or in motion.
+- Judged frames are SwiftShader stills. Motion was measured, not watched; no person has seen it move.
 - The hub, the other realms and the other bosses are untouched.

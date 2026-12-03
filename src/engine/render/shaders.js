@@ -617,10 +617,10 @@ void main() {
     float vis = sunVis(wc, false);
     if (u_shaftSoft > 0.0) vis = mix(vis, sunVisSoft(wc), u_shaftSoft);   // R9: bars blur out in the air, soft beam edges
     // the map's outermost columns are open to the sky outside the room's shell; the wide average would smear that
-    // sliver into a pale bar down the room's side (seen by a blind judge), so the soft shaft fades out at the rim
+    // sliver into a pale bar down the room's side (seen by a blind judge), so the soft shaft fades out over the map's last 40 px
     if (u_shaftSoft > 0.0 && u_occRect.z > 0) {
       float rx = min(wc.x - float(u_occRect.x), float(u_occRect.x + u_occRect.z) - wc.x);
-      vis *= mix(1.0, smoothstep(4.0, 28.0, rx), u_shaftSoft);
+      vis *= mix(1.0, smoothstep(14.0, 40.0, rx), u_shaftSoft);   // the average reaches 12 px, so nothing inside 14 px of the rim
     }
     if (vis > 0.0 && u_shaftOpen < 1.0) vis *= mix(u_shaftOpen, 1.0, sunBeam(wc, u_shaftWide));   // open sky is not a shaft
     if (vis > 0.0) {

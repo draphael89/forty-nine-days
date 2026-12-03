@@ -7,6 +7,11 @@
 //                  ZERO pure #ffffff.
 //                  controls (each must FAIL the same counters): the same frame without the hero mask (the hero's
 //                  own cyan must be counted) and the same frame with one planted #ffffff pixel.
+//   env-shaft-rim  (R9) the soft grate shaft leaves no light in the air along a room's rim. The occluder map's
+//                  outermost columns are open to the sky outside the shell, and the shaft's 25 px average once smeared
+//                  that sliver into a pale bar down the frame's edge (found by a blind judge, round 9). Read in the
+//                  'fog' view (shaft light only in the preta rooms): the outer 8 columns of Incense Garden and
+//                  Mother's Larder carry none (the fade runs over the map's last 28 px). Control: the same measure on the beam's own columns must find light.
 //   env-flat-walk  the hub: holding Right from the first spawn carries the hero past the old kerb (x 224), past the
 //                  cloister and THROUGH the smithy stair's one-way treads (x 1152-1248) to the gate wall, with no
 //                  jump (round-4 fresh-observer). The control here only shows the walk is input-driven (no input
@@ -80,6 +85,29 @@ try {
   else if (ctlWhite !== FRAMES.length) fail('env-reserved', `CONTROL PASSED: a planted #ffffff pixel went uncounted in ${FRAMES.length - ctlWhite} frame(s)`);
   else if (problems.length) fail('env-reserved', problems.join('; '));
   else pass('env-reserved', `${notes.join('; ')}; unmasked-hero and planted-white controls trip the counters in all ${FRAMES.length} frames`);
+
+  // ---- env-shaft-rim (R9) --------------------------------------------------------------------------------
+  {
+    const p = [], out = []; let ctl = 0, rooms = 0;
+    for (const room of ['incense_garden', 'mothers_larder']) {
+      await withBrowser({ gpu: 'swiftshader' }, async (page) => {
+        await page.goto(`${server.url}index.html?${Q}&scene=room&room=${room}`);
+        await page.waitFor('window.__game && window.__game.ready', 'the game to boot', 60000);
+        await page.eval('(__game.step(12), true)');
+        const img = decodePng(Buffer.from(String(await page.eval('__game.capture("fog")')).split(',')[1], 'base64'));
+        const colLight = (x) => { let s = 0; for (let y = 30; y < 250; y++) { const o = (y * img.w + x) * 4; s += Math.max(img.rgba[o], img.rgba[o + 1], img.rgba[o + 2]); } return s / 220; };
+        let rim = 0; for (let x = img.w - 8; x < img.w; x++) rim = Math.max(rim, colLight(x));
+        let lf = 0; for (let x = 0; x < 8; x++) lf = Math.max(lf, colLight(x));
+        let beam = 0; for (let x = 40; x < img.w - 40; x++) beam = Math.max(beam, colLight(x));
+        rooms++; out.push(`${room}: rim ${Math.max(rim, lf).toFixed(1)} against ${beam.toFixed(1)} in the beam`);
+        if (Math.max(rim, lf) > 1) p.push(`${room}: shaft light ${Math.max(rim, lf).toFixed(1)} in the frame's outer 8 columns (want <= 1)`);
+        if (beam > 8) ctl++;                                   // the same measure on the beam's own columns sees light
+      });
+    }
+    if (ctl !== rooms) fail('env-shaft-rim', `CONTROL PASSED: the measure found no shaft light in the beam itself in ${rooms - ctl} room(s) (${out.join('; ')})`);
+    else if (p.length) fail('env-shaft-rim', p.join('; '));
+    else pass('env-shaft-rim', `${out.join('; ')} (mean of the brightest channel, rows 30-250, 'fog' view); the beam's own columns trip the measure`);
+  }
 
   // ---- env-flat-walk --------------------------------------------------------------------------------------
   const walk = async (hold) => withBrowser({ gpu: 'swiftshader' }, async (page) => {
