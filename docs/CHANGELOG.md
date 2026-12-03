@@ -1209,3 +1209,9 @@ One entry per agent task, newest at the bottom. Format:
 - What: look.glowLit 2 in the eight preta rooms (PRETA_WARM): warm glows light the paint beside them. White and blue glows pass nothing.
 - Gates: node tools/check.mjs 27/27; determinism in Lantern Street. Blind A/B low to medium confidence (LIGHT-BUILD.md).
 - Notes: de-lighting the preta paint and darkening the far planes did NOT ship: the preta ramps have no warm-grey step, so warm light on cool stone snaps into rings (shown for stone only; wood, cloth and bone untested; a DESIGN_LOCK change); the far planes are at the teal ramp's floor. Branch claude/forty-nine-days-review-9b2ce0 (97584cc, local) overlaps the preta backdrop, four room files and envframe.mjs.
+
+## R9 · fix · emitter light skips unlit backdrop
+- Files: src/engine/render/{shaders,renderer,look}.js
+- What: unlit paint on the back and play planes keeps its painted value under look.glowLit. Without this, combining it with the stage band on commit 97584cc (unlit repaint behind the actors) put pale halo discs round glowing enemies. Unlit accents in front of the actors (mirage dashes) are lit as before.
+- Gates: node tools/check.mjs 27/27. On this branch alone 26 room frames and 9 reward and door frames are pixel-identical before and after.
+- Notes: on a trial merge with 97584cc the pixels this changes all equal the glowlit=0 frame, and lit surfaces are still warmed. A second interaction is not fixed: the soft shaft brightens the air behind that branch's paler lantern moth in Mirage Fountain Court (median outline contrast 0.204 merged, 0.279 on 97584cc alone, 0.276 merged with the old shaft).

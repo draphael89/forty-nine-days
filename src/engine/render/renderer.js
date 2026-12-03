@@ -608,7 +608,7 @@ export function createRenderer(canvas, opts = {}) {
     const pr = G.P.comp;
     gl.useProgram(pr.p);
     bindTex(pr, 0, 'u_lit', G.litTex); bindTex(pr, 1, 'u_g0', G.g0); bindTex(pr, 2, 'u_g2', G.g2);
-    bindTex(pr, 3, 'u_bloom', /** @type {WebGLTexture} */ (G.bloom[0].up)); skyUniforms(pr, 4);
+    bindTex(pr, 3, 'u_bloom', /** @type {WebGLTexture} */ (G.bloom[0].up)); skyUniforms(pr, 4); bindTex(pr, 5, 'u_mat', G.matTex);
     gl.uniform1i(pr.u('u_th'), TARGET_H); gl.uniform1i(pr.u('u_view'), code);
     gl.uniform1i(pr.u('u_bloomOn'), bloomOn ? 1 : 0); gl.uniform1i(pr.u('u_tick'), tick);
     gl.uniform2iv(pr.u('u_layerCam[0]'), layerCam);

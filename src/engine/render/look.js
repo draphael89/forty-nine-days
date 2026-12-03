@@ -56,8 +56,8 @@ export const LOOK_DEFAULTS = Object.freeze({
                         // (default until a room opts in; no blind verdict yet)
   glowLit: 0,           // R9: emitter light. The WARM share of the bloom field (lantern orange passes, white and blue
                         // pass nothing) lights the ALBEDO of play-side pixels (layers 3-6) by this much, so a painted
-                        // lamp warms the wood, shelf and floor beside it without a light of its own; bright pixels and
-                        // the hero take none. 0 = off (default). The preta rooms set 2 (rooms/preta/grid.js PRETA_WARM,
+                        // lamp warms the wood, shelf and floor beside it without a light of its own; bright pixels, the
+                        // hero and unlit backdrop (back and play planes) take none. 0 = off (default). The preta rooms set 2 (rooms/preta/grid.js PRETA_WARM,
                         // with its verdict; no verdict for any other realm)
   shaftOpen: 1.0,       // R4: shaft + dust strength under OPEN sky (no occluder within shaftWide px across the beam);
                         // 1 = shafts everywhere the sun reaches, 0 = only real beams (a moonlit court keeps a clean sky)

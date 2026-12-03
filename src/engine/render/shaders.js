@@ -570,7 +570,7 @@ void main() {
  * darkening) -> shafts + dust in air -> bloom -> realm grade -> vignette.
  */
 export const FS_COMPOSITE = `${HEAD}
-uniform sampler2D u_lit, u_g0, u_g2, u_bloom;
+uniform sampler2D u_lit, u_g0, u_g2, u_bloom, u_mat;
 uniform int u_th, u_view, u_bloomOn, u_tick;
 uniform ivec2 u_layerCam[8];
 uniform ivec2 u_bloomOff;
@@ -646,7 +646,10 @@ void main() {
     // Only the WARM share of the glow lights anything: a lantern's orange passes whole, a white or blue glow (a reward
     // orb, a door, the grate's sky) passes none, so it can never push stone to #ffffff or into the soul-cyan band
     // (LOCK 3.2, 3.5; found by run-reserved).
-    if (u_glowLit > 0.0 && !empty && layer >= 3 && layer != 7 && g2.g < 0.5) {
+    // Backdrop painted at its final value (unlit material, flag 8, on the back and play planes) takes none. Unlit
+    // accents in FRONT of the actors (mirage dashes on the pools) keep it: that is the look that was judged.
+    if (u_glowLit > 0.0 && !empty && layer >= 3 && layer != 7 && g2.g < 0.5
+        && !(layer <= 4 && (int(texelFetch(u_mat, ivec2(int(g0.a * 255.0 + 0.5), 0), 0).a * 255.0 + 0.5) & 8) != 0)) {
       float warm = clamp((glow.r - glow.b) / max(glow.r, 1e-3) * 2.0, 0.0, 1.0);
       c += g0.rgb * glow * (u_glowLit * warm * (1.0 - smoothstep(0.5, 1.0, max(max(c.r, c.g), c.b))));
     }
