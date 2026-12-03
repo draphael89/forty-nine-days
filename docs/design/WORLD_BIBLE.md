@@ -296,7 +296,7 @@ Each NPC gives exactly one system.
 
 | Realm | Rule | Numbers (JSON `run.realm_afflictions`) |
 |---|---|---|
-| Preta: **Craving** | 25% of Joss drops are false (a 6 f vermilion flicker every 60 f) and burn you for 6. Mirage pools look like water from more than 64 px away and are slag up close (8 per 0.5 s). Stillness shows which half are true water (heal 5). Carry more than 300 Joss and Needle-Necks hunt you first at +20% speed. | `preta_craving` |
+| Preta: **Craving** | 25% of Joss drops are false (a 3 x 3 px vermilion flicker, 12 f of every 24, with one rising smoke pixel). A false mote never flies to you: it lies where it fell and burns you for 6 only if you walk onto it. Mirage pools look like water from more than 64 px away and are slag up close (8 per 0.5 s). Stillness shows which half are true water (heal 5). Carry more than 300 Joss and Needle-Necks hunt you first at +20% speed. | `preta_craving` |
 | Naraka: **Ire** | Each hit taken adds 12 Ire (max 100). At 50+ you deal ×1.3, but enemies you kill revive once after 240 f, telegraphed by a 60 f cold-wind gust (Sañjīva). Ire decays 10/s after 60 f without attacking, and 40/s in Stillness. | `naraka_ire` |
 | Naraka cold half: **Frost** | Standing still outside warm light builds Frost 10/s. At 100 you are Frozen for 60 f. So you take Stillness *inside brazier light*. | `naraka_frost` |
 | Deva: **Drowsiness** | Pollen and garlands add 20 per touch. At 100 you sleep for 90 f and take ×1.5 damage. Stillness drains 40/s (it is wakeful stillness, not sleep). The Lamp-Bearer's light blocks it. | `deva_drowsiness` |

@@ -27,6 +27,15 @@
 //                                            30 loop ticks from the struck body's top; hits on one body within 6 ticks merge
 //   'player:hurt' (damage, srcX, srcY)       R4-fix: soul-cyan chips knocked out of the body, away from the blow
 //                                            (the 4 f red rim is the hero view's: src/game/hero_view.js HURT_RIM)
+//   'kill' (id, x, y, from)                  R10 (docs/reviews/round-10/KILL.md): the KILL BURST. 9 glowing chips (3 x 3
+//                                            and 2 x 2, shrinking) in the dead body's own colours (fx.setKillLook: the
+//                                            scene hands in a sampler of the enemy's current frame, so no colour is
+//                                            written per enemy) thrown along the blow, and one freed light that rises
+//                                            from the body: a pearl cross with a short tail (a coin is a bare square) and
+//                                            a small light. Pearl (ui.pickup_pearl) is the colour every realm's freed
+//                                            bodies already rise in (enemies/fx.js release()). Loop clock: the burst flies
+//                                            through the kill's stop. A body the sampler does not know (a boss, a dummy)
+//                                            gets no burst.
 //   dash / vault afterimages and the death dissolve come from tick(player), not from events.
 // I-FRAME DIM (R4-fix, motion #15): while hurt i-frames run (after the knockback lock) a 50 % dithered copy of
 // the hero's current frame is drawn BEHIND the hero sprite. On the ticks the scene blinks the sprite off, that
@@ -56,6 +65,8 @@ const RING_FRAMES = 6, RING_S_FRAMES = 5;
 /** ticks per frame */
 const SLASH_LINGER_F = 2, SPARK_F = 2, RING_F = 2, DUST_F = 3;
 const CAP = 48, PCAP = 320, GHOSTS = 4;
+/** R10 kill burst: chips per kill, colour samples asked of the body, freed lights alive at once, a freed light's life and rise */
+const KILL_CHIPS = 9, KILL_BIG = 3, KILL_COLOURS = 8, KLIGHTS = 4, KLIGHT_LIFE = 54, KLIGHT_RISE = 34;
 /** damage numbers: pool size, life and rise (gameplay-feel §7: "rise 12 px over 30 f; merge numbers within 6 f") */
 const NUMS = 8, NUM_LIFE = 34, NUM_RISE = 12, NUM_RISE_F = 30, NUM_MERGE_F = 6, NUM_MERGE_PX = 14;
 
@@ -119,8 +130,13 @@ export function createCombatFx(o) {
   let nInst = 0;
   // ---- particles: p(t) = p0 + v * tau(t) + g t^2 / 2, tau = (1 - e^(-k t)) / k (drag), by age only ----
   const pX = new Float32Array(PCAP), pY = new Float32Array(PCAP), pVx = new Float32Array(PCAP), pVy = new Float32Array(PCAP), pG = new Float32Array(PCAP);
-  const pBorn = new Int32Array(PCAP), pAge = new Int32Array(PCAP), pLife = new Int16Array(PCAP), pFlag = new Uint8Array(PCAP); // bit0 sim clock, bit1 pearl, bit2 2x2
+  const pBorn = new Int32Array(PCAP), pAge = new Int32Array(PCAP), pLife = new Int16Array(PCAP), pFlag = new Uint8Array(PCAP); // bit0 sim clock, bit1 pearl, bit2 2x2, bit3 a big (3x3) kill chip
+  const pCol = new Int32Array(PCAP);                                    // -1: the flag's own colour (cyan / pearl); else 0xRRGGBB (a kill chip)
   let nPart = 0;
+  // ---- R10 kill burst: the body's colours, and the freed lights (a fixed pool; the oldest is replaced) ----
+  /** @type {((id: number, out: Int32Array) => number) | null} */ let killLook = null;
+  const kCol = new Int32Array(KILL_COLOURS);
+  const klX = new Int32Array(KLIGHTS), klY = new Int32Array(KLIGHTS), klBorn = new Int32Array(KLIGHTS), klLive = new Uint8Array(KLIGHTS);
   // ---- afterimages and the corpse ----------------------------------------------------------------------
   /** @type {(() => PixelBuf | null) | null} */ let heroBuf = null;
   let heroAx = 32, heroAy = 44;
@@ -134,7 +150,7 @@ export function createCombatFx(o) {
 
   let active = false, sim = 0, now = 0, seed = (o.seed ?? 1) >>> 0, serial = 0, dustTint = 0xffffff;
   const opt = { land: o.land ?? true, dash: o.dash ?? true };
-  const stats = { spawned: 0, sparks: 0, slashes: 0, ghosts: 0, motes: 0, numbers: 0, merged: 0, hurts: 0, dims: 0, dusts: 0 };
+  const stats = { spawned: 0, sparks: 0, slashes: 0, ghosts: 0, motes: 0, numbers: 0, merged: 0, hurts: 0, dims: 0, dusts: 0, kills: 0, killChips: 0 };
 
   function spawn(kind, x, y, dir = 1, a = 0, b = 0) {
     if (!active) return -1;
@@ -144,10 +160,11 @@ export function createCombatFx(o) {
     stats.spawned++;
     return i;
   }
-  function part(x, y, vx, vy, g, life, flag) {
-    if (!active || nPart >= PCAP) return;
+  function part(x, y, vx, vy, g, life, flag, col = -1) {
+    if (!active || nPart >= PCAP) return false;
     const i = nPart++;
-    pX[i] = x; pY[i] = y; pVx[i] = vx; pVy[i] = vy; pG[i] = g; pBorn[i] = -1; pAge[i] = 0; pLife[i] = life; pFlag[i] = flag;
+    pX[i] = x; pY[i] = y; pVx[i] = vx; pVy[i] = vy; pG[i] = g; pBorn[i] = -1; pAge[i] = 0; pLife[i] = life; pFlag[i] = flag; pCol[i] = col;
+    return true;
   }
   const rnd = (salt) => (hash3(seed, serial++, salt) & 0xffff) / 65536;
 
@@ -193,6 +210,23 @@ export function createCombatFx(o) {
       nLive[k] = 1; nX[k] = x; nY[k] = y; nVal[k] = Math.min(999, v); nCrit[k] = crit; nBorn[k] = -1; stats.numbers++;
     }),
     events.on('player:hurt', (dmg, srcX) => { if (active) { hurtPending = true; hurtSrcX = srcX ?? 0; } }),
+    // R10 the kill burst (see the header). `from`: the side the blow came from (0 / missing: nobody struck it, the chips go up)
+    events.on('kill', (id, x, y, from) => {
+      if (!active || !killLook) return;
+      const n = killLook(id, kCol);
+      if (!(n > 0)) return;
+      const dir = from ? (from > 0 ? -1 : 1) : 0;
+      stats.kills++;
+      for (let k = 0; k < KILL_CHIPS; k++) {
+        // a fan along the blow, tilted up, fast enough to get ahead of the thrown body; the first few are the big pieces
+        const a = dir ? (rnd(7) - 0.5) * 1.5 - 0.72 : -Math.PI / 2 + (rnd(7) - 0.5) * 2.2, s = 180 + rnd(8) * 220;
+        if (part(x + (rnd(9) - 0.5) * 6, y - 4 + (rnd(10) - 0.5) * 14, Math.cos(a) * s * (dir || 1), Math.sin(a) * s, 520, 20 + ((rnd(11) * 14) | 0), k < KILL_BIG ? 12 : 4, kCol[k % n])) stats.killChips++;
+      }
+      // the freed light: the oldest slot goes when all are alight
+      let j = 0;
+      for (let i = 0; i < KLIGHTS; i++) { if (!klLive[i]) { j = i; break; } if (klBorn[i] < klBorn[j]) j = i; }
+      klLive[j] = 1; klX[j] = x; klY[j] = y - 8; klBorn[j] = -1;
+    }),
     // the hero view's clip events (hero_view.js 'x:hero-anim'): the skid and the turn kick a low dust puff at the feet
     events.on('x:hero-anim', (type, clip, e, facing) => { if (active && type === 'dust' && (clip === 'skid' || clip === 'turn')) dustPending = facing < 0 ? -1 : 1; }),
   ];
@@ -214,7 +248,7 @@ export function createCombatFx(o) {
   }
   function killPart(i) {
     const l = --nPart;
-    pX[i] = pX[l]; pY[i] = pY[l]; pVx[i] = pVx[l]; pVy[i] = pVy[l]; pG[i] = pG[l]; pBorn[i] = pBorn[l]; pAge[i] = pAge[l]; pLife[i] = pLife[l]; pFlag[i] = pFlag[l];
+    pX[i] = pX[l]; pY[i] = pY[l]; pVx[i] = pVx[l]; pVy[i] = pVy[l]; pG[i] = pG[l]; pBorn[i] = pBorn[l]; pAge[i] = pAge[l]; pLife[i] = pLife[l]; pFlag[i] = pFlag[l]; pCol[i] = pCol[l];
   }
 
   function ghost(p) {
@@ -243,11 +277,17 @@ export function createCombatFx(o) {
     setHero(getBuf, ax = 32, ay = 44) { heroBuf = getBuf; heroAx = ax; heroAy = ay; sysfx.setHero(getBuf, ax, ay); },
     /** the kit's systems runtime (status markers read its registry). The kit also announces it on 'x:systems'. @param {any} s */
     setSystems(s) { sysfx.setSystems(s); },
+    /**
+     * R10: who a dead body was. `look(id, out)` fills `out` with 0xRRGGBB samples of the body's current sprite and returns
+     * the count (0: unknown, no burst). play.js passes enemies/look.js bodyColours over the room's enemy list.
+     * @param {((id: number, out: Int32Array) => number) | null} look
+     */
+    setKillLook(look) { killLook = look; },
     /** @param {{ dustTint?: number, seed?: number }} [e] */
     enter(e = {}) {
       active = true; nInst = 0; nPart = 0; sim = 0; serial = 0; dustTint = e.dustTint ?? 0xffffff; if (e.seed !== undefined) seed = e.seed >>> 0;
       for (let g = 0; g < GHOSTS; g++) ghosts[g].live = false;
-      corpse.live = false; nLive.fill(0); dim.live = false; hurtPending = false; dustPending = 0; sysfx.reset();
+      corpse.live = false; nLive.fill(0); dim.live = false; hurtPending = false; dustPending = 0; klLive.fill(0); sysfx.reset();
     },
     exit() { active = false; nInst = 0; nPart = 0; sysfx.reset(); },
     detach() { for (const off of offs) off(); offs.length = 0; sysfx.detach(); },
@@ -277,6 +317,7 @@ export function createCombatFx(o) {
       }
       for (let g = 0; g < GHOSTS; g++) { const G = ghosts[g]; if (G.live && ++G.age >= GHOST_STAGES * GHOST_STAGE_F) G.live = false; }
       for (let i = 0; i < NUMS; i++) if (nLive[i]) { if (nBorn[i] < 0) nBorn[i] = loopTick; else if (loopTick - nBorn[i] >= NUM_LIFE) nLive[i] = 0; }
+      for (let i = 0; i < KLIGHTS; i++) if (klLive[i]) { if (klBorn[i] < 0) klBorn[i] = loopTick; else if (loopTick - klBorn[i] >= KLIGHT_LIFE) klLive[i] = 0; }
       if (!p) { hurtPending = false; dustPending = 0; dim.live = false; return; }
       if (dustPending !== 0) { if (p.grounded && !p.dead) { spawn(FXK.DUST_DASH, p.x + 6, p.y + 28, dustPending, 0, 0); stats.dusts++; } dustPending = 0; }
       const hx = p.x + 6 - heroAx, hy = p.y + 28 - heroAy;
@@ -379,9 +420,28 @@ export function createCombatFx(o) {
         const x = Math.round(pX[i] + pVx[i] * tau + (simClock ? Math.sin(age * 0.21 + i) * 1.5 : 0)), y = Math.round(pY[i] + pVy[i] * tau + 0.5 * pG[i] * t * t);
         // hit chips start at the white-cyan step; the death motes are the S8 #24 squares: cyan, never white
         const step = simClock ? (u < 0.3 ? 3 : u < 0.65 ? 2 : u < 0.88 ? 1 : 0) : (u < 0.2 ? 4 : u < 0.45 ? 3 : u < 0.7 ? 2 : u < 0.88 ? 1 : 0);
+        if (pCol[i] >= 0) {                                             // a kill chip: it glows in its paint and shrinks
+          const s = (pFlag[i] & 8) && u < 0.45 ? 3 : u < 0.8 ? 2 : 1;
+          r.rect(x, y, s, s, LAYER.FRONT, 185, pCol[i], MAT.FX_SPARK, 0.15 + 0.45 * (1 - u), 0);
+          continue;
+        }
         const c = (pFlag[i] & 2) ? PEARL[u < 0.5 ? 1 : 0] : CY[step];
         const s = (pFlag[i] & 4) && u < 0.6 ? 2 : 1;
         r.rect(x, y, s, s, LAYER.FRONT, 185, c, MAT.FX_SPARK, simClock ? 0.04 : 0.2 * (1 - u), 0);
+      }
+      // R10: the freed lights (loop clock: they leave the body during the kill's stop)
+      for (let i = 0; i < KLIGHTS; i++) {
+        if (!klLive[i]) continue;
+        const age = klBorn[i] < 0 ? 0 : loopTick - klBorn[i], u = age / KLIGHT_LIFE;
+        if (u >= 1) continue;
+        const y = klY[i] - Math.round(KLIGHT_RISE * (1 - (1 - u) * (1 - u))), x = klX[i];
+        r.rect(x, y, 1, 1, LAYER.FRONT, 187, PEARL[1], MAT.FX_SPARK, 0.9 * (1 - u) + 0.1, 0);
+        if (u < 0.75) {                                                 // the cross's arms, then the short tail under it
+          r.rect(x - 1, y, 3, 1, LAYER.FRONT, 186, PEARL[1], MAT.FX_SPARK, 0.6 * (1 - u), 0);
+          r.rect(x, y - 1, 1, 3, LAYER.FRONT, 186, PEARL[1], MAT.FX_SPARK, 0.6 * (1 - u), 0);
+          for (let k = 1; k <= 3; k++) r.rect(x, y + 1 + 2 * k, 1, 1, LAYER.FRONT, 186, PEARL[0], MAT.FX_SPARK, 0.4 * (1 - u) * (1 - k / 4), 0);
+        }
+        r.light(x, y, 14, 34, PEARL[1], 0.65 * (1 - u), 0, false);
       }
       // R5: status markers, procs, skills (./status.js)
       sysfx.draw(r, loopTick, p);
@@ -412,7 +472,9 @@ export function createCombatFx(o) {
       }
     },
 
-    info: () => ({ active, instances: nInst, particles: nPart, ghosts: ghosts.filter((g) => g.live).length, dissolving: corpse.live, dim: dim.live, ...stats, systems: sysfx.info() }),
+    info: () => ({ active, instances: nInst, particles: nPart, ghosts: ghosts.filter((g) => g.live).length, dissolving: corpse.live, dim: dim.live, freedLights: klLive[0] + klLive[1] + klLive[2] + klLive[3], ...stats, systems: sysfx.info() }),
+    /** live particles [{ x0, y0, vx, vy, colour (-1: the flag's own), flag }] (checks) */
+    parts() { const out = []; for (let i = 0; i < nPart; i++) out.push({ x0: pX[i], y0: pY[i], vx: pVx[i], vy: pVy[i], colour: pCol[i], flag: pFlag[i] }); return out; },
     /** live damage numbers [{ x, y, value, crit, born }] (checks) */
     numbers() { const out = []; for (let i = 0; i < NUMS; i++) if (nLive[i]) out.push({ x: nX[i], y: nY[i], value: nVal[i], crit: !!nCrit[i], born: nBorn[i] }); return out; },
     /** live instance kinds (checks) */

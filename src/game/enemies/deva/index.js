@@ -68,6 +68,7 @@ export function attachDeva(sys) {
     const beh = DEVA_BEHAVIOURS[type];
     if (!beh) return base.spawn(type, x, y, opts);
     const e = new DevaEnemy(sys, type, beh, { id: sys.newId(), x, y, seed: sys.seed, ...opts });
+    if (type === 'garland_swarm') e.lookBufs = () => swarmBufs(e);
     const map = sys.world?.map;
     if (map && !e.flyer) {
       const g = map.groundBelow(e.cx, e.body.y + e.h - 1, 36, true);
@@ -198,6 +199,12 @@ export function attachDeva(sys) {
 
   return L;
 }
+
+/**
+ * R10 (KILL): the sprites a swarm is made of, for the kill burst (enemies/look.js). Its shared frames are empty (the
+ * layer above draws each flower), so the body is its twelve flowers, living or not (a scatter kill leaves none alive).
+ */
+function swarmBufs(e) { const S = flowerSprites(), f = e.fl, out = []; for (let k = 0; k < f.n; k++) out.push(S[f.kind[k]][0].plain); return out; }
 
 /** standalone helpers for checks / fixtures */
 export function devaSeedRng(seed) { return createRng(hash2(seed >>> 0, hashString('deva'))); }

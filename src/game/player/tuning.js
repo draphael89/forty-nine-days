@@ -107,6 +107,15 @@ export const TUNING = Object.freeze({
      *  first frame the dash is allowed again; from then it lives this many more ticks (cooldown, no air dash left) */
     dashHoldF: 6,
 
+    // ---- R10 (KILL: round-9 oracle change 1; docs/reviews/round-10/KILL.md). None of this is in DESIGN_LOCK.
+    /** A KILLING blow has its own stop: the hit's tier + bonusF, never over capF (a light kill 6, a finisher kill 10; an
+     *  elite kill stays at hitstop.critParryEliteKill). A death no swing dealt (a blast, a chime, a Burn tick) asks for bonusF.
+     *  GROUP: deaths within groupWindowF SIM ticks of the first are one event: one stop of groupBaseF + groupPerF per extra
+     *  death with groupTrauma. All the kill frames one group is given, over all its ticks, never pass groupCapF.
+     *  noStepAfter: the swing after the hero's own swing killed skips its forward step (held direction included). A plunge's,
+     *  a proc's and the Mask clone's kills do not count; a dash or a string left to drop (combo.resetIdleF) forgets it. */
+    kill: Object.freeze({ bonusF: 3, capF: 10, groupWindowF: 6, groupBaseF: 8, groupPerF: 2, groupCapF: 14, groupTrauma: 0.7, noStepAfter: true }),
+
     // ---- R7 (lead, the user's "raise the bar" feel pass). None of this is in DESIGN_LOCK. Measured before / after
     // with out/r7/feel-measure.mjs; the targets and results are in docs/reviews/round-7/FEEL.md.
     fluid: Object.freeze({

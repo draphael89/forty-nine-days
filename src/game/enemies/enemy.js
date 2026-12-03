@@ -91,6 +91,7 @@ export class Enemy {
     this.anim = { name: 'idle', t: 0, dur: 0 };
     this.emis = 1;              // 0..1 multiplier on the type's own light (ember, lantern)
     this.dissolve = 0;          // 0..1 while the dead body dissolves
+    this.thrown = false;        // R10: the death throw's hop is in the air (integrate keeps it on its ledge)
     beh.init?.(this);
   }
 
@@ -221,8 +222,8 @@ export class Enemy {
       if (this.juggle === 2) this.vy = Math.max(this.vy, TUNING.juggle.spikeVy);
       else this.vy = Math.min(TUNING.max_fall, this.vy + TUNING.gravity * (this.juggle === 1 ? TUNING.juggle.gravity : 1) * DT);
       b.vx = vx; b.vy = this.vy;
-      // ledge-safe: knockback never pushes a walker off its ledge
-      if (this.knockT > 0 && this.grounded && this.senseAhead(map, Math.sign(vx) || 1, 2) === AHEAD.LEDGE) vx = 0;
+      // ledge-safe: knockback never pushes a walker off its ledge (R10: nor does the death throw, whose hop leaves the floor)
+      if (this.knockT > 0 && (this.grounded || this.thrown) && this.senseAhead(map, Math.sign(vx) || 1, 2) === AHEAD.LEDGE) vx = 0;
       b.moveX(map, vx * DT);
       if (b.moveY(map, this.vy * DT)) this.vy = 0;
       b.contacts(map);
@@ -315,7 +316,8 @@ export class Enemy {
     this.hp = Math.max(0, this.hp - dmg);
     this.flashT = TUNING.flash_white_f + TUNING.flash_tint_f;
     this.sys.fx?.hit(hit.x, hit.y, from, this);
-    if (this.hp <= 0) { this.die(world, from); return true; }
+    // R10: the body is thrown along the blow's own push when it has one (a blast throws outward from its centre)
+    if (this.hp <= 0) { this.die(world, hit.knockX ? -Math.sign(hit.knockX) : from); return true; }
 
     // knockback by weight class (H: none), away from the blow
     const K = TUNING.knock[this.T.weight];
@@ -372,10 +374,15 @@ export class Enemy {
   die(world, from = 0) {
     if (this.dying) return;
     this.dying = true; this.hittable = false; this.hp = 0;
-    this.push(-from * (TUNING.knock[this.T.weight][0] || 30), 6);
+    // R10: thrown clear of the blow (TUNING.death_throw), with a short hop for a walker that stood on the floor
+    const TH = TUNING.death_throw, wt = this.T.weight;
+    this.push(-from * (TH.px * (TH.factor[wt] ?? 1) * HZ) / TH.f, TH.f);
+    this.thrown = false;
+    if (from && !this.flyer && this.grounded && !this.juggle && (TH.hop[wt] ?? 0) > 0) { this.vy = -TH.hop_v * TH.hop[wt]; this.grounded = false; this.thrown = true; }
     this.go('dead', '', 0);
     const sys = this.sys;
-    sys.events?.emit('kill', this.id, Math.round(this.cx), Math.round(this.cy));
+    // 4th argument (R10): the side the blow came from, 0 when nobody struck it (the kit's kill tiers and the burst read it)
+    sys.events?.emit('kill', this.id, Math.round(this.cx), Math.round(this.cy), from);
     // Joss drop hook: 1-3 (DESIGN_LOCK currencies), plus whatever it ate; elites drop double
     const n = this.rng.int(TUNING.joss_drop[0], TUNING.joss_drop[1]) * (this.elite ? 2 : 1) + this.loot;
     sys.dropJoss(this.cx, this.flyer ? this.cy : this.feetY - 6, n, this.id);

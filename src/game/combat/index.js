@@ -38,6 +38,14 @@
 //   the blow (6 on the lethal one). ONE 'kick' (dx, dy) per tick: the largest by |dx| + |dy|.
 // HITSTOP TIERS (DESIGN_LOCK player.tuning.hitstop_f): light 3, finisher 6, heavy / plunge 8, crit or
 //   elite kill 10, player hurt 8. SHAKE (shake_trauma): light 0, finisher 0.5, heavy 0.65, hurt 0.7.
+// KILL TIERS (R10, TUNING.combat.kill; docs/reviews/round-10/KILL.md): the blow that kills stops for its tier + 3, at most
+//   10 (a light kill 6, a finisher kill 10; an elite kill 10 as before). A death no swing dealt (a blast, a chime, a Burn
+//   tick) asks for 3. Deaths within 6 SIM ticks of the group's first are ONE event, worth ONE stop: 8 + 2 per extra death,
+//   at most 14 (or the largest single kill in it, if that is more), with trauma 0.7. A group whose deaths fall on different
+//   ticks is paid in instalments: each death tick freezes only what the group is still owed, so the total never passes 14.
+//   Deaths are counted from the 'kill' event's 4th argument (the side the blow came from; 0 or missing = nobody struck it:
+//   a cheat, a scripted removal, a boss's own sequence), and the tick's kill stop is folded into the ONE 'hitstop' at the
+//   end of resolve().
 // CRIT: decided by hash(seed, swing count, target id), never by draw order (crit.base_chance 0.05).
 // R5 (SYSTEMS): the kit builds the systems runtime (src/game/systems/runtime.js) as kit.systems: the modifier record
 //   (boons, keepsake, lamps, links, vows), statuses and procs, masks (skill1 = the worn mask's skill, skill2 = swap +
@@ -84,7 +92,35 @@ export function createCombatKit(o) {
   /** @type {any} */ let player = null;
   let tick = 0, seed = (o.seed ?? 1) >>> 0, stopReq = 0, traumaReq = 0, kickXReq = 0, kickYReq = 0, resolving = false;
   const K = T.combat.kick;
-  const stats = { hits: 0, damage: 0, crits: 0, kills: 0, lastStop: 0, lastTrauma: 0, hurts: 0, kicks: 0, lastKickX: 0, lastKickY: 0, blocks: 0 };
+  /** R10 kill tiers (null: a tuning without them keeps the R9 rule: only an elite's death raises the stop) */
+  const KS = T.combat.kill ?? null;
+  const stats = { hits: 0, damage: 0, crits: 0, kills: 0, lastStop: 0, lastTrauma: 0, hurts: 0, kicks: 0, lastKickX: 0, lastKickY: 0, blocks: 0, killStops: 0, lastKillStop: 0, groupStops: 0, lastGroup: 0 };
+  // kill bookkeeping: SIM ticks counted here (a hitstop must not push a death out of its group); the tick's largest
+  // kill request; the open group: its first sim tick, its deaths, its largest single kill, the frames it has been paid
+  let simN = 0, killReq = 0, grpT0 = -9999, grpN = 0, grpTier = 0, grpPaid = 0, grpNew = 0;
+  function noteKill() {
+    if (simN - grpT0 > KS.groupWindowF) { grpT0 = simN; grpN = 0; grpTier = 0; grpPaid = 0; }
+    grpN++; grpNew++;
+    if (killReq < KS.bonusF) killReq = KS.bonusF;
+  }
+  /** end of resolve(): the tick's deaths become ONE stop request (and the group's trauma) */
+  function flushKills() {
+    if (!KS || (grpNew === 0 && killReq === 0)) return;
+    let want = killReq;                                       // (no death this tick: a lethal blow that dies later)
+    if (grpNew > 0) {
+      if (killReq > grpTier) grpTier = killReq;
+      let worth = grpTier;                                    // what the whole group is worth ...
+      if (grpN >= 2) {
+        worth = Math.max(worth, KS.groupBaseF + KS.groupPerF * (grpN - 1));
+        if (traumaReq < KS.groupTrauma) traumaReq = KS.groupTrauma;
+        stats.groupStops++; stats.lastGroup = grpN;
+      }
+      want = Math.max(0, Math.min(KS.groupCapF, worth) - grpPaid);   // ... less what its earlier ticks were paid
+      grpPaid += want;
+    }
+    if (want > 0) { stats.killStops++; stats.lastKillStop = want; if (want > stopReq) stopReq = want; }
+    killReq = 0; grpNew = 0;
+  }
 
   /** largest-only feel requests; outside resolve() they go out at once (the sinks keep the max anyway) */
   function feel(stop, trauma, kx = 0, ky = 0) {
@@ -113,7 +149,7 @@ export function createCombatKit(o) {
   joss.income = (n) => sys.jossIncome(n, true);
   joss.isFalse = (id, k) => sys.has('craving') && falseJoss(seed, id, k);
   joss.onFalse = (x, y) => { sys.stats.falseJoss++; events.emit('x:false-joss', Math.round(x), Math.round(y)); events.emit('sfx', 'false_joss', Math.round(x), Math.round(y)); if (player) kit.hurtPlayer(player, CRAVING.false_joss_damage, x, y); };
-  events.on('kill', (id, x, y) => { if (inTick) sys.onKill(id, x, y); });
+  events.on('kill', (id, x, y, from) => { if (KS && from) noteKill(); if (inTick) sys.onKill(id, x, y); });
 
   hits.canHit = (t, hit) => {
     hit.blocked = false;                                    // the hit record is reused: a target sets this when it blocks
@@ -136,13 +172,21 @@ export function createCombatKit(o) {
     }
     const tg = hit.target, killed = !!tg && tg.hp <= 0;
     let stop = hit.hitstop;
-    if (killed) { stats.kills++; if (tg.elite && stop < T.hitstop.critParryEliteKill) stop = T.hitstop.critParryEliteKill; }
+    if (killed) {
+      stats.kills++;
+      if (KS) {
+        // the killing blow's own tier; it goes out through flushKills() so a group of deaths is paid once
+        let ks = Math.max(stop, Math.min(KS.capF, stop + KS.bonusF));
+        if (tg.elite && ks < T.hitstop.critParryEliteKill) ks = T.hitstop.critParryEliteKill;
+        if (ks > killReq) killReq = ks;
+      } else if (tg.elite && stop < T.hitstop.critParryEliteKill) stop = T.hitstop.critParryEliteKill;
+    }
     const f = hit.flags;
     if (f & HITF.CRIT) stats.crits++;
     const dir = Math.sign(hit.knockX) || player.facing;
     const dive = (f & HITX.PLUNGE) !== 0 && !(f & HITX.SHOCK);
     const big = (f & (HITF.HEAVY | HITF.FINISHER | HITF.CRIT)) !== 0;
-    feel(stop, (f & HITF.HEAVY) ? T.shake.heavy : (f & (HITF.FINISHER | HITF.CRIT)) ? T.shake.finisher : T.shake.light,
+    feel(killed && KS ? 0 : stop, (f & HITF.HEAVY) ? T.shake.heavy : (f & (HITF.FINISHER | HITF.CRIT)) ? T.shake.finisher : T.shake.light,
       dive ? 0 : dir * (big ? K.finisher : K.light), dive ? K.plunge : 0);
     stats.hits++; stats.damage += dmg;
     events.emit('hit', hit.attackerId, hit.targetId, dmg, f);
@@ -151,7 +195,7 @@ export function createCombatKit(o) {
     const tb = tg ? (tg.body ?? tg) : null;                    // an Enemy keeps its box on .body, a kit target on itself
     const boxed = !!tb && typeof tb.x === 'number' && typeof tb.y === 'number' && (tg.w ?? tb.w) > 0;
     events.emit('x:dmg', Math.round(boxed ? tb.x + (tg.w ?? tb.w) / 2 : hit.x), Math.round(boxed ? tb.y : hit.y - 12), dmg, f);
-    pc.onDealt(player, hit);
+    pc.onDealt(player, hit, killed);
     sys.dealt(hit);
   };
 
@@ -183,7 +227,7 @@ export function createCombatKit(o) {
     critChance: /** @type {number | null} */ (o.critChance ?? null),
 
     /** New room: forget hit-once sets, kit targets and drops; reseed crits and drops. @param {number} [s] */
-    reset(s = seed) { seed = s >>> 0; hits.reset(); targets.length = 0; joss.reset(seed); stopReq = traumaReq = 0; kickXReq = kickYReq = 0; sys.enterRoom({ seed }); events.emit('x:systems', sys); },
+    reset(s = seed) { seed = s >>> 0; hits.reset(); targets.length = 0; joss.reset(seed); stopReq = traumaReq = 0; kickXReq = kickYReq = 0; killReq = 0; grpT0 = -9999; grpN = grpTier = grpPaid = grpNew = 0; sys.enterRoom({ seed }); events.emit('x:systems', sys); },
     /** Combat fields + the hit handler on a body (idempotent). @param {any} p */
     initPlayer(p) { pc.init(p); if (p.onHit !== playerOnHit) p.onHit = playerOnHit; player = p; sys.bind(sys.run); return p; },
     /** change the weapon ('ferry_pole' | 'sickle_moons' | 'millstone') @param {any} p @param {string} id */
@@ -202,7 +246,7 @@ export function createCombatKit(o) {
 
     /** Sim tick, part 1: the player (attacks + movement), kit targets, drops. */
     update(p, input, map, dt, t) {
-      tick = t; inTick = true;
+      tick = t; inTick = true; simN++;
       if (p.onHit !== playerOnHit) kit.initPlayer(p);
       player = p;
       sys.pre(p, input, t, map);
@@ -226,6 +270,7 @@ export function createCombatKit(o) {
       let n = 0;
       try { n = hits.resolve(); } finally { resolving = false; }
       sys.afterResolve();
+      flushKills();
       if (stopReq > 0) { stats.lastStop = stopReq; events.emit('hitstop', stopReq); }
       if (traumaReq > 0) { stats.lastTrauma = traumaReq; events.emit('shake', traumaReq); }
       if (kickXReq !== 0 || kickYReq !== 0) { stats.lastKickX = kickXReq; stats.lastKickY = kickYReq; stats.kicks++; events.emit('kick', kickXReq, kickYReq); }

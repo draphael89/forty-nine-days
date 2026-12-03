@@ -306,7 +306,15 @@ if (!NODE_ONLY) {
         await ev("__game.cheat('hud', { joss: 77 })"); await step(2);
         let a = await info();
         for (let t = 0; t < 10 && a.shell.play.run?.phase === 'fight'; t++) { await ev("__game.cheat('kill-all')"); await step(70); a = await info(); }
-        if (a.shell.play.run?.phase === 'reward') { await ev("__game.cheat('warp', 'reward')"); await step(2); await tap('interact', 2); a = await info(); if (a.shell.play.choice?.open) { await tap('interact', 2); } }
+        // R10: false Joss stays where it fell and burns on touch. On this day one lies on the light itself, so the warp drops
+        // the hero onto it and the burn eats the press: wait out the hurt lock and take the light again.
+        let burned = 0;
+        if (a.shell.play.run?.phase === 'reward') {
+          const hp0 = a.player.hp;
+          await ev("__game.cheat('warp', 'reward')"); await step(2); await tap('interact', 2); a = await info();
+          if (!a.shell.play.choice?.open && a.player.hp < hp0) { burned = hp0 - a.player.hp; await step(60); await ev("__game.cheat('warp', 'reward')"); await step(2); await tap('interact', 2); a = await info(); }
+          if (a.shell.play.choice?.open) await tap('interact', 2);
+        }
         await step(4);
         a = await info();
         if (a.run.boons.length !== 1 || a.shell.play.run?.phase !== 'open') p.push(`day ${bd}: the boon was not taken (${JSON.stringify(a.run.boons)}, ${a.shell.play.run?.phase})`);
@@ -324,7 +332,7 @@ if (!NODE_ONLY) {
         await boot('scene=title', true); await step(30);
         const c = await info();
         if (c.shell.title.canContinue) fail('run-save-resume', 'CONTROL PASSED: a wiped save still offers Continue');
-        else check('run-save-resume', p, `day ${a.run.day} ${a.run.room} won, boon [${a.run.boons.join(', ')}] taken (Joss ${a.run.joss}, Pull ${a.run.pull}); a reload + Continue resumes day ${b.run?.day} ${b.run?.room} 'open' with the same seed, door, Joss and boon, no enemies, no second grant; control: a wiped save offers no Continue`);
+        else check('run-save-resume', p, `day ${a.run.day} ${a.run.room} won, boon [${a.run.boons.join(', ')}] taken${burned ? ` (a false coin on the light burned ${burned} first)` : ''} (Joss ${a.run.joss}, Pull ${a.run.pull}); a reload + Continue resumes day ${b.run?.day} ${b.run?.room} 'open' with the same seed, door, Joss and boon, no enemies, no second grant; control: a wiped save offers no Continue`);
       }
 
       // 3b. the rest heals once per DAY (round-4 bug): the rest card heals, the censer after it does not; control: the card's heal is seen

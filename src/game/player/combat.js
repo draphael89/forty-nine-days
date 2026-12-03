@@ -94,6 +94,8 @@ export const CLONE_ID = 8192;
 const FIELDS = Object.freeze({
   cmb: true, id: PLAYER_ID, atk: 0, atkT: 0, atkPhase: 0, atkFrame: 0, swing: 0, atkSerial: 0, atkQueued: false, atkHit: false, atkBlocked: false,
   comboNext: 0, comboIdle: 999, lastAtk: 0, lastEnd: 0, swings: 0, atkHold: false, atkIndex: -1, airSwings: 0, airVaults: 0,
+  /** R10: the next swing skips its forward step (his last one killed; TUNING.combat.kill.noStepAfter) */
+  noStep: false,
   ember: 3, emberT: 0, fading: 0, fadeDelay: 0, joss: 0,
   deadTicks: 0, hurtTick: -9999, hurtT0: -9999, hurtT1: -9999, lastSimTick: -1,
   plungePrev: 0, plungeSerial: 0, shockSerial: 0, shockLive: false, plungeFall: 0,
@@ -306,6 +308,7 @@ export function createPlayerCombat(o) {
       }
       // 2. idle ticks since the last attack (a dash keeps the index: it does not count)
       if (!def && p.dashTicks === 0 && p.comboIdle < 999) p.comboIdle++;
+      if (p.noStep && (p.dashTicks > 0 || (!def && p.comboIdle > T.combo.resetIdleF))) p.noStep = false;   // R10: a dash or a dropped string forgets the kill
       // 3. start now: the kept press, or a fresh one (not while the sickles are out of the hands, not while driven)
       if (!def && p.hurtLock === 0 && p.dashTicks === 0 && p.plungePhase === 0 && !(p.sysLock > 0) && !(p.driveT > 0)) {
         const S = W.special;
@@ -339,7 +342,11 @@ export function createPlayerCombat(o) {
           events.emit('x:vault', fx, fy, p.facing);
         } else if (def.special === 'throw') throwStart(p);
         else if (def.special === 'slam') events.emit('x:slam', fx, fy, p.facing, W.slam ? W.slam.radiusPx : 64);
-        else if (def.ground && wasGrounded && def.index >= 0) p.vx = p.facing * ((input.axisX() === p.facing ? lungeVF : lungeV)[def.index] ?? 0);
+        else if (def.ground && wasGrounded && def.index >= 0) {
+          // R10: the swing after a kill does not walk the hero onto the body: its forward step is skipped, held or not
+          if (!p.noStep) p.vx = p.facing * ((input.axisX() === p.facing ? lungeVF : lungeV)[def.index] ?? 0);
+        }
+        p.noStep = false;                                     // one swing only, whatever that swing was
         events.emit('x:swing', def.kind, fx, fy, p.facing, W.id);
       }
       if (p.mimicT > 0 && --p.mimicT === 0) p.mimicLeft = 0;
@@ -426,8 +433,10 @@ export function createPlayerCombat(o) {
       if (p.grounded && DEFS[p.atk]?.ground) p.vx = -p.facing * recoilV;
     },
     /** A player hit landed with `hit.damage` > 0 (the kit calls this once per target). @param {any} p @param {any} hit */
-    onDealt(p, hit) {
+    onDealt(p, hit, killed = false) {
       if (hit.attackId === p.atkSerial || hit.attackId === p.atkSerial + CLONE_ID) p.atkHit = true;
+      // R10: his own swing killed what he was hitting: the next swing keeps its feet (see the step above)
+      if (killed && hit.attackId === p.atkSerial && C.kill?.noStepAfter) p.noStep = true;
       controller.hitLanded(p);
       // R7: an air hit lifts the body (air strings float); the air vault's kick gives the vault back (bounce between targets)
       // R8: a launcher that lands carries the body up after its target while up or attack stays held
