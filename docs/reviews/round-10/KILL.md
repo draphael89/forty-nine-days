@@ -107,6 +107,9 @@ outside it.
   burn and takes the light again, and its pass line says that happened.
 - New `tools/checks/kill.mjs`.
 
+Gates on this change: `node tools/check.mjs` all 28 check files pass; `node tools/determinism.mjs --query
+"scene=room&room=lantern_street&save=0&mute=1"` passes (10 checkpoints x 3 views over two boots; the other seed differs).
+
 ## Not done / known
 
 - Not heard and not played at real speed. The judge is frame counts, a pixel probe, contact sheets and the clips.
@@ -122,5 +125,6 @@ outside it.
 - R9 is a bot run: it is the same fight up to the triple kill, and differs after it because the longer stops shift the
   bot's rhythm.
 - The report's change 1 also suggests the coin burn become a sting (2-tick stop, no knockback). Left as it was, as asked.
-- The burst was looked at in Lantern Street only. Chips are in the body's own colours, so on a wall of the same hue they
-  read less.
+- The burst reads well in Lantern Street. One kill each was also looked at in a Naraka and a Deva room: it is there, but
+  weaker. Chips are in the body's own colours, so the Linewright's orange ones nearly vanish against the furnace, and the
+  pearl light is faint against the Deva sky.
