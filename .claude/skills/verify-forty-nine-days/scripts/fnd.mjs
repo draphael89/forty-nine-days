@@ -397,19 +397,22 @@ const COMMANDS = {
       return { met, ticks: ticks + 2 };
     });
   },
-  /** A keys-only bot for one room's waves: walk to the nearest enemy, face it, jump if it is overhead, strike. */
+  /** A keys-only bot for one room's waves: walk to the nearest enemy, face it, strike; jump for one overhead,
+   *  double jump and swing in the air for one higher. Stops at a target that four leaps in a row did not hurt. */
   async fight() {
     const maxTicks = Number(OPT['max-ticks'] ?? 5400) | 0;
     const SNAP = `(() => { const i = __game.info(), p = i.player, w = i.shell.play && i.shell.play.wave, c = i.shell.play && i.shell.play.choice;
       return { scene: i.scene, busy: !!i.shell.transition, x: p ? p.x : 0, y: p ? p.y : 0, hp: p ? p.hp : 0, dead: !!(i.shell.play && i.shell.play.dead), choice: !!(c && c.open), cleared: w ? w.cleared : true,
-        kills: i.shell.play && i.shell.play.combat ? i.shell.play.combat.stats.kills : 0, enemies: (i.enemies || []).filter((e) => e.hp > 0 && e.state !== 'dead').map((e) => ({ x: e.x, y: e.y, hp: e.hp })) }; })()`;
+        kills: i.shell.play && i.shell.play.combat ? i.shell.play.combat.stats.kills : 0, enemies: (i.enemies || []).filter((e) => e.hp > 0 && e.state !== 'dead').map((e) => ({ id: e.id, x: e.x, y: e.y, hp: e.hp })) }; })()`;
     await act('fight', { maxTicks }, async (cdp, _s, before) => {
       if (pressMode(before) !== 'step') fail('fight needs a stepped page: no pause menu, loop paused (fnd rt off)');
       const held = new Set();
       const set = async (code, on) => { if (on === held.has(code)) return; await keyEvent(cdp, on ? 'down' : 'up', code); if (on) held.add(code); else held.delete(code); };
       let ticks = 0, why = 'max-ticks', s = null, waited = 0;
+      const missed = new Map();                           // enemy id -> leaps in a row that did not hurt it
       const step = async (n) => { await cdp.evaluate(`__game.step(${n})`); ticks += n; };
-      const tap = async (code, n) => { await keyEvent(cdp, 'down', code); await step(2); await keyEvent(cdp, 'up', code); await step(n); };
+      const tap = async (code, n, hold = 2) => { await keyEvent(cdp, 'down', code); await step(hold); await keyEvent(cdp, 'up', code); await step(n); };
+      const OUT = 'an enemy stayed above the hero, out of reach (a flyer that will not come down, or one on a ledge: fight it by hand)';
       try {
         while (ticks < maxTicks) {
           s = await cdp.evaluate(SNAP);
@@ -418,22 +421,34 @@ const COMMANDS = {
           if (s.choice) { why = 'a choice opened'; break; }
           if (!s.enemies.length) { if (s.cleared) { why = 'room cleared'; break; } await set('ArrowLeft', false); await set('ArrowRight', false); await step(6); continue; }
           const cx = s.x + 6, feet = s.y + 28;
-          // nearest first; one more than a jump above the hero's feet (a flyer, or on a ledge) waits until the rest are down
-          const cost = (e) => Math.abs(e.x - cx) + (feet - e.y > 70 ? 2000 : 0);
+          // nearest first; one more than a jump above the hero's feet (a flyer, or on a ledge) waits until the rest are
+          // down, and one that four leaps in a row could not hurt (on a ledge, behind a shield) waits until last
+          const cost = (e) => Math.abs(e.x - cx) + (feet - e.y > 70 ? 2000 : 0) + ((missed.get(e.id) ?? 0) >= 4 ? 4000 : 0);
           const t = s.enemies.reduce((a, b) => (cost(b) < cost(a) ? b : a));
-          const dx = t.x - cx, up = feet - t.y, toward = dx < 0 ? 'ArrowLeft' : 'ArrowRight';
+          const up = feet - t.y, leap = up > 70 && up <= 190;
+          // a leap wants the hero right under the target; a swing from the ground wants it a pole's length away
+          const dx = leap ? t.x + 8 - cx : t.x - cx, toward = dx < 0 ? 'ArrowLeft' : 'ArrowRight';
           await set(dx < 0 ? 'ArrowRight' : 'ArrowLeft', false);
-          await set(toward, true);
-          if (Math.abs(dx) > 30) { await step(4); continue; }
-          await step(1);                                  // one tick of the direction turns the hero to face it
+          if (Math.abs(dx) > (leap ? 8 : 30)) { await set(toward, true); await step(leap ? 2 : 4); continue; }
+          if (!leap) { await set(toward, true); await step(1); }   // one tick of the direction turns the hero to face it
           await set(toward, false);
-          if (up > 70) {
-            // out of a jump's reach: a flyer dives at the hero sooner or later, so wait under it; one on a ledge never comes
-            if (waited > 900) { why = 'an enemy stayed above the hero, out of reach (a flyer that will not dive, or one on a ledge: fight it by hand)'; break; }
+          if (up > 190) {
+            // above a double jump: a flyer comes down sooner or later, so wait under it; one on a high ledge never does
+            if (waited > 900) { why = OUT; break; }
             await step(6); waited += 6;
             continue;
           }
           waited = 0;
+          if (leap) {
+            // within a double jump: full jump, second jump, then the three air swings on the way up and down
+            if ((missed.get(t.id) ?? 0) >= 4) { why = OUT; break; }
+            await tap('Space', 1, 21); await tap('Space', 0, 8);
+            for (let k = 0; k < 3; k++) await tap('KeyX', 4);
+            for (let k = 0; k < 40; k++) { if (await cdp.evaluate('__game.info().player.grounded')) break; await step(4); }
+            const t2 = (await cdp.evaluate(SNAP)).enemies.find((e) => e.id === t.id);
+            missed.set(t.id, !t2 || t2.hp < t.hp ? 0 : (missed.get(t.id) ?? 0) + 1);
+            continue;
+          }
           if (up > 40) await tap('Space', 5);             // overhead: strike from a jump
           await tap('KeyX', 11);
         }

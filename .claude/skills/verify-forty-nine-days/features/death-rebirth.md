@@ -24,9 +24,9 @@ Preconditions:
 - Baseline, then the `hub-gate` steps of `hub.md`: the hero is in `lantern_street` on day 2 with enemies alive.
 - Note `fnd info shell.save` first: `deaths: 0`.
 
-- **Die.** Walk into the enemies and stop:
-  `fnd hold ArrowRight --until 'i.enemies.some(e => e.hp > 0 && Math.abs(e.x - i.player.x) < 40)'`, then
-  `fnd until 'i.shell.play.dead' --max-ticks 7200`. `fnd info player.hp` is 0 and `fnd shot kneel` shows the
+- **Die.** Walk up to an enemy on the street and stop a few steps short of it:
+  `fnd hold ArrowRight --until 'i.enemies.some(e => e.hp > 0 && e.y > 250 && e.x - i.player.x > 0 && e.x - i.player.x < 80)' --max-ticks 900`,
+  then `fnd until 'i.shell.play.dead' --max-ticks 7200`. `fnd info player.hp` is 0 and `fnd shot kneel` shows the
   kneeling body. Losing a `fnd fight` (`why: "the hero died"`) is the same entry point.
 - **Counted at once.** Before the death scene starts, `fnd info shell.save` already shows `deaths: 1`, a
   `lastKiller`, `echo: { day: 2, room: "lantern_street" }` and `run: null`.
@@ -44,13 +44,16 @@ Preconditions:
 
 ## Gotchas
 
+- Do not stand on top of the enemy. A Needle-Neck bites over a hero who is inside it and its neck sticks in the
+  ground: standing 10 px from one, the hero lost 10 health in 7200 ticks. A few steps in front of it every bite
+  lands. That is why the command above stops 80 px short and only counts enemies on the street.
 - Waiting to be killed is slow and not constant: enemies have cooldowns and a cap on how many attack at once. It
-  took 1050 ticks from full health here (seed 7, killed by a Needle-Neck). Raise `--max-ticks` instead of
+  took 1040 ticks from 94 health here (seed 7, killed by a Needle-Neck). Raise `--max-ticks` instead of
   reaching for a cheat.
 - `__game.cheat("kill")` and `__game.cheat("hurt", n)` are shortcuts. A death they cause proves the screens, not
   `death-real`; say which one you used.
-- The death scene takes no input and lasts 280 ticks; the kneel and dissolve before it took about 130 more. Wait
-  on `i.scene === "death"`, not on a tick count.
+- The death scene takes no input: 132 ticks pass from the death to the scene, and about 290 more until the hub
+  is back. Wait on `i.scene === "death"` and `i.scene === "hub"`, not on a tick count.
 - `shell.death.line` depends on what dealt the last hit, so assert that it starts with "Taken by", not the
   exact killer.
 - After rebirth Bo's line is already open. An interact pressed to "talk to Bo" only skips or closes it.
