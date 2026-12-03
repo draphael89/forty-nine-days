@@ -150,7 +150,7 @@ export const garlandSwarm = {
     e.flashT = 6;
     e.sys.events?.emit('sfx', 'petal_scatter', Math.round(e.cx), Math.round(e.cy));
     garlandSwarm.syncFlowers(e);
-    if (e.hp <= 0) { e.die(world, dir); return; }
+    if (e.hp <= 0) { e.die(world, -dir); return; }                 // die() takes the side the blow came from: behind the dash
     e.vx = 0; e.vy = 0;
     e.go('recover', 'scatter', V.scatter_f);
   },

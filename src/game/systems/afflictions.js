@@ -3,8 +3,8 @@
 // integer hashes of (room seed, id). Owner: SYSTEMS (R5).
 //
 //   which(realm, half)        -> 'craving' | 'ire' | 'frost' | 'drowsiness' | ''   (naraka's cold half carries Ire AND Frost)
-//   CRAVING (preta)  falseJoss(seed, dropId, k): 25 % of Joss motes are false (a 6 f vermilion flicker every 60 f,
-//                    collecting one burns 6). trueWater(seed, poolId): half the mirage pools are true water (heal 5),
+//   CRAVING (preta)  falseJoss(seed, dropId, k): 25 % of Joss motes are false (a 3 x 3 vermilion flicker, 12 f of every 24,
+//                    and a rising smoke pixel; they never fly to the hero, touching one burns 6: combat/joss.js). trueWater(seed, poolId): half the mirage pools are true water (heal 5),
 //                    the other half slag (8 per half second up close). greedy(joss): over 300 Joss carried the
 //                    Needle-Necks hunt the hero first at x1.2 (body.greed; the enemies read it).
 //   IRE (naraka, the Knot fight)  +12 per hit taken (max 100). At 50+: damage dealt x1.3, and enemies killed revive
@@ -21,7 +21,7 @@ import { hash3 } from '../../engine/core/rng.js';
 
 const A = AFFLICTIONS, CR = A.preta_craving, IR = A.naraka_ire, FR = A.naraka_frost, DR = A.deva_drowsiness;
 const num = (text, re, what) => { const m = re.exec(text); if (!m) throw new Error(`afflictions: cannot read ${what} from "${text}"`); return Number(m[1]); };
-/** "6 f vermilion flicker every 60 f" */
+/** "12 f vermilion flicker every 24 f, ..." (the two numbers; combat/joss.js draws with them) */
 export const FALSE_TELL = Object.freeze({ onF: num(CR.false_joss_tell, /^(\d+) f/, 'tell length'), everyF: num(CR.false_joss_tell, /every (\d+) f/, 'tell period') });
 /** the affliction meters' caps (Frost gives frozen_at, not max) */
 export const METER_MAX = Object.freeze({ ire: IR.max, frost: FR.frozen_at, drowsy: DR.max });

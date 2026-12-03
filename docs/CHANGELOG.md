@@ -1197,3 +1197,8 @@ One entry per agent task, newest at the bottom. Format:
 - Files: src/game/combat/weapons.js, src/game/player/{combat,tuning}.js, src/game/enemies/{enemy,data}.js, src/game/fx/{fx,paint}.js, src/game/scenes/play.js, tools/checks/juggle.mjs, docs/reviews/round-8/
 - What: see docs/reviews/round-8/JUGGLE.md.
 - Gates: node tools/check.mjs 27/27 (new: juggle.mjs, in the real game, with a plain-hit control); determinism in Lantern Street.
+
+## R10 · lead · the kill is a moment, and false Joss stays put
+- Files: src/game/combat/{index,joss,target}.js, src/game/enemies/{enemy,data,look}.js, src/game/enemies/deva/{index,garland_swarm}.js, src/game/fx/fx.js, src/game/player/{combat,tuning}.js, src/game/scenes/play.js, src/game/systems/{afflictions,data}.js, docs/design/{DESIGN_LOCK.json,WORLD_BIBLE.md}, tools/checks/{kill,systems}.mjs, docs/reviews/round-10/
+- What: round-9 oracle change 1 only; see docs/reviews/round-10/KILL.md (before / target / after table, rules, not done).
+- Gates: see KILL.md and the pull request.

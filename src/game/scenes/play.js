@@ -49,6 +49,7 @@ import { createHeroView } from '../hero_view.js';
 // Every R4 INTEGRATOR edit in this file is marked "INTEGRATOR R4".
 import { createCombatKit, attachFeel, takeDamage as takeHealth, ATK } from '../combat/index.js';
 import { createCombatFx } from '../fx/index.js';
+import { bodyColours } from '../enemies/look.js';
 // INTEGRATOR R5: one enemy system for every realm: the naraka wrapper (a superset of the realm I system, plus the Divided
 // Coil) decorated by the deva layer (attachDeva). Bosses outside the enemy system go through the boss host.
 import { createNarakaEnemySystem, NARAKA_BEHAVIOURS } from '../enemies/naraka/system.js';
@@ -274,6 +275,8 @@ export function createPlayScene(kind, sh) {
   const cfx = createCombatFx({ events, seed: 1, kneelF: T.combat.deathKneelF, deathF: T.combat.deathF });
   if (typeof cfx.setSystems === 'function') cfx.setSystems(kit.systems);  // INTEGRATOR R5 (SYSTEMS request): status markers, procs
   cfx.setHero(() => hero.buf(), HERO.buf.ax, HERO.buf.ay);
+  // R10 (KILL): the kill burst's chips take the dead body's own colours, sampled from the frame it is drawn in this tick
+  cfx.setKillLook((id, out) => { const L = enemies.enemies; for (let i = 0; i < L.length; i++) if (L[i].id === id) return bodyColours(L[i], loop.tick, out); return 0; });
   // ONE feel bridge and ONE audio bridge per bus (two play scenes share it): hitstop -> loop, shake -> the active camera
   if (!sh.feel) {
     sh.feel = attachFeel({ events, loop, camera: () => sh.camera ?? null, shakeScale: () => sh.settings?.screenShake ?? 1 });
