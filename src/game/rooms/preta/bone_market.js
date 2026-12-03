@@ -38,6 +38,7 @@ export default {
   },
   tiles: g.rows(),
   hooks: PRETA_HOOKS,
+  stageBand: true,     // R9 (change 4): the stage band behind the actors (art/preta/stage.js)
   fgTop: 30,
   markers: [
     { type: 'spawn', id: 'start', x: 6.5, y: 42 },
@@ -88,7 +89,7 @@ export default {
     d('jars', 300, FLOORS.p5, { n: 2 }),
     d('table', 120, FLOORS.p0, { w: 28, collapsed: true }),
     d('table', 590, FLOORS.p6, { w: 24 }),
-    d('lantern', 470, FLOORS.p2 - 92, { len: 8, size: 'big', radius: 120, intensity: 1.1, shadow: true }),
+    d('lantern', 470, FLOORS.p2 - 92, { len: 8, size: 'big', radius: 120, intensity: 1.1, shadow: true, keepLit: true }),   // R9: the room's one shadow lantern stays lit (stage.js)
     d('lantern', 60, FLOORS.p4 - 86, { len: 8, size: 'big', radius: 120, intensity: 1.05 }),
     d('lantern', 480, FLOORS.p6 - 86, { len: 8, size: 'med', radius: 100, intensity: 0.9 }),
     d('censer', 150, 240, { len: 60 }),

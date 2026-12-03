@@ -49,6 +49,9 @@ const FRAMES = [
   ['lantern_street west', 'scene=room&room=lantern_street&x=50'],
   ['lantern_street east', 'scene=room&room=lantern_street&x=960'],
   ['ash_stair', 'scene=room&room=ash_stair'],
+  // R9 (change 4): the other two Preta fight rooms the stage band repaints (unlit haze steps under the sky shafts)
+  ['mirage_fountain_court', 'scene=room&room=mirage_fountain_court&x=120'],   // x: clear of the first needle-neck's mask
+  ['bone_market', 'scene=room&room=bone_market&x=200'],   // x: clear of the shaft's near rock edge (the unmasked-hero control needs the hero in view)
   ['incense_garden', 'scene=room&room=incense_garden'],
   ['hub shore', 'scene=hub&x=328'],
   ['hub court', 'scene=hub&x=1130'],

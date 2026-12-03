@@ -48,6 +48,7 @@ export default {
   },
   tiles: g.rows(),
   hooks: PRETA_HOOKS,
+  stageBand: { lift: 0 },   // R9 (change 4): the stage band behind the actors (art/preta/stage.js); lift: tuned so the hero sits near 2.1 : 1
   fgTop: 26,
   markers: [
     { type: 'spawn', id: 'start', x: 3.5, y: 18 },
@@ -156,8 +157,9 @@ export default {
     d('niche', 1182, 34, { cols: 4, rows: 4 }),
     d('pier', 1182, 149, { w: 98, h: 9, base: 2 }),
     d('gate', 1204, FLOOR, { w: 70, h: 124, posts: [1204, 1267], th: 16, over: 12 }),
-    d('lantern', 1222, 190, { len: 9, size: 'big', radius: 110, intensity: 1.1 }),
-    d('lantern', 1258, 186, { len: 6, size: 'med', radius: 70, intensity: 0.5 }),
+    // R9: keepLit: the exit's lantern pair stays lit whatever the stage band and moth rules say (art/preta/stage.js)
+    d('lantern', 1222, 190, { len: 9, size: 'big', radius: 110, intensity: 1.1, keepLit: true }),
+    d('lantern', 1258, 186, { len: 6, size: 'med', radius: 70, intensity: 0.5, keepLit: true }),
     d('jars', 1186, FLOOR, { n: 2 }),
     d('ash', 760, FLOOR, { w: 76, h: 5 }),
     d('wisp', 660, 262, { len: 110, dir: 1, amp: 8, rise: 14 }),

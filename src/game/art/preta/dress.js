@@ -34,6 +34,7 @@ import { chunkDescriptors } from '../../../engine/world/bake.js';
 import { R, UNLIT_FAR, skullPile, sootStone, wood } from './kit.js';
 import { paintHaze, skullStack, pagoda, marketHall, farString, tower, mistBank, midRow, FAR_TONES } from './far.js';
 import { altar, maskWall, vent } from './hall.js';
+import { STAGE_BAND, stageMask, applyStageBand, outOfBand, stageLamps } from './stage.js';
 import { caveRoof, rope, fountain, skullShelf, gateRoof, mirage, nicheWall, stall, paintTerrain, bridge, crate, pole, grate, ashDrift, jars, offeringTable, ashTable, hangPlatform, wisp, paintFg, rockMass, hangers, BONE_LIT, BONE_DIM } from './street.js';
 
 /** Butter-lamp cluster light (DESIGN_LOCK palettes.preta.light.accent skull_niche_lamps: aggregated). */
@@ -57,6 +58,9 @@ export function dressPreta(room, baked, seed) {
   const D = room.decor, of = (kind) => D.filter((m) => m.kind === kind);
   const ms = (m) => (seed ^ Math.imul(iround(m.x) + 7919, 0x9e3779b1) ^ Math.imul(iround(m.y) + 104729, 0x85ebca6b)) >>> 0;
   const lights = [];
+  // R9 (change 4): the stage band behind the actors in the fight rooms (stage.js); null = off for this room
+  const band = STAGE_BAND.on && room.def?.stageBand ? stageMask(room, seed ^ 0x57a6e) : null;
+  const keep = band ? outOfBand(band, room) : () => true;
 
   // ---- far planes --------------------------------------------------------------------------------
   const haze = of('haze')[0];
@@ -89,7 +93,7 @@ export function dressPreta(room, baked, seed) {
   }
   for (const m of of('niche')) {
     const x = iround(m.x), y = iround(m.y), cw = m.cw ?? 24, ch = m.ch ?? 28;
-    const lamps = nicheWall(back, x, y, m.cols, m.rows, ms(m), { cw, ch, unlit: m.unlit });
+    const lamps = nicheWall(back, x, y, m.cols, m.rows, ms(m), { cw, ch, unlit: m.unlit }).filter(keep);
     if (m.cap === 'skulls') skullPile(back, x + 2, x + m.cols * cw, y, m.capH ?? 18, 6, BONE_LIT, ms(m) + 5, { m: MAT.BACKWALL, h: 4, back: BONE_DIM });
     // aggregate the flames: one light per block of up to 3 x 3 niches (LOCK 4.1: every emitter lights its neighbours)
     if (m.light !== false) for (let r0 = 0; r0 < m.rows; r0 += 3) for (let c0 = 0; c0 < m.cols; c0 += 3) {
@@ -100,7 +104,7 @@ export function dressPreta(room, baked, seed) {
   }
   for (const m of of('fountain')) fountain(back, iround(m.x), iround(m.y), ms(m), m);
   for (const m of of('shelf')) {
-    const lamps = skullShelf(back, iround(m.x), iround(m.y), m.cols ?? 2, m.rows ?? 4, ms(m), m);
+    const lamps = skullShelf(back, iround(m.x), iround(m.y), m.cols ?? 2, m.rows ?? 4, ms(m), m).filter(keep);
     if (lamps.length && m.light !== false) { let sx = 0, sy = 0; for (const l of lamps) { sx += l.x; sy += l.y; } lights.push({ x: iround(sx / lamps.length), y: iround(sy / lamps.length), z: NICHE_LIGHT.z, radius: 84, color: NICHE_LIGHT.color, intensity: 0.5 + 0.06 * lamps.length, flicker: 0.1, castsShadow: false, kind: 'niche' }); }
   }
   for (const m of of('maskwall')) {
@@ -143,6 +147,18 @@ export function dressPreta(room, baked, seed) {
     masses: of('fgmass').map((m) => ({ x: iround(m.x), w: m.w ?? 70, d: m.d ?? 24 })),
     sides: of('fgside').map((m) => ({ x: iround(m.x), y0: iround(m.y), y1: iround(m.y) + (m.h ?? 400), w: m.w ?? 24, left: m.side !== 'right' })),
   });
+
+  // R9: flatten the band last, over everything the painters put there (stage.js)
+  if (band) applyStageBand(L, band, room, seed ^ 0x57a6e);
+  // R9: which runtime lanterns and censer embers go out (runtime.js reads baked.stageLamps), and the floor pools fed
+  // only by lanterns that went out leave with them (a warm pool with no source read as a fault; lane C round 2)
+  baked.stageBand = band;
+  baked.stageLamps = band ? stageLamps(room, band, [...baked.lights, ...lights]) : null;
+  if (baked.stageLamps?.pools.length) {
+    const gone = baked.stageLamps.pools;
+    baked.lights = baked.lights.filter((l) => !gone.includes(l) && !(l.kind === 'bounce' && gone.some((p) => p.x === l.x && p.color === l.color)));
+    baked.lights.forEach((l, i) => { l.id = i; });
+  }
 
   back.deriveNormals({ strength: 0.45 });
   play.deriveNormals({ strength: 0.5 });

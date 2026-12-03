@@ -21,6 +21,7 @@ import { PixelBuf } from '../../engine/art/pixelbuf.js';
 import { MAT } from '../../engine/art/materials.js';
 import { RAMPS } from '../../engine/art/palette.js';
 import { fbm, rand01 } from '../../engine/core/rng.js';
+import { STAGE_BAND } from '../art/preta/stage.js';
 
 export const DOOR = Object.freeze({ w: 64, h: 82, ax: 32, ay: 82, open: Object.freeze([18, 28, 46, 79]) });
 const BAYER = [0, 8, 2, 10, 12, 4, 14, 6, 3, 11, 1, 9, 15, 7, 13, 5];
@@ -206,7 +207,39 @@ export function paintDoor(set, look, rampName, icon, frame = 0) {
       }
     }
   }
+  if (set === 'preta' && STAGE_BAND.on) lowerInBand(b, L, F, look);
   return b;
+}
+
+/**
+ * R9 (change 4, stage band): in a Preta room the doorway stands in the band behind the fighters (floor line to
+ * STAGE_BAND.heightPx above it), where a dazzling gold field outshone the Bone Broker fighting in front of it. Its light
+ * pixels there lose part of their glow (below); above the band it stays bright. Every preta doorway takes it (the art
+ * is shared by the room's kind, not by the room). Its near-black frame posts take one step up (the band's lifted darks).
+ */
+const DOOR_BAND_GLOW = 0.88;   // R9: the share of its glow a band pixel keeps. Bright 40 -> about 35, over 2.2 x Dull (run.mjs door-art)
+function lowerInBand(b, L, F, look) {
+  const y0 = DOOR.h - STAGE_BAND.heightPx;
+  for (let y = Math.max(0, y0); y < DOOR.h; y++) for (let x = 0; x < DOOR.w; x++) {
+    const i = (y * b.w + x) * 4, e = b.data[i + 1];
+    if (!b.color[i + 3]) continue;
+    const c = (b.color[i] << 16) | (b.color[i + 1] << 8) | b.color[i + 2];
+    // the frame's near-black posts take the band's lifted darks: one step up their own ramp (the stage band lifts
+    // every dark behind the fighters the same way, art/preta/stage.js)
+    if (!e) { liftDark(b, i, c, F.post); continue; }
+    // A Dull doorway is already the low glow. A full ramp step down on Bright light dropped its glow from 40 to 24
+    // against Dull's 15, and run.mjs door-art requires Bright > 2.2 x Dull (a reward's promise must read): so the light
+    // keeps its colour and only DOOR_BAND_GLOW of its emissive (the bloom and the light pass), Bright and fixed only.
+    if (look === 'dull' || L.indexOf(c) < 0) continue;
+    b.data[i + 1] = Math.round(e * DOOR_BAND_GLOW);
+  }
+}
+/** R9: one step up `ramp` for a pixel on its two darkest steps (the stage band's lifted darks) */
+function liftDark(b, i, c, ramp) {
+  const k = ramp.indexOf(c);
+  if (k < 0 || k > 1) return;
+  const c2 = ramp[k + 1];
+  b.color[i] = (c2 >> 16) & 255; b.color[i + 1] = (c2 >> 8) & 255; b.color[i + 2] = c2 & 255;
 }
 /** clustered -1 / 0 / +1 tone (calm masses, never flecks) */
 function patchStep(seed, x, y) { const n = fbm(seed >>> 0, x, y, 10, 2); return n > 0.63 ? 1 : n < 0.37 ? -1 : 0; }
@@ -229,6 +262,13 @@ export function paintLattice(set, rise) {
   }
   // the bottom rail drags on the threshold until the screen lifts
   if (rise === 0) for (let x = ox0; x < ox1; x++) b.set(x, oy1 - 1, at(F.metal, 1), F.mat, 4, 0);
+  // R9 (stage band): in a Preta room the closed screen stands in the band behind the fighters; its darkest iron and
+  // wood take one step up, as every dark there does (art/preta/stage.js)
+  if (set === 'preta' && STAGE_BAND.on) for (let y = Math.max(0, DOOR.h - STAGE_BAND.heightPx); y < DOOR.h; y++) for (let x = 0; x < DOOR.w; x++) {
+    const i = (y * b.w + x) * 4; if (!b.color[i + 3]) continue;
+    const c = (b.color[i] << 16) | (b.color[i + 1] << 8) | b.color[i + 2];
+    liftDark(b, i, c, F.metal.includes(c) ? F.metal : F.post);
+  }
   b.deriveNormals({ strength: 0.5 });
   return b;
 }

@@ -9,13 +9,14 @@
 // A moth made of lantern paper, drawn to every light and burning for it (respect rules: a
 // suffering thing, not a monster): torn wings, holes, a small dark body.
 //
-// Palette (3 ramps + emissive): preta.lantern_vermilion (paper, lit from inside), preta.rust_copper
-// (body, charred edges), preta.bone_ochre (ribs). Pivot = the body centre (a flyer has no feet).
+// Palette (3 ramps + emissive): preta.lantern_vermilion (paper, lit from inside), preta.incense_smoke
+// (body and the wing base: R9 change 4's cool accent; it was rust copper), preta.bone_ochre (ribs, the pale rim). Pivot = the body centre (a flyer has no feet).
 
 import { MAT } from '../../../engine/art/materials.js';
 import { Fig, rampOf, markRim, mixPose, D2R } from './paint.js';
+import { litRim } from './props.js';
 
-const EMB = rampOf('preta.lantern_vermilion'), RUST = rampOf('preta.rust_copper'), BONE = rampOf('preta.bone_ochre');
+const EMB = rampOf('preta.lantern_vermilion'), SMOKE = rampOf('preta.incense_smoke'), BONE = rampOf('preta.bone_ochre');
 
 export const TAG = Object.freeze({ WING_F: 1, WING_N: 2, BODY: 3, RIB: 4, FLAME: 5 });
 /** the whole moth rims: "wings fold, its own light doubles, wrath rim" (DESIGN_LOCK) */
@@ -24,8 +25,9 @@ export const CANVAS = Object.freeze({ w: 56, h: 52, ax: 28, ay: 26 });
 
 /** wing outlines in wing space: x out from the shoulder, y up negative; [x, y] */
 // R4-fix (characters critic 14, S6 #4): the trailing edges are TORN (2 px notches, it had 1 px ripples)
-const UPPER = [[0, 0.8], [0.6, -1.6], [4.6, -7.0], [9.0, -10.2], [10.8, -9.8], [10.4, -7.6], [8.4, -6.0], [11.2, -4.8], [8.8, -3.2], [10.2, -1.4], [7.0, -1.6], [6.4, 0.8], [3.0, 1.6]];
-const LOWER = [[0, -0.4], [3.4, 0.4], [6.4, 2.0], [7.8, 4.0], [5.6, 4.4], [6.8, 7.0], [4.4, 5.4], [3.8, 8.0], [2.2, 5.2], [1.2, 6.6], [0.4, 3.2]];
+// R9 change 4: torn deeper (3-4 px notches) to hooked points, so at 1x the wing is a ragged moth's, never a round lantern
+const UPPER = [[0, 0.8], [0.6, -1.6], [4.4, -7.4], [9.2, -11.2], [12.2, -12.0], [10.6, -8.6], [7.4, -6.6], [12.0, -5.4], [7.6, -3.6], [10.8, -0.8], [6.6, -1.0], [6.2, 1.2], [3.0, 1.6]];
+const LOWER = [[0, -0.4], [3.4, 0.4], [6.6, 1.8], [8.8, 4.2], [5.2, 4.0], [7.6, 8.4], [4.0, 5.6], [3.6, 9.4], [1.8, 5.6], [0.6, 7.4], [0.4, 3.2]];
 const HOLES_U = [[6.2, -5.4], [8.2, -3.6]], HOLES_L = [[5.2, 3.6]];
 
 /**
@@ -47,8 +49,11 @@ function wing(fig, sx, sy, upper, side, ang, sq, far, glow, burn) {
     const d = Math.hypot(x + 0.5 - sx, y + 0.5 - sy) / reachMax;
     if (burn > 0 && d > 1 - burn * 0.95) return -1;                              // burnt away from the tips inward
     if (burn > 0 && d > 1 - burn * 0.95 - 0.16) return { c: EMB[4], e: 1 };       // the burning edge
+    // R9 change 4: the wing base is bone-white paper (bone ochre 4, barely emissive), not a glowing orange core: an
+    // orange core with darker edges is exactly a lantern. The orange starts further out.
+    if (d < 0.26 && burn < 0.3) return { c: far ? BONE[3] : BONE[4], e: 0.08 };
     // paper lit from the body outward: bright core, deep red rim
-    let i = d < 0.3 ? 4 : d < 0.56 ? 3 : d < 0.84 ? 2 : 1;
+    let i = d < 0.42 ? 4 : d < 0.62 ? 3 : d < 0.84 ? 2 : 1;
     if (far) i = Math.max(1, i - 1);
     if (!upper && i > 1) i--;
     if (glow < 0.5) i = Math.max(1, i - 1);
@@ -72,7 +77,7 @@ function wing(fig, sx, sy, upper, side, ang, sq, far, glow, burn) {
 /** @param {MothPose} p */
 export function paintLanternMoth(p) {
   const fig = new Fig(CANVAS.w, CANVAS.h, CANVAS.ax, CANVAS.ay);
-  fig.outline = RUST[0];
+  fig.outline = EMB[0];                                              // R9 change 4: rust left the moth (its body is smoke now)
   const bob = p.bob ?? 0, fold = p.fold ?? 0, dive = p.dive ?? 0, burn = p.burn ?? 0, cr = p.crumple ?? 0, glow = p.glow ?? 1, st = p.stretch ?? 0;
   const tilt = (p.tilt ?? 0) * D2R, tc = Math.cos(tilt), ts = Math.sin(tilt);
   const bx = (u, v) => [u * ts + v * tc, bob - u * tc + v * ts];   // u along the body toward the head, v to its right
@@ -94,22 +99,24 @@ export function paintLanternMoth(p) {
     wing(fig, sh[0], sh[1], true, -1, up, sqN, false, glow, burn);
   }
   // body: a small dark segmented thing with a lit thorax
+  // R9 change 4: on preta.incense_smoke (cool teal-grey), the moth's non-orange accent; it was rust copper, the street's own colour
   const a = bx(3.2 + st * 0.5, 0), b = bx(-4.6 - st * 0.5, 0);
-  const bodyS = { ramp: RUST, base: 1, lo: 0, hi: 2, mat: MAT.ACTOR, h: 9, tag: TAG.BODY };
+  const bodyS = { ramp: SMOKE, base: 3, lo: 2, hi: 4, mat: MAT.ACTOR, h: 9, tag: TAG.BODY };
   fig.limb(a[0], a[1], b[0], b[1], 1.3, 0.8, bodyS);
   // R4-fix (characters critic 14): a 3 px thorax between the wing roots and two hanging legs, so the open-wing
   // frames are an insect seen from the side, not a symmetric butterfly
-  const tx0 = bx(1.4, 0); fig.ball(tx0[0], tx0[1], 1.7, 1.9, { ...bodyS, base: 2, h: 10 });
-  for (const u of [0.6, -0.8]) { const q = bx(u, 1.9), q2 = bx(u - 0.5, 2.9); fig.dot(q[0], q[1], RUST[1], bodyS, 8); fig.dot(q2[0], q2[1], RUST[1], bodyS, 8); }
-  for (const u of [-1.6, -3.2]) { const q = bx(u, 0.3); fig.dot(q[0], q[1], RUST[0], bodyS, 9); }
-  const th = bx(1.2, -0.2); fig.dot(th[0], th[1], glow > 0.4 ? EMB[4] : RUST[2], { mat: MAT.ACTOR_EMISSIVE, tag: TAG.BODY, e: Math.min(1, glow) }, 10);
+  const tx0 = bx(1.4, 0); fig.ball(tx0[0], tx0[1], 1.7, 1.9, { ...bodyS, base: 4, h: 10 });
+  for (const u of [0.6, -0.8]) { const q = bx(u, 1.9), q2 = bx(u - 0.5, 2.9); fig.dot(q[0], q[1], SMOKE[2], bodyS, 8); fig.dot(q2[0], q2[1], SMOKE[2], bodyS, 8); }
+  for (const u of [-1.6, -3.2]) { const q = bx(u, 0.3); fig.dot(q[0], q[1], SMOKE[1], bodyS, 9); }
+  const th = bx(1.2, -0.2); fig.dot(th[0], th[1], glow > 0.4 ? EMB[4] : SMOKE[3], { mat: MAT.ACTOR_EMISSIVE, tag: TAG.BODY, e: Math.min(1, glow) }, 10);
   // head and antennae
   const hd = bx(4.2 + st * 0.5, 0);
   fig.limb(hd[0], hd[1], hd[0], hd[1], 1.15, 1.15, { ...bodyS, base: 1 });
-  for (const sgn of [-1, 1]) { const r1 = bx(5.8, sgn * 1.2), r2 = bx(7.0, sgn * 2.2); fig.dot(r1[0], r1[1], RUST[1], bodyS, 8); fig.dot(r2[0], r2[1], RUST[1], bodyS, 8); }
+  for (const sgn of [-1, 1]) { const r1 = bx(5.8, sgn * 1.2), r2 = bx(7.0, sgn * 2.2); fig.dot(r1[0], r1[1], SMOKE[2], bodyS, 8); fig.dot(r2[0], r2[1], SMOKE[2], bodyS, 8); }
 
   fig.cleanup();
   fig.finishOutline();
+  if (!p.noRim) litRim(fig);                                         // R9 change 4: the pale lit-side rim (props.js); a burnt scrap has none
   markRim(fig, RIM_TAGS);
   return { fig, head: [hd[0], hd[1]] };
 }
@@ -136,7 +143,7 @@ export const CLIPS = {
   death: { span: true, frames: [
     { pose: M({ flap: -0.4, crumple: 0.8, tilt: -30, glow: 1.5, burn: 0.12 }), w: 5 }, { pose: M({ flap: 0.3, crumple: 0.6, tilt: 40, glow: 1.5, burn: 0.3 }), w: 8 },
     { pose: M({ flap: -0.5, crumple: 0.8, tilt: 110, glow: 1.2, burn: 0.52 }), w: 9 }, { pose: M({ flap: 0.2, crumple: 1, tilt: 170, glow: 0.8, burn: 0.74 }), w: 10 },
-    { pose: M({ flap: -0.2, crumple: 1, tilt: 200, glow: 0.3, burn: 0.92 }), w: 14 },
+    { pose: M({ flap: -0.2, crumple: 1, tilt: 200, glow: 0.3, burn: 0.92, noRim: true }), w: 14 },
   ] },
 };
 export const DEATH_TICKS = CLIPS.death.frames.reduce((a, f) => a + f.w, 0);

@@ -42,6 +42,9 @@ export default {
   },
   tiles: g.rows(),
   hooks: PRETA_HOOKS,
+  // R9 (change 4): the stage band behind the actors (art/preta/stage.js). streetLine false: the strings follow the stair
+  // 40-60 px over every tread, so the moth-station rule (art/preta/runtime.js) put out every lantern in the room
+  stageBand: { streetLine: false },
   fgTop: 34,
   markers: [
     { type: 'spawn', id: 'start', x: 3.5, y: 8 },

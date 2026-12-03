@@ -31,6 +31,7 @@ export default {
   },
   tiles: g.rows(),
   hooks: PRETA_HOOKS,
+  stageBand: { lift: -0.04 },   // R9 (change 4): the stage band behind the actors (art/preta/stage.js); lift: tuned so the hero sits near 2.1 : 1
   fgTop: 30,
   markers: [
     { type: 'spawn', id: 'start', x: 3.5, y: 18 },

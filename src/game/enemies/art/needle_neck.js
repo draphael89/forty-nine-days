@@ -21,6 +21,7 @@
 import { MAT } from '../../../engine/art/materials.js';
 import { fbm } from '../../../engine/core/rng.js';
 import { Fig, rampOf, band, ik2, spline, mixPose, markRim, D2R } from './paint.js';
+import { litRim } from './props.js';
 
 const BONE_R = rampOf('preta.bone_ochre'), EMB = rampOf('preta.lantern_vermilion'), SOOT = rampOf('preta.soot');
 /**
@@ -34,6 +35,8 @@ export const TAG = Object.freeze({ BODY: 1, BELLY: 2, LEG: 3, ARM: 4, NECK: 5, H
 /** parts whose outline carries the wrath rim: "mouth rim pulses wrath" (DESIGN_LOCK) */
 export const RIM_TAGS = new Set([TAG.JAW, TAG.MOUTH, TAG.TEETH, TAG.HEAD]);   // R4-fix (combat-feel): the whole head rims, so the telegraph reads at 1x (it was 19 px round the mouth)
 export const RIM_INNER = null;
+/** R9 change 4: parts whose outline keeps the dark line (the emitter, the open mouth) */
+const RIM_SKIP = new Set([TAG.EMBER, TAG.MOUTH]);
 const SEP_FRONT = new Set([TAG.ARM, TAG.LEG, TAG.HEAD, TAG.JAW]), SEP_SKIP = new Set([TAG.MOUTH, TAG.TEETH, TAG.EMBER, TAG.FAR]);
 
 /** canvas and pivot: wide enough for the 64 px neck */
@@ -56,7 +59,7 @@ const st = (o) => ({ ...SKIN, ...o });
  * @property {number} ember 0..1 @property {number} [emberPhase] @property {number} [belly] sag px
  */
 
-/** Paint one pose. @param {NeedlePose} p @param {{ noFloorClip?: boolean }} [o] (checks' control only) @returns {{ fig: Fig, head: [number, number], mouth: [number, number] }} */
+/** Paint one pose. @param {NeedlePose} p @param {{ noFloorClip?: boolean, noRim?: boolean }} [o] (noFloorClip: checks' control only; noRim: a corpse frame) @returns {{ fig: Fig, head: [number, number], mouth: [number, number] }} */
 export function paintNeedleNeck(p, o = {}) {
   const fig = new Fig(CANVAS.w, CANVAS.h, CANVAS.ax, CANVAS.ay);
   fig.outline = BONE[0];                                          // soot #1b1513 since R4-fix
@@ -182,6 +185,7 @@ export function paintNeedleNeck(p, o = {}) {
   fig.cleanup();
   fig.separate(SEP_FRONT, SEP_SKIP);
   fig.finishOutline();
+  if (!o.noRim) litRim(fig, RIM_SKIP);                             // R9 change 4: the pale lit-side rim (props.js)
   markRim(fig, RIM_TAGS);
   return { fig, head: [H[0], H[1]], mouth };
 }
@@ -353,14 +357,15 @@ export const CLIPS = {
   eat: { loop: true, frames: [{ pose: EAT_A, ticks: 9 }, { pose: EAT_B, ticks: 7 }, { pose: mixPose(EAT_A, EAT_B, 0.5), ticks: 6 }] },
   death: { span: true, frames: [
     { pose: D_RECOIL, w: 3 }, { pose: D_BUCKLE, w: 4 }, { pose: D_KNEES, w: 5 }, { pose: D_KNEEL, w: 6 }, { pose: D_SLUMP, w: 20 },
-    { pose: D_TIP, w: 6 }, { pose: D_FALL, w: 3 }, { pose: D_IMPACT, w: 2 }, { pose: D_SETTLE, w: 4 }, { pose: D_PRONE, w: 30 },
+    // R9 change 4: once it is down the pale rim goes (noRim): a corpse must not outshine the living
+    { pose: D_TIP, w: 6 }, { pose: D_FALL, w: 3, noRim: true }, { pose: D_IMPACT, w: 2, noRim: true }, { pose: D_SETTLE, w: 4, noRim: true }, { pose: D_PRONE, w: 30, noRim: true },
   ] },
 };
 /** sum of the death weights (needle_neck.js deathTicks must equal this) */
 export const DEATH_TICKS = CLIPS.death.frames.reduce((a, f) => a + f.w, 0);
 
 export const NEEDLE_NECK_ART = Object.freeze({
-  type: 'needle_neck', paint: (pose, o) => paintNeedleNeck(pose, o && o.noFloorClip ? o : undefined), clips: CLIPS, rimTags: RIM_TAGS, rimInner: RIM_INNER,
+  type: 'needle_neck', paint: (pose, o) => paintNeedleNeck(pose, o && (o.noFloorClip || o.noRim) ? o : undefined), clips: CLIPS, rimTags: RIM_TAGS, rimInner: RIM_INNER,
   ref: 'refs/locked/S6-preta.png', refRects: { idle: [198, 92, 402, 535], windup: [846, 74, 540, 553], attack: [1507, 116, 785, 511] },
   /** strips the fixture and the sheets show: label -> [clip, frame indices] */
   strips: { idle: ['idle', [0, 2, 3, 5]], windup: ['windup', [0, 1, 2, 4]], attack: ['strike', [0, 1, 2]], hurt: ['hurt', [0, 1, 2]], death: ['death', [1, 3, 4, 6, 9]] },
