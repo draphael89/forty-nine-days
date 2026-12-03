@@ -1202,3 +1202,27 @@ One entry per agent task, newest at the bottom. Format:
 - Files: src/game/combat/{index,joss,target}.js, src/game/enemies/{enemy,data,look}.js, src/game/enemies/deva/{index,garland_swarm}.js, src/game/fx/fx.js, src/game/player/{combat,tuning}.js, src/game/scenes/play.js, src/game/systems/{afflictions,data}.js, docs/design/{DESIGN_LOCK.json,WORLD_BIBLE.md}, tools/checks/{kill,systems}.mjs, docs/reviews/round-10/
 - What: round-9 oracle change 1 only; see docs/reviews/round-10/KILL.md (before / target / after table, rules, not done).
 - Gates: see KILL.md and the pull request.
+
+## R9 · art audit follow-up · soft grate shafts in the Hungry Lanterns
+- Files: src/engine/render/{look,shaders,renderer}.js, src/game/rooms/preta/{grid,lantern_street,ash_stair,incense_garden,mirage_fountain_court,bone_market,shrine_hall,mothers_larder}.js, src/game/scenes/light_rig.js, tools/checks/envframe.mjs, docs/HARNESS.md, docs/reviews/round-9/LIGHT-BUILD.md (+ img/build)
+- What: the eight preta rooms' grate shafts are soft beams with one landing patch instead of stripes (look.shaftSoft; PRETA_SHAFT in rooms/preta/grid.js). Two more look settings exist and are used by no room (glowLit, lightK). Every other room renders as before. See docs/reviews/round-9/LIGHT-BUILD.md for the blind verdicts and what was rejected.
+- Gates: node tools/check.mjs 27/27 (new: env-shaft-rim in envframe.mjs, with a control); determinism in Lantern Street; perf 60 fps on Metal. Blind A/B, both orders, 5 frames: soft shaft 5 of 5 with a Claude judge and 5 of 5 with a Gemini judge.
+- Notes: hero.mjs, enemies.mjs and deva_foes.mjs read the full-size sheets in refs/locked/*.png, which are gitignored: in a fresh worktree they fail until those files are copied or linked from the main checkout. Warm pools (glowLit 2 + lightK 1.5) failed run-reserved (reward orbs reach #ffffff and the soul-cyan band) and hero-ink; do not raise lightK in a room with a reward orb until the orbs are exempt.
+
+## R9 · paint pass · warm emitter light in the Hungry Lanterns; de-lit paint found blocked
+- Files: src/engine/render/{look,shaders}.js, src/game/rooms/preta/*.js, docs/HARNESS.md, docs/reviews/round-9/LIGHT-BUILD.md (+ img/paint)
+- What: look.glowLit 2 in the eight preta rooms (PRETA_WARM): warm glows light the paint beside them. White and blue glows pass nothing.
+- Gates: node tools/check.mjs 27/27; determinism in Lantern Street. Blind A/B low to medium confidence (LIGHT-BUILD.md).
+- Notes: de-lighting the preta paint and darkening the far planes did NOT ship: the preta ramps have no warm-grey step, so warm light on cool stone snaps into rings (shown for stone only; wood, cloth and bone untested; a DESIGN_LOCK change); the far planes are at the teal ramp's floor. Branch claude/forty-nine-days-review-9b2ce0 (97584cc, local) overlaps the preta backdrop, four room files and envframe.mjs.
+
+## R9 · fix · emitter light skips unlit backdrop
+- Files: src/engine/render/{shaders,renderer,look}.js
+- What: unlit paint on the back and play planes keeps its painted value under look.glowLit. Without this, combining it with the stage band on commit 97584cc (unlit repaint behind the actors) put pale halo discs round glowing enemies. Unlit accents in front of the actors (mirage dashes) are lit as before.
+- Gates: node tools/check.mjs 27/27. On this branch alone 26 room frames and 9 reward and door frames are pixel-identical before and after.
+- Notes: on a trial merge with 97584cc the pixels this changes all equal the glowlit=0 frame, and lit surfaces are still warmed. A second interaction is not fixed: the soft shaft brightens the air behind that branch's paler lantern moth in Mirage Fountain Court (median outline contrast 0.204 merged, 0.279 on 97584cc alone, 0.276 merged with the old shaft).
+
+## R9 · stage move · stage band, enemy rims and the new moth in the Hungry Lanterns
+- Files: src/game/art/preta/{stage,dress,pieces,runtime}.js, src/game/rooms/preta/{lantern_street,ash_stair,bone_market,mirage_fountain_court}.js, src/game/run/door_art.js, src/game/enemies/art/{props,needle_neck,lantern_moth,bone_broker}.js, tools/checks/{enemies,envframe}.mjs, docs/reviews/round-9/img/stage
+- What: carried from commit 97584cc: the stage band behind the fighters (switch STAGE_BAND.on, one stageBand line per room) with its lamps out, held lantern strings and lowered doorway glow, a 1 px pale rim on the three Preta enemies, and the cool moth with torn wings. Not carried: coins, False Joss, kill, juggle, stops, masks, death and dive skips. Main merged in.
+- Gates: node tools/check.mjs 27/27 (new: r9-preta-rim); determinism in lantern_street, bone_market and ash_stair. With the band switched off, differences from before the move sit around the enemies.
+- Notes: the band removes or moves some room lights, which Lantern Moths steer toward: with no input over 900 ticks, moths fly differently from tick 210 in Bone Market and tick 390 in Ash Stair; walkers do not. In Mirage Fountain Court the moth's median outline contrast is below main's (.20 to .28 against .30 to .36 over six moments): the soft shaft brightens the air behind the paler moth.

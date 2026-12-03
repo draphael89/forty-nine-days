@@ -10,6 +10,41 @@ import { rampAt } from '../../../engine/art/palette.js';
 
 const R = (n, i) => rampAt('preta.' + n, i), W = (i) => rampAt('ui.wrath', i);
 
+/**
+ * R9 change 4: the Preta enemies' reserved rim colour, bone ivory (preta.bone_ochre 4, #e0cfa0). It is the palest
+ * step every Preta enemy already carries (so no frame gains a fourth ramp), it is neither soul cyan nor wrath, and the
+ * 2-tick hit flash (pure white) is a step above it. The pale tint after the flash is this same ivory: it brightens the
+ * whole body toward the rim, so the flash still reads as the body changing, not the edge.
+ */
+export const RIM_PALE = R('bone_ochre', 4);
+
+/**
+ * R9 change 4: a 1 px pale rim painted into a finished figure's outline on the lit side and top only (the outline
+ * pixels with a body pixel right of them or under them: the key is upper left, as paint.js band()). Not the whole
+ * contour, which would flatten the form. The pixel stays an outline (tag 255), so the wrath rim and the elite halo
+ * still replace it in their variants. Emissive 0 (it never feeds the bloom: #e0cfa0 sits under the 0.9 bright-pass
+ * threshold) but on an emitter-flagged material, whose only rule is "never darker than its paint": as a plain actor
+ * pixel the dim Preta rooms took the ivory down to the body's own tan and the rim vanished (round-9 lane E, first
+ * capture). MAT.FX, not MAT.ACTOR_EMISSIVE: withHalo() skips ACTOR_EMISSIVE outline pixels, and an elite's gold halo
+ * must still cover the rim.
+ * Call after finishOutline(), before markRim() or after it (the wrath mask is separate).
+ * @param {any} fig paint.js Fig @param {Set<number>} [skip] tags whose outline stays dark (emitters, far limbs)
+ * @param {number} [color] @returns {number} pixels painted
+ */
+export function litRim(fig, skip = null, color = RIM_PALE) {
+  const { w, h, tag, edge, buf } = fig;
+  const body = (x, y) => { if (x < 0 || y < 0 || x >= w || y >= h) return false; const t = tag[y * w + x]; return t !== 0 && t !== 255 && !(skip && skip.has(t)); };
+  let n = 0;
+  for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) {
+    const i = y * w + x;
+    if (tag[i] !== 255 || (skip && skip.has(edge[i]))) continue;
+    if (!body(x + 1, y) && !body(x, y + 1)) continue;
+    buf.set(x, y, color, MAT.FX, buf.hf[i], 0, 0, 0);
+    n++;
+  }
+  return n;
+}
+
 function grid(rows, key, anchor) {
   const h = rows.length, w = rows[0].length, b = new PixelBuf(w, h, MAT.ACTOR);
   for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const k = key[rows[y][x]]; if (k) b.set(x, y, k[0], k[1] ?? MAT.ACTOR, k[2] ?? 4, k[3] ?? 0, 0, 0); }

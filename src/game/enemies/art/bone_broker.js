@@ -17,6 +17,7 @@
 
 import { MAT } from '../../../engine/art/materials.js';
 import { Fig, rampOf, ik2, markRim, mixPose, band, D2R } from './paint.js';
+import { litRim } from './props.js';
 
 const SOOT = rampOf('preta.soot'), ROBE = rampOf('preta.incense_smoke'), BONE = rampOf('preta.bone_ochre');
 /** the lit bead row (0 = top) and its emissive at rest */
@@ -69,7 +70,7 @@ function abacus(fig, cx, cy, tilt, split) {
   }
 }
 
-/** @param {BrokerPose} p @param {{ split?: boolean }} [o] */
+/** @param {BrokerPose} p @param {{ split?: boolean, noRim?: boolean }} [o] */
 export function paintBoneBroker(p, o = {}) {
   const fig = new Fig(CANVAS.w, CANVAS.h, CANVAS.ax, CANVAS.ay);
   fig.outline = SOOT[0];
@@ -172,6 +173,7 @@ export function paintBoneBroker(p, o = {}) {
   fig.cleanup();
   fig.separate(SEP_FRONT, SEP_SKIP);
   fig.finishOutline();
+  if (!o.noRim) litRim(fig);                                         // R9 change 4: the pale lit-side rim (props.js); a heap has none
   markRim(fig, RIM_TAGS);
   return { fig, head: [Hc[0], Hc[1]] };
 }
@@ -219,19 +221,19 @@ export const CLIPS = {
   throw: { span: true, frames: [{ pose: THROW_OUT, w: 2 }, { pose: THROW_COCK, w: 2 }, { pose: THROW_OUT, w: 2 }, { pose: THROW_COCK, w: 2 }, { pose: THROW_OUT, w: 3 }, { pose: THROW_FOLLOW, w: 3 }, { pose: mixPose(THROW_FOLLOW, IDLE_A, 0.5), w: 2 }] },
   hurt: { span: true, frames: [{ pose: HURT_0, w: 4 }, { pose: mixPose(HURT_0, HURT_1, 0.6), w: 4 }, { pose: HURT_1, w: 6 }] },
   stagger: { loop: true, frames: [{ pose: STAG_A, ticks: 12 }, { pose: mixPose(STAG_A, STAG_B, 0.5), ticks: 8 }, { pose: STAG_B, ticks: 12 }, { pose: mixPose(STAG_B, STAG_A, 0.5), ticks: 8 }] },
-  death: { span: true, frames: [{ pose: D_1, w: 5 }, { pose: D_2, w: 7 }, { pose: D_3, w: 8 }, { pose: D_4, w: 8 }, { pose: D_5, w: 36 }] },
+  death: { span: true, frames: [{ pose: D_1, w: 5 }, { pose: D_2, w: 7 }, { pose: D_3, w: 8 }, { pose: D_4, w: 8, noRim: true }, { pose: D_5, w: 36, noRim: true }] },   // R9 change 4: the heap loses the pale rim
 };
 export const DEATH_TICKS = CLIPS.death.frames.reduce((a, f) => a + f.w, 0);
 
 const REF = { ref: 'refs/locked/S6-preta.png', refRects: { idle: [143, 1214, 517, 516], windup: [894, 1213, 529, 517], attack: [1555, 1213, 611, 517] } };
 const STRIPS = { idle: ['idle', [0, 2, 3]], windup: ['windup', [1, 2, 3, 8]], attack: ['throw', [0, 1, 4, 5]], hurt: ['hurt', [0, 1, 2]], death: ['death', [0, 1, 2, 3, 4]] };
 export const BONE_BROKER_ART = Object.freeze({
-  type: 'bone_broker', paint: (pose) => paintBoneBroker(pose), clips: CLIPS, rimTags: RIM_TAGS, rimInner: RIM_INNER, ...REF, strips: STRIPS,
+  type: 'bone_broker', paint: (pose, f) => paintBoneBroker(pose, { noRim: !!(f && f.noRim) }), clips: CLIPS, rimTags: RIM_TAGS, rimInner: RIM_INNER, ...REF, strips: STRIPS,
   refFrames: { idle: ['idle', 0, 'plain'], windup: ['windup', 2, 'rimA'], attack: ['throw', 0, 'plain'] },
 });
 /** the same clips with the abacus split (shield gone) */
 export const BONE_BROKER_SPLIT_ART = Object.freeze({
-  type: 'bone_broker#split', paint: (pose) => paintBoneBroker(pose, { split: true }), clips: CLIPS, rimTags: RIM_TAGS, rimInner: RIM_INNER, ...REF, strips: STRIPS,
+  type: 'bone_broker#split', paint: (pose, f) => paintBoneBroker(pose, { split: true, noRim: !!(f && f.noRim) }), clips: CLIPS, rimTags: RIM_TAGS, rimInner: RIM_INNER, ...REF, strips: STRIPS,
   refFrames: {},
 });
 void band;

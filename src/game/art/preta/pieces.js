@@ -19,8 +19,9 @@ export const LANTERN = Object.freeze({ big: [6, 8], med: [4, 5], small: [3, 4], 
 /**
  * A red paper lantern (S3-preta #1): dark caps, a ribbed vermilion body that glows from its core
  * (emitter pixels: the runtime adds the aggregated light), a short tassel. `torn`: unlit rag (#3).
+ * `dark` (R9, stage band): the same lantern with its flame out: dull paper, no emitter pixels.
  */
-export function lanternBuf(size = 'med', torn = false) {
+export function lanternBuf(size = 'med', torn = false, dark = false) {
   const [rx, ry] = LANTERN[size] ?? LANTERN.med, w = rx * 2 + 1, capH = rx >= 4 ? 2 : 1, tas = rx >= 4 ? 4 : rx >= 3 ? 2 : 0;
   const h = 1 + capH + ry * 2 + 1 + capH + tas, b = new PixelBuf(w, h, MAT.LAMP), cx = rx;
   b.set(cx, 0, R.soot[3], MAT.FIXTURE, 2, 0);
@@ -35,10 +36,11 @@ export function lanternBuf(size = 'med', torn = false) {
     let t = d < 0.38 ? 4 : d < 0.74 ? 3 : 2;
     if (rib && t > 2) t--;
     if (Math.abs(x) === rx || d > 0.93) t = Math.min(t, 2);
+    if (dark) { b.set(cx + x, by + y, t >= 4 ? R.rust[2] : t === 3 ? R.verm[1] : R.rust[1], MAT.PAPER, 3, 0); continue; }
     b.set(cx + x, by + y, R.verm[t], MAT.LAMP, 3, t === 4 ? 255 : t === 3 ? 225 : 170, 0, 0);
   }
   cap(by + bh);
-  for (let k = 0; k < tas; k++) b.set(cx, by + bh + capH + k, at(R.verm, k === tas - 1 ? 1 : 2), torn ? MAT.PAPER : MAT.LAMP, 1, torn ? 0 : 60, 0, 0);
+  for (let k = 0; k < tas; k++) b.set(cx, by + bh + capH + k, at(R.verm, k === tas - 1 ? 1 : 2), torn || dark ? MAT.PAPER : MAT.LAMP, 1, torn || dark ? 0 : 60, 0, 0);
   return b;
 }
 

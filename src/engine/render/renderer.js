@@ -560,6 +560,8 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform1f(pr.u('u_landK'), look.landK); gl.uniform1f(pr.u('u_landDepth'), Math.max(1, look.landDepth));
     gl.uniform1f(pr.u('u_landReach'), Math.max(1, look.landReach)); gl.uniform1f(pr.u('u_landBands'), look.landBands);
     gl.uniform1f(pr.u('u_barSoft'), look.barSoft);
+    gl.uniform1f(pr.u('u_lightK'), look.lightK);
+    gl.uniform1f(pr.u('u_shaftSoftL'), look.shaftSoft);
     const rk = heroRim.on ? /** @type {number} */ (look.heroRimK) : 0;
     gl.uniform4f(pr.u('u_heroRim'), heroRim.r, heroRim.g, heroRim.b, rk);
     gl.uniform2i(pr.u('u_heroRimDir'), heroRim.dx, heroRim.dy);
@@ -606,7 +608,7 @@ export function createRenderer(canvas, opts = {}) {
     const pr = G.P.comp;
     gl.useProgram(pr.p);
     bindTex(pr, 0, 'u_lit', G.litTex); bindTex(pr, 1, 'u_g0', G.g0); bindTex(pr, 2, 'u_g2', G.g2);
-    bindTex(pr, 3, 'u_bloom', /** @type {WebGLTexture} */ (G.bloom[0].up)); skyUniforms(pr, 4);
+    bindTex(pr, 3, 'u_bloom', /** @type {WebGLTexture} */ (G.bloom[0].up)); skyUniforms(pr, 4); bindTex(pr, 5, 'u_mat', G.matTex);
     gl.uniform1i(pr.u('u_th'), TARGET_H); gl.uniform1i(pr.u('u_view'), code);
     gl.uniform1i(pr.u('u_bloomOn'), bloomOn ? 1 : 0); gl.uniform1i(pr.u('u_tick'), tick);
     gl.uniform2iv(pr.u('u_layerCam[0]'), layerCam);
@@ -624,6 +626,8 @@ export function createRenderer(canvas, opts = {}) {
     gl.uniform1f(pr.u('u_fogGrad'), look.fogGrad); gl.uniform1f(pr.u('u_horizon'), look.horizon); gl.uniform1f(pr.u('u_vignette'), look.vignette);
     gl.uniform1f(pr.u('u_shaftOpen'), look.shaftOpen); gl.uniform1f(pr.u('u_shaftWide'), Math.max(1, look.shaftWide));
     gl.uniform1f(pr.u('u_bloomFar'), look.bloomFar);
+    gl.uniform1f(pr.u('u_shaftSoft'), look.shaftSoft); gl.uniform1f(pr.u('u_glowLit'), look.glowLit);
+    if (occ) gl.uniform4i(pr.u('u_occRect'), occ.ox, occ.oy, occ.w, occ.h); else gl.uniform4i(pr.u('u_occRect'), 0, 0, 0, 0);
     // the fog band sits where it would on screen with the camera mid-room, fixed in each layer's world px
     const cMid = Math.max(0, roomH - VIEW_H) / 2;
     for (let l = 0; l < LAYER_COUNT; l++) bandArr[l] = Math.floor(cMid * env.parallax[l][1]) - MARGIN;

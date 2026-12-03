@@ -70,8 +70,8 @@ export const LIGHT_RIGS = Object.freeze({
       // style-preta / blind-ab (LOCK 4.1, 4.4): the pools under the lanterns left the board face at luma 29 (master
       // 63): the floor read as one evenly lit strip. Pools up, so the face reaches the lit soot steps inside them.
       poolK: 1.5,
-      // style-preta / blind-ab: the grate's bar shadows striped the landing patch black and cream ("hazard tape")
-      barSoft: 0.6,
+      // (style-preta / blind-ab "hazard tape": the R4 answer here, barSoft 0.6, is gone. R9: the room sets the soft
+      // shaft itself, src/game/rooms/preta/grid.js PRETA_SHAFT)
     },
     tweak: [
       // LOCK 4.2: one dominant warm source where the action is: the big stall's pool (west screen) and the east
@@ -80,8 +80,8 @@ export const LIGHT_RIGS = Object.freeze({
       { kind: 'pool', near: [1066 / 16, 282 / 16], mul: 1.1, set: { slats: { spacing: -18, duty: 5 / 18, depth: 0.55, phase: 30 } } },
     ],
   },
-  ash_stair: { look: { poolK: 1.4, barSoft: 0.6 } },
-  incense_garden: { look: { poolK: 1.4, barSoft: 0.6 } },
+  ash_stair: { look: { poolK: 1.4 } },        // R9: barSoft moved into the room (PRETA_SHAFT)
+  incense_garden: { look: { poolK: 1.4 } },
 });
 
 /**

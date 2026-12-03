@@ -29,6 +29,7 @@ import { createParticles, PCOL } from '../../../engine/phys/particles.js';
 import { MAT } from '../../../engine/art/materials.js';
 import { LAYER } from '../../../engine/render/layers.js';
 import { R } from './kit.js';
+import { STAGE_BAND } from './stage.js';
 import { lanternBuf, censerBuf, bigCenserBuf, LANTERN } from './pieces.js';
 import { rand01 } from '../../../engine/core/rng.js';
 
@@ -49,6 +50,7 @@ const ROPE_COL = R.soot[2], CHAIN_A = R.iron[1], CHAIN_B = R.iron[2];
  */
 export function createPretaRuntime(ctx) {
   const { renderer, events, room } = ctx, seed = ctx.seed >>> 0;
+  const TIE = STAGE_BAND.on && !!room.def?.stageBand;   // R9: strings hold their authored sag (see the string tethers below)
   const v = createVerlet({ capacity: 1400, sticks: 2800, iterations: 5, gravity: 520, damping: 0.992, seed: seed ^ 0x51ed, wind: { base: 0, gust: 26, scale: 150, speed: 0.011, response: 2.2 } });
   const parts = createParticles({ capacity: 600, seed: seed ^ 0x77a1 });
   const SMOKE = parts.define('incense', { life: [80, 150], speed: [3, 9], angle: -Math.PI / 2, spread: 0.7, gravity: -5, drag: 0.35, wind: 0.9, wander: 7,
@@ -56,11 +58,14 @@ export function createPretaRuntime(ctx) {
   parts.windGust = 14;
 
   // sprites
-  const regs = [], half = new Int32Array(4);
+  const regs = [], regsDark = [], half = new Int32Array(4);
   for (let i = 0; i < SIZE_IDS.length; i++) {
     const buf = lanternBuf(SIZE_IDS[i]);
     regs.push(renderer ? renderer.atlas.add(`preta.lantern|${SIZE_IDS[i]}`, buf, 'static') : { w: buf.w, h: buf.h });
     half[i] = LANTERN[SIZE_IDS[i]][0];
+    if (!TIE) continue;
+    const db = lanternBuf(SIZE_IDS[i], false, true);
+    regsDark.push(renderer ? renderer.atlas.add(`preta.lantern|${SIZE_IDS[i]}|dark`, db, 'static') : { w: db.w, h: db.h });
   }
   const cb = censerBuf();
   const censerReg = renderer ? renderer.atlas.add('preta.censer', cb, 'static') : { w: cb.w, h: cb.h };
@@ -71,9 +76,12 @@ export function createPretaRuntime(ctx) {
   const rope = new Int32Array(MAX_STRINGS * 2);
   // lanterns: point they hang from, their own point, size id
   const lan = new Int32Array(MAX_LANTERNS * 3);
+  // R9: 1 = this lantern's flame is out (it hangs in the stage band or beside a moth's hover spot; see below)
+  const lanDark = new Uint8Array(MAX_LANTERNS);
   // light groups: first lantern, lantern count, radius, shadow flag; intensity
   const grp = new Int32Array(MAX_GROUPS * 4), grpI = new Float32Array(MAX_GROUPS);
   // censers: first chain point, count, pivot x (px * 16), period ticks; amplitude
+  const cenDark = new Uint8Array(MAX_CENSERS);   // R9: 1 = its ember light is out (baked.stageLamps)
   const cen = new Int32Array(MAX_CENSERS * 4), cenA = new Float32Array(MAX_CENSERS), cenX = new Float64Array(MAX_CENSERS), cenY = new Float64Array(MAX_CENSERS);
   let nRope = 0, nLan = 0, nGrp = 0, nCen = 0, lastLights = 0, lastRects = 0, active = true;
   // R5: vents [x, floorY, w, topY] and mirage pools [x0, x1, floorY, true?, near?, burnT, healed?]
@@ -95,6 +103,16 @@ export function createPretaRuntime(ctx) {
       const segs = Math.max(4, Math.round(span / 9)), slack = 1 + (8 / 3) * (sag / span) ** 2;
       const rp = makeRope(v, x0, y0, x1, y1, segs, slack, { pinEnd: true, collide: false });
       rope[nRope * 2] = rp.first; rope[nRope * 2 + 1] = rp.count; nRope++;
+      // R9 (change 4, stage band): the verlet rope does not hold its authored sag. Five iterations stretch a 70-segment
+      // string under its lanterns until, after about 300 ticks, the sky strings hang 80-100 px lower than authored, right
+      // across the street behind the fighters (Lantern Street: lanterns at y 250-279 over a floor at 288). Tethers
+      // (pull-only sticks) from both pinned ends to every rope point, as long as the authored catenary allows, keep each
+      // point from falling below its authored place; the string still swings and lifts in the wind.
+      if (TIE) for (let i = 1; i < segs; i++) {
+        const u = i / segs, ax = x0 + (x1 - x0) * u, ay = y0 + (y1 - y0) * u + sag * 4 * u * (1 - u);
+        v.addStick(rp.first, rp.first + i, Math.hypot(ax - x0, ay - y0) * 1.01, 1, STICK.PULL);
+        v.addStick(rp.first + segs, rp.first + i, Math.hypot(ax - x1, ay - y1) * 1.01, 1, STICK.PULL);
+      }
       const n = m.n ?? 5, first = nLan, sizes = m.sizes ?? null;
       for (let k = 0; k < n && nLan < MAX_LANTERNS; k++) {
         const at = Math.max(1, Math.min(segs - 1, Math.round(((k + 0.5) / n) * segs)));
@@ -133,6 +151,13 @@ export function createPretaRuntime(ctx) {
   }
   // settle before the first frame (fixed tick count, no input: deterministic)
   for (let t = -150; t < 0; t++) stepSim(1 / 60, t);
+  // R9 (change 4, stage band): which lanterns and censer embers are out is decided ONCE at bake time (stage.js
+  // stageLamps, called by dress.js, from the authored positions the string tethers hold), so a floor pool fed only by
+  // lanterns that went out can leave with them. Lanterns and censers are listed in the order this loop meets them.
+  if (TIE) {
+    const out = ctx.baked?.stageLamps;
+    if (out) { for (let l = 0; l < nLan; l++) lanDark[l] = out.lanterns[l] ? 1 : 0; for (let c = 0; c < nCen; c++) cenDark[c] = out.censers[c] ? 1 : 0; }
+  }
 
   const off = events && events.on ? events.on('player:dash', (x, y) => { if (active) v.puff(x + 6, y + 14, 72, 1100, 26); }) : null;
 
@@ -228,16 +253,17 @@ export function createPretaRuntime(ctx) {
         const a = lan[l * 3], p = lan[l * 3 + 1], sz = lan[l * 3 + 2];
         if (X[p] < cx0 || X[p] > cx1) continue;
         seg(r, X[a], Y[a], X[p], Y[p], ROPE_COL, MAT.ROPE, 141);
-        r.sprite(regs[sz], Math.round(X[p]) - half[sz], Math.round(Y[p]), LAYER.PLAY, 150);
+        r.sprite(lanDark[l] ? regsDark[sz] : regs[sz], Math.round(X[p]) - half[sz], Math.round(Y[p]), LAYER.PLAY, 150);
       }
       for (let g = 0; g < nGrp; g++) {
         const a = grp[g * 4], n = grp[g * 4 + 1];
-        let sx = 0, sy = 0;
-        for (let k = a; k < a + n; k++) { const p = lan[k * 3 + 1]; sx += X[p]; sy += Y[p] + 2 + LANTERN[SIZE_IDS[lan[k * 3 + 2]]][1]; }
-        sx /= n; sy /= n;
+        let sx = 0, sy = 0, lit = 0;
+        for (let k = a; k < a + n; k++) { if (lanDark[k]) continue; const p = lan[k * 3 + 1]; sx += X[p]; sy += Y[p] + 2 + LANTERN[SIZE_IDS[lan[k * 3 + 2]]][1]; lit++; }
+        if (!lit) continue;                     // R9: every lantern of this group is out
+        sx /= lit; sy /= lit;
         const rad = grp[g * 4 + 2];
         if (sx + rad < cx0 || sx - rad > cx1) continue;
-        r.light(Math.round(sx), Math.round(sy), LIGHT_Z, rad, LANTERN_LIGHT, grpI[g], 0.07, grp[g * 4 + 3] === 1);
+        r.light(Math.round(sx), Math.round(sy), LIGHT_Z, rad, LANTERN_LIGHT, grpI[g] * (lit / n), 0.07, grp[g * 4 + 3] === 1);
         lastLights++;
       }
       for (let c = 0; c < nCen; c++) {
@@ -247,6 +273,7 @@ export function createPretaRuntime(ctx) {
         const big = cen[c * 4 + 2] === 1;
         if (big) r.sprite(bigCenserReg, Math.round(X[e]) - 10, Math.round(Y[e]) - 1, LAYER.PLAY, 151);
         else r.sprite(censerReg, Math.round(X[e]) - 6, Math.round(Y[e]) - 1, LAYER.PLAY, 151);
+        if (cenDark[c]) continue;
         r.light(Math.round(X[e]), Math.round(Y[e]) + (big ? 9 : 5), 12, big ? 64 : 34, 0xf2662b, big ? 0.8 : 0.55, 0.2, false);
         lastLights++;
       }
@@ -269,6 +296,8 @@ export function createPretaRuntime(ctx) {
       void tick; void player;
     },
     exit() { active = false; if (typeof off === 'function') off(); },
+    /** R9 debug (checks and the stage-band audit, never per tick): every lantern's body box now [x, y, w, h], world px */
+    lanterns: () => Array.from({ length: nLan }, (_, l) => { const p = lan[l * 3 + 1], sz = SIZE_IDS[lan[l * 3 + 2]]; return [Math.round(v.x[p]) - half[lan[l * 3 + 2]], Math.round(v.y[p]), LANTERN[sz][0] * 2 + 1, LANTERN[sz][1] * 2 + 4, lanDark[l]]; }),
     info: () => ({ vents: nVent, pools: nPool, lifted, burns, heals, strings: nRope, lanterns: nLan, lightGroups: nGrp, censers: nCen, verletPoints: v.points, particles: parts.count, lights: lastLights, rects: lastRects }),
   };
   return rt;

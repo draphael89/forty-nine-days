@@ -9,7 +9,7 @@
 // heals 5 to a hero standing still in Stillness. DOM-free. Owner: PRETA BOSS + ROOMS builder (R5).
 
 import { PRETA_HOOKS, PARALLAX } from '../../art/preta/index.js';
-import { grid, d, far, lx } from './grid.js';
+import { grid, d, far, lx, PRETA_SHAFT, PRETA_WARM } from './grid.js';
 
 const W = 48, H = 23, FLOOR = 18 * 16, CAM2 = 128;   // the camera travels 128 px (48 tiles = 768 px)
 const g = grid(W, H);
@@ -31,6 +31,7 @@ export default {
   },
   tiles: g.rows(),
   hooks: PRETA_HOOKS,
+  stageBand: { lift: -0.04 },   // R9 (change 4): the stage band behind the actors (art/preta/stage.js); lift: tuned so the hero sits near 2.1 : 1
   fgTop: 30,
   markers: [
     { type: 'spawn', id: 'start', x: 3.5, y: 18 },
@@ -113,6 +114,6 @@ export default {
     voidColor: '#1a2326', fogColor: '#2b3a3d', fogAmt: [0, 0, 0, 0, 0, 0, 0, 0], fgColor: '#0e0b0a',
     parallax: PARALLAX.map((p) => [...p]),
     sun: { angle: 256, color: '#9fb3ab', intensity: 1.2 },
-    look: { sat: [1, 1, 1], dustK: 0.22 },
+    look: { sat: [1, 1, 1], dustK: 0.22, ...PRETA_SHAFT, ...PRETA_WARM },
   },
 };

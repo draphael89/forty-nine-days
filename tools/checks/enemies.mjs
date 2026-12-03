@@ -481,6 +481,36 @@ function iou(buf, rect) {
   gate('art-r4-reads', ok, slab < 0.45, d.join('; '), 'a wind-up with the whole abacus filled magenta measured under 45%');
 }
 
+// ---- R9: the Preta figures' pale rim --------------------------------------------------------------
+{
+  const { RIM_PALE } = await import('../../src/game/enemies/art/props.js');
+  const { HALO } = await import('../../src/game/enemies/art/frames.js');
+  const col = (buf, i) => (buf.color[i * 4] << 16) | (buf.color[i * 4 + 1] << 8) | buf.color[i * 4 + 2];
+  const d = []; let ok = true; const want = (c, m) => { if (!c) { ok = false; d.push('FAILED ' + m); } };
+  // the rim: on the lit side and top of every Preta enemy's idle frame, never under it, never emissive, and the elite
+  // halo still covers it (the halo skips ACTOR_EMISSIVE outline pixels, so the rim must not be one)
+  let fullUnder = 0;
+  for (const type of ['needle_neck', 'lantern_moth', 'bone_broker']) {
+    const set = getFrameSet(type), f = set.clips.idle.frames[0], cr = f.cr, el = frameVariant(set, f, 'elite');
+    let rim = 0, out = 0, under = 0, emis = 0, halo = 0;
+    for (let i = 0; i < cr.w * cr.h; i++) {
+      if (cr.tag[i] !== 255) continue; out++;
+      if (col(el, i) === HALO) halo++;
+      { const x = i % cr.w, y = (i / cr.w) | 0, b = (xx, yy) => xx >= 0 && yy >= 0 && xx < cr.w && yy < cr.h && cr.tag[yy * cr.w + xx] && cr.tag[yy * cr.w + xx] !== 255; if (!b(x + 1, y) && !b(x, y + 1)) fullUnder++; }   // control: a whole-contour rim
+      if (col(cr.buf, i) !== RIM_PALE) continue; rim++;
+      if (cr.buf.data[i * 4 + 1] > 0) emis++;
+      const x = i % cr.w, y = (i / cr.w) | 0, body = (xx, yy) => xx >= 0 && yy >= 0 && xx < cr.w && yy < cr.h && cr.tag[yy * cr.w + xx] && cr.tag[yy * cr.w + xx] !== 255;
+      if (!body(x + 1, y) && !body(x, y + 1)) under++;
+    }
+    want(rim >= 0.3 * out && rim <= 0.75 * out, `${type}: pale rim on ${rim} of ${out} outline px (lit side and top, not the whole contour)`);
+    want(under === 0 && emis === 0, `${type}: ${under} rim px off the lit side, ${emis} emissive`);
+    want(halo === out, `${type}: elite halo on ${halo} of ${out} outline px`);
+    d.push(`${type} rim ${rim}/${out} outline px, halo ${halo}/${out}`);
+  }
+  // controls: a rim round the whole contour must show pixels off the lit side
+  gate('r9-preta-rim', ok, fullUnder === 0, d.join('; '), `a whole-contour rim showed ${fullUnder} px off the lit side`);
+}
+
 // ---- sheets -----------------------------------------------------------------------------------------
 if (process.argv.includes('--sheets')) {
   const i = process.argv.indexOf('--sheets'), OUT = process.argv[i + 1] && !process.argv[i + 1].startsWith('--') ? process.argv[i + 1] : join(ROOT, 'out', 'enemies');

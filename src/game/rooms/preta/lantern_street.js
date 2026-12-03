@@ -17,7 +17,7 @@
 // mood framing gets its own screen. Logged in docs/CHANGELOG.md for the lead.
 
 import { PRETA_HOOKS, PARALLAX } from '../../art/preta/index.js';
-import { grid, d, far, lx } from './grid.js';
+import { grid, d, far, lx, PRETA_SHAFT, PRETA_WARM } from './grid.js';
 
 const W = 80, H = 23, FLOOR = 18 * 16;      // boardwalk top, world y 288
 const WEST = 0, EAST = 640;                  // the two mood-shot cameras
@@ -48,6 +48,7 @@ export default {
   },
   tiles: g.rows(),
   hooks: PRETA_HOOKS,
+  stageBand: { lift: 0 },   // R9 (change 4): the stage band behind the actors (art/preta/stage.js); lift: tuned so the hero sits near 2.1 : 1
   fgTop: 26,
   markers: [
     { type: 'spawn', id: 'start', x: 3.5, y: 18 },
@@ -156,8 +157,9 @@ export default {
     d('niche', 1182, 34, { cols: 4, rows: 4 }),
     d('pier', 1182, 149, { w: 98, h: 9, base: 2 }),
     d('gate', 1204, FLOOR, { w: 70, h: 124, posts: [1204, 1267], th: 16, over: 12 }),
-    d('lantern', 1222, 190, { len: 9, size: 'big', radius: 110, intensity: 1.1 }),
-    d('lantern', 1258, 186, { len: 6, size: 'med', radius: 70, intensity: 0.5 }),
+    // R9: keepLit: the exit's lantern pair stays lit whatever the stage band and moth rules say (art/preta/stage.js)
+    d('lantern', 1222, 190, { len: 9, size: 'big', radius: 110, intensity: 1.1, keepLit: true }),
+    d('lantern', 1258, 186, { len: 6, size: 'med', radius: 70, intensity: 0.5, keepLit: true }),
     d('jars', 1186, FLOOR, { n: 2 }),
     d('ash', 760, FLOOR, { w: 76, h: 5 }),
     d('wisp', 660, 262, { len: 110, dir: 1, amp: 8, rise: 14 }),
@@ -195,6 +197,6 @@ export default {
     sun: { angle: 250, color: '#9fb3ab', intensity: 1.25 },
     // R4-fix: the far planes are painted at final palette values, so the far saturation squash is off (it pushed
     // teal 0 onto the blue-violet #22242c); shaft dust at half strength so a mote never snaps to #ffffff (LOCK 3.5)
-    look: { sat: [1, 1, 1], dustK: 0.22 },
+    look: { sat: [1, 1, 1], dustK: 0.22, ...PRETA_SHAFT, ...PRETA_WARM },
   },
 };
