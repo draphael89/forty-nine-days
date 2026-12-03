@@ -24,7 +24,7 @@ The audit listed four parts under change 1:
 |---|---|
 | Soft shaft and landing | **Shipped.** Both judges, 5 of 5 frames. |
 | Emitters light their neighbours | **Shipped in the paint pass, warm glow only.** The first form (with a 1.5x light multiplier) split the judges and failed two gates. |
-| Lantern paint de-lit, far planes darker | **Not done.** Blocked; see "The paint pass". |
+| Lantern paint de-lit, far planes darker | **Not done.** Blocked for the stone, other materials untested; see "The paint pass". |
 | Hero freed from the light clamp | **Not shipped.** Not visible at this size in a blind pair; the hero-ink gate also forbids it. It belongs with the hero repaint (change 2). |
 
 ## Verdicts
@@ -140,6 +140,8 @@ correction).
 
 ## The paint pass that followed
 
+(`ART.md`, `targets.md` and the audit's other files that this note points at are still uncommitted.)
+
 Asked for: take the baked light out of the Lantern paint and set the far planes darker. **Neither shipped.** What was
 tried instead was three settings, one finding, and one of the three adopted. Kits and keys: `out/r9c/judge/`.
 
@@ -163,9 +165,23 @@ stone to `#ffffff` and into the reserved soul-cyan (`run-reserved` failed).
 
 Checks on it: the tree draws the judged frames byte for byte; enemy and hero outline contrast (the round-9 oracle's
 measure, `contrast.py`, one frame per room at tick 80) is unchanged to within 0.008; pixels changing per tick while
-standing rise from a median 1.55 % to 1.74 % because the lanterns swing; panning is unchanged. The same measure shows
+standing rise from a median 1.55 % to 1.74 %, probably because the lanterns swing (not tested); panning is unchanged. The same measure shows
 the soft shaft had already raised the needle-neck's outline separation in Lantern Street from 0.13 (17 % lost) to 0.185
 (11 % lost) at that frame.
+
+Three more, after the commit:
+
+- **Rings on stone.** 3x crops of Ash Stair stone beside the lanterns, with and without the emitter light, show the same
+  contours: it neither adds rings there nor removes them. Its visible changes are on wood, shelves and the lamps' near
+  surrounds.
+- **Mother's Larder.** At the judged position, in front of the belly, hero outline separation is 0.233 both ways (7 %
+  lost without, 8 % with), so the room keeps it.
+- **Wrath magenta (LOCK 3.4).** The warm test would let part of a magenta glow through, and the colour gates count only
+  cyan and white. Measured on the five judged frames and a bone broker's wind-up: of the 3,805 to 26,933 pixels the
+  setting changes per frame, none changes into the magenta hue.
+
+One more reason for low confidence: on the Incense Garden pair, where the two frames have the same shaft, the Gemini
+judge faulted one side for "diagonal pinstripes".
 
 ### The finding: the palette cannot carry warm light on cool stone
 
@@ -178,8 +194,9 @@ The rings are made by the snap, at today's light levels too. Lit stone wants col
 (`#5e4b31`), with a hard contour between. A mean-error number does not see it (0.020 OKLab on that block), which is why
 the audit wrongly cleared the snap.
 
-This is why de-lighting the paint is blocked. Taking the painted warmth out would hand the room's warmth to the light
-path, and the light path draws it as rings. The pre-lit steps in the paint exist to avoid exactly that. Two or three
+This is why de-lighting the **stone** is blocked. Taking its painted warmth out would hand the warmth to the light
+path, and the light path draws it as rings. I have shown this for stone only. Wood, cloth and bone were not tested, and
+the wood ramp was built to take lantern colour, so a de-lit pass on the stalls may well work. The pre-lit steps in the paint exist to avoid exactly that. Two or three
 warm-grey steps between the smoke teals and the lamplit browns in the preta ramps would be the prerequisite. That is a
 `DESIGN_LOCK.json` change and David's decision.
 

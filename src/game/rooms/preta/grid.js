@@ -45,6 +45,6 @@ export const PRETA_SHAFT = Object.freeze({ shaftSoft: 1, shaftBands: 0, landBand
  * four rooms, both left/right orders: LOW TO MEDIUM confidence. A Gemini judge chose it in 4 and saw no consistent
  * difference in 1 (70-90 %); it had no identical-pair control. A Claude judge chose it in 2 (55-65 %) and could not
  * tell in 3. Neither chose the frame without it in any room. Enemy and hero outline contrast do not change; pixels
- * changing per tick while standing rise from 1.55 % to 1.74 % (the lanterns swing).
+ * changing per tick while standing rise from 1.55 % to 1.74 % (probably the swinging lanterns; not tested).
  */
 export const PRETA_WARM = Object.freeze({ glowLit: 2 });
