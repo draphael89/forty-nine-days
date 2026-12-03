@@ -1,7 +1,8 @@
 # R10 (lead): make the kill a kill, and stop the coins from punishing it
 
-Change 1 of the round-9 oracle report (`docs/reviews/round-9/ORACLE.md`, sections 5.1 and 6). Nothing else from that
-report. No sound changes, no new poses, no art files.
+Change 1 of the round-9 oracle report, sections 5.1 and 6. Nothing else from that report. No sound changes, no new
+poses, no art files. The report and its measuring tools are not on `main`: they are `docs/reviews/round-9/ORACLE.md` and
+`docs/reviews/round-9/tools/` on branch `claude/magical-torvalds-088183` (pull request 5).
 
 Really for: you know each kill without looking at a health bar, and you step toward the next enemy by choice.
 
@@ -18,15 +19,18 @@ the same on both renderers).
 | Stop on the light kill (R1, tick 425) | 3 | 6 | 6 |
 | Control: stop on the two non-killing light hits before it (367, 380) | 3, 3 | 3 | 3, 3 |
 | Stop on the triple kill (R9, tick 2763) | 3 (trauma 0.18) | 12 | 12 (trauma 0.7) |
-| Ticks the dying body's pixels sit inside the hero's body box (R1) | 14 (report: "about 17") | 0 | 0 |
-| Ticks any hero pixel, pole included, covers a body pixel (R1) | 24 | not set | 4 (the first four ticks of the flight) |
+| Ticks the hero sprite overlaps the dying body (R1) | 24 (report: "about 17") | 0 | **4: missed** |
+| Ticks the dying body is inside the hero's 12 x 28 body box (R1) | 14 | not a stated target | 0 |
 | Corpse distance from where it died (R1) | 7 px (report: "about 10") | 35 to 45 px | 43 px, with a 9 px hop |
 | The hero is burned by a false coin after that kill (R1, R9) | tick 454; tick 2802 | not at all | neither happens |
 
 How the overlap rows were measured: a probe added to two scratch copies (main and this branch, identical patch, not
-committed) counted, each loop tick, the opaque pixels of the dying body's current frame that fall inside the hero's
-12 x 28 body, and those that fall on an opaque pixel of the hero's sprite. The window runs from the kill to the first
-tick the R1 script walks him forward (453 before, 456 after).
+committed) counted, each loop tick, the opaque pixels of the dying body's current frame that fall on an opaque pixel of
+the hero's sprite, and those that fall inside his body box. The window runs from the kill to the first tick the R1
+script walks him forward (453 before, 456 after).
+
+The four ticks left are 432 to 435, the first four after the kill's stop: the killing swing is still out (active, then
+recovery) and the body is only starting to fly. They share 42, 24, 13 and 1 pixels, none of them inside his body box.
 
 R14 per seed (7, 11, 23, 101): hurts 4, 9, 9, 3 before and 0, 0, 0, 0 after; true coins 18, 30, 22, 24 before and
 17, 21, 21, 35 after (burns used to knock him back, which moved the later spawns and so their drops).
@@ -109,6 +113,8 @@ outside it.
 
 Gates on this change: `node tools/check.mjs` all 28 check files pass; `node tools/determinism.mjs --query
 "scene=room&room=lantern_street&save=0&mute=1"` passes (10 checkpoints x 3 views over two boots; the other seed differs).
+That script never attacks, so the fights were compared too: R1 and R9, each recorded twice from the final code, match
+on every recorded tick (1700 and 780: hero, enemies, feel, combat counters).
 
 ## Not done / known
 
@@ -122,6 +128,8 @@ Gates on this change: `node tools/check.mjs` all 28 check files pass; `node tool
 - The Lotus Penitent's last bloom takes the tier stop on the lethal blow, then 3 more, the throw and the burst when it
   actually dies.
 - A false coin under a hero who never moves never burns him.
+- The `verify-forty-nine-days` skill's recipes were written before this and were not re-run. Its walk onto the reward
+  light (`features/run-day.md`) can now meet a false coin, and its fight numbers may move.
 - R9 is a bot run: it is the same fight up to the triple kill, and differs after it because the longer stops shift the
   bot's rhythm.
 - The report's change 1 also suggests the coin burn become a sting (2-tick stop, no knockback). Left as it was, as asked.
