@@ -10,7 +10,7 @@
 // tiles wide (ROOM_RULES.minW). 40 x 23 here; logged in docs/CHANGELOG.md for the lead.
 
 import { PRETA_HOOKS, PARALLAX } from '../../art/preta/index.js';
-import { grid, d, far } from './grid.js';
+import { grid, d, far, PRETA_SHAFT } from './grid.js';
 
 const W = 40, H = 23, FLOOR = 18 * 16;
 const g = grid(W, H);
@@ -97,6 +97,6 @@ export default {
     sun: { angle: 258, color: '#9fb3ab', intensity: 1.15 },
     // R4-fix: the far planes are painted at final palette values, so the far saturation squash is off (it pushed
     // teal 0 onto the blue-violet #22242c); shaft dust at half strength so a mote never snaps to #ffffff (LOCK 3.5)
-    look: { sat: [1, 1, 1], dustK: 0.22 },
+    look: { sat: [1, 1, 1], dustK: 0.22, ...PRETA_SHAFT },
   },
 };

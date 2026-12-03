@@ -1,0 +1,114 @@
+# Round 9: the first cut of "let light make the picture", on the Hungry Lanterns
+
+2026-12-02, after `ART.md`. This is change 1 from that report, built for the eight Lantern-realm rooms only. Every
+look setting was decided by blind comparison of the same frame, then put through the gates. The judges' answers and
+the keys are in `out/r9b/judge/` (gitignored).
+
+![before and after](img/build/lantern-rooms-before-after.png)
+*Five frames of four rooms. Left: before. Right: what ships now.*
+
+![the other four rooms](img/build/other-four-rooms-after.png)
+*The four rooms that were not separately judged, after.*
+
+## What shipped
+
+**The grate shafts are soft beams.** In the air, and where they land, the sun is read through a 25 px average across
+the beam, so a grate's bars no longer cut the light into stripes. The beam is drawn smooth and the palette snap
+dithers it. The landing is one patch. All eight Lantern rooms.
+
+That is one of the four parts the audit listed under change 1. The other three did not ship:
+
+| Part | Outcome |
+|---|---|
+| Soft shaft and landing | **Shipped.** Both judges, 5 of 5 frames. |
+| Emitters light their neighbours ("warm pools") | **Built, judged, not shipped.** The judges split, and it failed two gates (below). The settings stay in the engine, off. |
+| Lantern paint de-lit, far planes darker | **Not done.** The two settings-only substitutes I tried (lower ambient with focused falloff; fog on the far planes) could not be told from the baseline and made artefacts. It needs paint. |
+| Hero freed from the light clamp | **Not shipped.** Not visible at this size in a blind pair; the hero-ink gate also forbids it. It belongs with the hero repaint (change 2). |
+
+## Verdicts
+
+Same frame both sides, both left/right orders, pairs under random names; a result counts only when both orders agree.
+"Flip" means the judge chose the same side whichever picture was on it. The Claude judges did that on identical control
+pairs too (at 55 to 70 %), so a Claude flip means "no visible difference", not a vote.
+
+| Change (against) | Frames | Claude judge | Gemini judge | Decision |
+|---|---|---|---|---|
+| **Soft shaft, final values** (striped shaft) | 5 | **5 of 5**, 55 to 75 % | **5 of 5**, 85 to 92 % | Shipped. High confidence. |
+| Warm pools: `glowLit 2` + `lightK 1.5` (soft shaft alone) | 5 | flip in 4; **against** in Mother's Larder, 65 % | **for**, 5 of 5, 90 to 94 % | Not shipped: no agreement, and two gate failures. |
+| Emitter light alone, `glowLit 2` (baseline) | 5 | flip in 3, "same" in 1, weak yes in 1 | not sent | Not enough alone. |
+| Pools by `falloff 1`, `lightK 1.8`, `ambientK 0.75` (baseline) | 3 | flip in 3; notes ring artefacts on the floor and crushed stall interiors | not sent | Dropped. |
+| Far planes dimmed by fog (baseline) | 3 | flip in 3; notes dither speckle in the far haze | not sent | Dropped. The far planes are painted on exact palette steps; fog knocks them off. |
+| Hero light clamp off, `heroHi 0` (baseline) | 3 | flip in 3 | not sent | Dropped. |
+| Beam strength 0.85 / 1.6 against 1.3 / 3.0 (inside an earlier five-setting look) | 2 | split, 60 to 70 % | calmer, 85 to 90 % | Calmer. |
+| First soft shaft, 0.85 / 1.3 (striped shaft) | 5 | 5 of 5, 70 to 85 % | 2 of 5; **against** in 3 rooms, 75 to 85 % | Rejected; see below. |
+| An earlier five-setting look in whole (baseline) | 5 | 5 of 5, 75 to 85 % | 5 of 5, 80 to 95 % | Not shipped as a whole: three of its five settings had no verdict of their own. |
+
+## What the second judge caught
+
+The first soft shaft won every room with the Claude judge and lost three rooms with the Gemini judge, for two reasons
+it named and I confirmed:
+
+![edge bug](img/build/edge-bug.png)
+
+- **A pale bar of light down the room's right edge.** The occluder map's outermost columns are open to the sky outside
+  the room's shell, and the wide average smeared that sliver into a 12 px band. Fixed: the soft shaft fades out over
+  the map's last 28 px, in the air and on receivers.
+- **Bleached props where the beam lands.** At 0.85 / 1.3 the fountain and the Larder's pots went to white; the
+  reserved-colour gate then found 4 px of `#ffffff` in Incense Garden. Fixed by the calmer strength, 0.7 / 0.9.
+
+After both fixes the same judge chose the soft shaft in all five frames.
+
+## What the gates caught
+
+![warm pools](img/build/not-adopted.png)
+*Top: Lantern Street with the soft shaft alone (shipped) and with warm pools added (not shipped). Bottom: the same in
+Mother's Larder, where one judge said the brighter core washes the hero.*
+
+With warm pools switched on in seven rooms, `node tools/check.mjs` failed twice:
+
+- `run-reserved`: the reward orbs take the 1.5x light too. The wind orb in Ash Stair reached 621 px of `#ffffff`
+  and the water orb in Mirage Fountain Court put 99 px into the reserved soul-cyan band (LOCK 3.5, 3.2).
+- `hero-ink`: the emitter light is added after the hero's clamp, so the cloak's median rose from the ink steps to
+  luma 40 (LOCK 6.4).
+
+With the judges split as well, warm pools came out. The hero is now excluded from the emitter-light term, so the
+setting is safe to try again; the orbs need their own answer (a light multiplier that skips them, or dimmer orbs)
+before `lightK` can go above 1.
+
+## Against the audit's own target
+
+`targets.md`, target A, on Lantern Street west (same moment, HUD off):
+
+| | corr(albedo, final) | mean luma change from light | luma p5 / p50 / p95 |
+|---|---|---|---|
+| Before | 0.824 | 10.0 | 12 / 44 / 103 |
+| After | 0.770 | 12.3 | 12 / 44 / 116 |
+| Target | 0.75 or less | 25 or more | |
+| The fal paint-over (t1) | 0.630 | 18.4 | 11 / 38 / 103 |
+
+**Missed.** The beam is fixed; the frame is still mostly its paint. Closing the rest needs what the audit said it
+would: the Lantern painters de-lit (painted halos and pre-lit faces removed, far planes a step darker in paint) and
+form normals on the big props. Those are paint passes, not settings.
+
+## What is in the code
+
+- `src/engine/render/look.js`: three settings, all off by default: `shaftSoft` (used by the Lantern rooms),
+  `glowLit` and `lightK` (used by no room; each carries what round 9 found).
+- `src/engine/render/shaders.js`: `sunVisSoft` and `sunLandSoft` (the wide averages), the rim fade, the emitter-light
+  term in the composite (skipped on bright pixels and on the hero), `u_lightK` in the light pass.
+- `src/engine/render/renderer.js`: the uniforms.
+- `src/game/rooms/preta/grid.js`: `PRETA_SHAFT`, with its verdict beside it, spread into each room's `env.look`.
+- `src/game/scenes/light_rig.js`: the three round-4 `barSoft: 0.6` corrections are gone (the rooms set it themselves
+  now; the rig may only shrink).
+
+Every other room renders as before: Foundry Floor is byte-identical to its capture from before the build, and Lantern
+Street with the old values in the URL is byte-identical to its old frame. To see the old look in a Lantern room, add
+`shaftsoft=0&shaftbands=3&landbands=3&barsoft=0.6&shaftk=0.35&landk=0.9&shaftnoise=0.4` to the URL.
+
+## Known costs, and what was not checked
+
+- The soft beam veils what is behind it: both judges noted the pagoda inside the beam going pale and the background
+  skull pillar losing contrast.
+- Mirage Fountain Court, Bone Market, the Light Shrine and the Mask Hall were looked at, not judged.
+- All frames are SwiftShader. Nothing here was seen on a real GPU or in motion.
+- The hub, the other realms and the other bosses are untouched.

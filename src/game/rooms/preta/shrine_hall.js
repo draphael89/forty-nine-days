@@ -10,7 +10,7 @@
 // vault; the far haze shows only through two tall arches. DOM-free. Owner: PRETA BOSS + ROOMS builder (R5).
 
 import { PRETA_HOOKS, PARALLAX } from '../../art/preta/index.js';
-import { grid, d, far } from './grid.js';
+import { grid, d, far, PRETA_SHAFT } from './grid.js';
 
 const W = 40, H = 23, FLOOR = 18 * 16;
 const g = grid(W, H);
@@ -85,7 +85,7 @@ function hall(id, kind, trigger, mask) {
       voidColor: '#1a2326', fogColor: '#2b3a3d', fogAmt: [0, 0, 0, 0, 0, 0, 0, 0], fgColor: '#0e0b0a',
       parallax: PARALLAX.map((p) => [...p]),
       sun: { angle: 262, color: '#9fb3ab', intensity: 1.3 },
-      look: { sat: [1, 1, 1], dustK: 0.22 },
+      look: { sat: [1, 1, 1], dustK: 0.22, ...PRETA_SHAFT },
     },
   };
 }

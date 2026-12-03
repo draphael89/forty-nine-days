@@ -23,6 +23,10 @@ export const LOOK_DEFAULTS = Object.freeze({
   falloff: 0,           // 0 'even' (1-d²/r²)², 1 'focused' (1-d/r)²
   bounceK: 0.3,         // R3 FIXER (review F5): intensity share of a torch's ground-bounce light (bake.js); no verdict
   poolK: 1.0,           // R4-fix: intensity multiplier on kind 'pool' lights (the floor pool under a lantern); no verdict
+  lightK: 1.0,          // R9: multiplier on every point light's contribution in the light pass (pools, lanterns, the heart).
+                        // No room uses it (no blind verdict yet for a default). Tried at 1.5 with glowLit 2 on the Lantern
+                        // rooms: one judge for, one saw nothing, and the gates failed (reward orbs reached #ffffff and
+                        // the soul-cyan band): docs/reviews/round-9/LIGHT-BUILD.md
   // -- the hero's own pixels (R4-fix, LOCK 6.4; instances tagged IF.HERO; no blind verdict yet) --
   heroLo: 0.75,         // least light (max channel) the hero's PALE paint takes: the bone mask survives a dark room
   heroHi: 0.36,         // most light the hero's DARK paint takes: the ink cloak snaps to hero_ink steps 0-1 under any
@@ -47,6 +51,14 @@ export const LOOK_DEFAULTS = Object.freeze({
   shaftK: 0.35,         // god-ray strength in air pixels
   shaftBands: 3,        // shafts posterised to this many flat levels (Emberwick ships 3)
   shaftNoise: 0.4,      // share of the shaft modulated by slow drifting density noise
+  shaftSoft: 0,         // R9 (round-9 art audit): share of the air shaft read through a 25 px wide average across the beam,
+                        // so a grate's bars blur out in the air and the beam's edges are soft. 0 = the hard-edged shaft
+                        // (default until a room opts in; no blind verdict yet)
+  glowLit: 0,           // R9: emitter light. The bloom field (every glowing or bright pixel, blurred wide) lights the
+                        // ALBEDO of play-side pixels (layers 3-6) by this much, so a painted lamp warms the wood, shelf
+                        // and floor beside it without a light of its own; bright pixels and the hero take none.
+                        // 0 = off (default; no blind verdict yet). No room uses it: at 2, alone, a blind judge could not
+                        // tell it from the baseline (round 9, LIGHT-BUILD.md)
   shaftOpen: 1.0,       // R4: shaft + dust strength under OPEN sky (no occluder within shaftWide px across the beam);
                         // 1 = shafts everywhere the sun reaches, 0 = only real beams (a moonlit court keeps a clean sky)
   shaftWide: 32,        // R4: px across the beam searched for a shadow edge when shaftOpen < 1

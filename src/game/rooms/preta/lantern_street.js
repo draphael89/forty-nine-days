@@ -17,7 +17,7 @@
 // mood framing gets its own screen. Logged in docs/CHANGELOG.md for the lead.
 
 import { PRETA_HOOKS, PARALLAX } from '../../art/preta/index.js';
-import { grid, d, far, lx } from './grid.js';
+import { grid, d, far, lx, PRETA_SHAFT } from './grid.js';
 
 const W = 80, H = 23, FLOOR = 18 * 16;      // boardwalk top, world y 288
 const WEST = 0, EAST = 640;                  // the two mood-shot cameras
@@ -195,6 +195,6 @@ export default {
     sun: { angle: 250, color: '#9fb3ab', intensity: 1.25 },
     // R4-fix: the far planes are painted at final palette values, so the far saturation squash is off (it pushed
     // teal 0 onto the blue-violet #22242c); shaft dust at half strength so a mote never snaps to #ffffff (LOCK 3.5)
-    look: { sat: [1, 1, 1], dustK: 0.22 },
+    look: { sat: [1, 1, 1], dustK: 0.22, ...PRETA_SHAFT },
   },
 };

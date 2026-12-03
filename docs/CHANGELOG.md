@@ -1197,3 +1197,9 @@ One entry per agent task, newest at the bottom. Format:
 - Files: src/game/combat/weapons.js, src/game/player/{combat,tuning}.js, src/game/enemies/{enemy,data}.js, src/game/fx/{fx,paint}.js, src/game/scenes/play.js, tools/checks/juggle.mjs, docs/reviews/round-8/
 - What: see docs/reviews/round-8/JUGGLE.md.
 - Gates: node tools/check.mjs 27/27 (new: juggle.mjs, in the real game, with a plain-hit control); determinism in Lantern Street.
+
+## R9 · art audit follow-up · soft grate shafts in the Hungry Lanterns
+- Files: src/engine/render/{look,shaders,renderer}.js, src/game/rooms/preta/{grid,lantern_street,ash_stair,incense_garden,mirage_fountain_court,bone_market,shrine_hall,mothers_larder}.js, src/game/scenes/light_rig.js, docs/reviews/round-9/LIGHT-BUILD.md (+ img/build)
+- What: the eight preta rooms' grate shafts are soft beams with one landing patch instead of stripes (look.shaftSoft; PRETA_SHAFT in rooms/preta/grid.js). Two more look settings exist and are used by no room (glowLit, lightK). Every other room renders as before. See docs/reviews/round-9/LIGHT-BUILD.md for the blind verdicts and what was rejected.
+- Gates: node tools/check.mjs 27/27 (372 checks); determinism in Lantern Street. Blind A/B, both orders, 5 frames: soft shaft 5 of 5 with a Claude judge and 5 of 5 with a Gemini judge.
+- Notes: hero.mjs, enemies.mjs and deva_foes.mjs read the full-size sheets in refs/locked/*.png, which are gitignored: in a fresh worktree they fail until those files are copied or linked from the main checkout. Warm pools (glowLit 2 + lightK 1.5) failed run-reserved (reward orbs reach #ffffff and the soul-cyan band) and hero-ink; do not raise lightK in a room with a reward orb until the orbs are exempt.

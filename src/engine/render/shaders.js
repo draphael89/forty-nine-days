@@ -204,6 +204,37 @@ float sunVisWide(vec2 wc, bool solid) {
   for (int k = -2; k <= 2; k++) acc += soakVis(t - skyHit(c + k * 4), solid, u_sunSoak);
   return acc / 5.0;
 }
+// R9: the air shaft's own visibility, averaged over nine columns 3 px apart (25 px across the beam): thin bars far
+// above leave no stripes in the air and the beam's sides fall off over ~12 px. Unquantised; the snap dithers it.
+// (columns past the map's edge reuse the edge column: skyHit calls them open sky, which drew a pale bar down the room's side)
+float skyHitIn(int c) { return skyHit(clamp(c, 0, u_skyCols - 1)); }
+float sunVisSoft(vec2 wc) {
+  if (u_skyOn == 0) return 1.0;
+  vec2 d = u_skyBasis.xy, uu = vec2(-d.y, d.x);
+  float s = dot(wc, uu) - u_skyBasis.z, t = dot(wc, d);
+  int c = int(floor(s));
+  float acc = 0.0;
+  for (int k = -4; k <= 4; k++) acc += soakVis(t - skyHitIn(c + k * 3), false, 0.0);
+  return acc / 9.0;
+}
+// R9: what a RECEIVER takes from the soft shaft, averaged over the same nine columns: x = sun visibility (bar
+// shadows blur into one band), y = the landing patch (the per-column patch of sunDepth, so a thin bar's shadow no
+// longer cuts the patch into stripes). solid: the pixel is an occluder (glows landDepth px in); else wall / actor.
+vec2 sunLandSoft(vec2 wc, bool solid, float landDepth, float landReach) {
+  if (u_skyOn == 0) return vec2(1.0, 0.0);
+  vec2 d = u_skyBasis.xy, uu = vec2(-d.y, d.x);
+  float s = dot(wc, uu) - u_skyBasis.z, t = dot(wc, d);
+  int c = int(floor(s));
+  float v = 0.0, land = 0.0;
+  for (int k = -4; k <= 4; k++) {
+    float hit = skyHitIn(c + k * 3);
+    float dp = hit > 1e8 ? -1e9 : t - hit;
+    v += soakVis(dp, solid, u_sunSoak);
+    if (hit < 1e8) land += solid ? (dp > -2.0 ? 1.0 - clamp((dp - u_skin) / landDepth, 0.0, 1.0) : 0.0)
+                                 : (dp <= u_skin ? 1.0 - clamp(-dp / landReach, 0.0, 1.0) : 0.0);
+  }
+  return vec2(v, land) / 9.0;
+}
 // signed px past the beam's first occluder at wc: < 0 still in the beam, 0 at the hit, > 0 behind it
 // (nearest hit of the 3 columns, like sunVis; -1e9 when the beam never lands)
 float sunDepth(vec2 wc) {
@@ -263,7 +294,7 @@ uniform ivec4 u_occRect;
 uniform vec3 u_ambient, u_void, u_sunCol, u_shaftCol;
 uniform vec4 u_sun;          // to-light x, y (y down), z, on
 uniform float u_emissive, u_shoulder, u_store, u_wrap, u_backZ, u_farAmbient, u_rimK, u_specK, u_penumbra, u_sunFar, u_falloff, u_soak;
-uniform float u_landK, u_landDepth, u_landReach, u_landBands, u_barSoft;
+uniform float u_landK, u_landDepth, u_landReach, u_landBands, u_barSoft, u_lightK, u_shaftSoftL;
 out vec4 o;
 ${SUNVIS}
 const int OCCLUDER = 1, RECEIVES = 2, UNLIT = 8, FOLIAGE = 16, METAL = 32, MOTE = 64, EMITTER = 128;
@@ -363,6 +394,10 @@ void main() {
     if (u_sun.w > 0.5) {
       sunV = receives ? sunVis(wc, solid) : 1.0;
       if (u_barSoft > 0.0 && receives) sunV = mix(sunV, sunVisWide(wc, solid), u_barSoft);
+      float rimX = min(wc.x - float(u_occRect.x), float(u_occRect.x + u_occRect.z) - wc.x);
+      bool softOn = u_shaftSoftL > 0.0 && receives && rimX > 28.0;   // not at the map's rim (open to the outside sky)
+      vec2 soft = softOn ? sunLandSoft(wc, solid, u_landDepth, u_landReach) : vec2(sunV, 0.0);
+      if (softOn) sunV = mix(sunV, soft.x, u_shaftSoftL);
       vec3 l = u_sun.xyz;
       float ndl = mote ? 1.0 : wrapAll ? 0.5 + 0.5 * dot(N, l) : max((dot(N, l) + u_wrap) / (1.0 + u_wrap), 0.0);
       float rim = mRim * (1.0 - N.z) * (1.0 - N.z) * max(dot(N.xy, l.xy), 0.0);
@@ -384,6 +419,7 @@ void main() {
         float dp = sunDepth(wc);
         float land = solid ? (dp > -2.0 ? 1.0 - clamp((dp - u_skin) / u_landDepth, 0.0, 1.0) : 0.0)
                            : (dp <= u_skin ? sunV * (1.0 - clamp(-dp / u_landReach, 0.0, 1.0)) : 0.0);
+        if (softOn) land = mix(land, soft.y, u_shaftSoftL);   // R9: one patch, not one per gap between bars
         if (u_landBands > 0.5) land = floor(land * u_landBands + 0.5) / u_landBands;
         L += u_shaftCol * (u_landK * land);
       }
@@ -423,9 +459,9 @@ void main() {
       vec3 l = dv * inversesqrt(max(dot(dv, dv), 1e-4));
       float ndl = mote ? 1.0 : wrapAll ? 0.5 + 0.5 * dot(N, l) : max((dot(N, l) + u_wrap) / (1.0 + u_wrap), 0.0);
       float rim = mRim * (1.0 - N.z) * (1.0 - N.z) * max(dot(N.xy, l.xy), 0.0);
-      L += lc.rgb * att * sh * (ndl + rim);
+      L += lc.rgb * (u_lightK * att * sh * (ndl + rim));
       vec3 H = normalize(l + vec3(0.0, 0.0, 1.0));
-      Ls += lc.rgb * att * sh * mSpec * pow(max(dot(N, H), 0.0), mGloss) * max(dot(N, l), 0.0);
+      Ls += lc.rgb * (u_lightK * att * sh * mSpec * pow(max(dot(N, H), 0.0), mGloss) * max(dot(N, l), 0.0));
     }
   }
   // R4-fix (LOCK 6.4, characters / motion / style critics): the hero's own pixels.
@@ -547,7 +583,8 @@ uniform float u_fogAmt[8];
 uniform float u_sat[3];
 uniform float u_air[5];
 uniform float u_shaftK, u_shaftBands, u_shaftNoise, u_dustK, u_dustDensity, u_bloomK, u_fogGrad, u_horizon, u_vignette, u_fogAnchor;
-uniform float u_shaftOpen, u_shaftWide, u_bloomFar;
+uniform float u_shaftOpen, u_shaftWide, u_bloomFar, u_shaftSoft, u_glowLit;
+uniform ivec4 u_occRect;      // R9: the occluder map's rect in play-world px (0 size = none)
 uniform float u_bandY[8];     // per layer: layer-world y that maps to screen y 0 when the camera is mid-room (R3 FIXER)
 out vec4 o;
 ${SUNVIS}
@@ -578,6 +615,13 @@ void main() {
   vec3 shaft = vec3(0.0);
   if (u_sun.w > 0.5 && (empty || layer <= 3)) {
     float vis = sunVis(wc, false);
+    if (u_shaftSoft > 0.0) vis = mix(vis, sunVisSoft(wc), u_shaftSoft);   // R9: bars blur out in the air, soft beam edges
+    // the map's outermost columns are open to the sky outside the room's shell; the wide average would smear that
+    // sliver into a pale bar down the room's side (seen by a blind judge), so the soft shaft fades out at the rim
+    if (u_shaftSoft > 0.0 && u_occRect.z > 0) {
+      float rx = min(wc.x - float(u_occRect.x), float(u_occRect.x + u_occRect.z) - wc.x);
+      vis *= mix(1.0, smoothstep(4.0, 28.0, rx), u_shaftSoft);
+    }
     if (vis > 0.0 && u_shaftOpen < 1.0) vis *= mix(u_shaftOpen, 1.0, sunBeam(wc, u_shaftWide));   // open sky is not a shaft
     if (vis > 0.0) {
       float air = u_air[empty ? 4 : layer];
@@ -594,7 +638,13 @@ void main() {
   vec3 bl = vec3(0.0);
   if (u_bloomOn == 1) {
     vec2 uv = (vec2(sp + u_bloomOff) + 0.5) * 0.5 / u_bloomSize;
-    bl = texture(u_bloom, uv).rgb * u_bloomK;
+    vec3 glow = texture(u_bloom, uv).rgb;
+    // R9 (LOCK 4.1: every emitter lights its neighbours): the wide glow field falls on play-side surfaces as light,
+    // multiplied by their own paint, so lamps with no light of their own still warm what is next to them
+    // (what is already bright takes none: emitter cores and a boss's ember belly must not get hotter; nor does the
+    // hero, whose light is held by the clamp in the light pass: g2.g >= 128 is the hero tag)
+    if (u_glowLit > 0.0 && !empty && layer >= 3 && layer != 7 && g2.g < 0.5) c += g0.rgb * glow * (u_glowLit * (1.0 - smoothstep(0.5, 1.0, max(max(c.r, c.g), c.b))));
+    bl = glow * u_bloomK;
     // R4-fix (style-preta, blind-ab; LOCK 4.1): a warm halo ADDED over a cool far plane lands between the two hues
     // and snapped to a dark slate disc round the lantern. Over far planes and open air the halo now lifts the
     // backdrop along the backdrop's OWN hue (a lighter step of the same haze), scaled by u_bloomFar.
